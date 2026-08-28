@@ -25,9 +25,15 @@ import { Route as FinanceIndexRouteImport } from './routes/finance.index'
 import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
 import { Route as FinanceSettingsRouteImport } from './routes/finance.settings'
 import { Route as PrincipalIndexRouteImport } from './routes/principal.index'
+import { Route as PrincipalCustomDomainRouteImport } from './routes/principal.custom-domain'
 import { Route as PrincipalFeeOverridesRouteImport } from './routes/principal.fee-overrides'
 import { Route as PrincipalFeeStructuresRouteImport } from './routes/principal.fee-structures'
 import { Route as PrincipalFinanceStaffRouteImport } from './routes/principal.finance-staff'
+import { Route as PrincipalPupilsRouteImport } from './routes/principal.pupils'
+import { Route as PrincipalRemindersRouteImport } from './routes/principal.reminders'
+import { Route as PrincipalReportCardSettingsRouteImport } from './routes/principal.report-card-settings'
+import { Route as PrincipalReportCardsRouteImport } from './routes/principal.report-cards'
+import { Route as PrincipalSettingsRouteImport } from './routes/principal.settings'
 import { Route as PrincipalTeachersRouteImport } from './routes/principal.teachers'
 
 const IndexRoute = IndexRouteImport.update({
@@ -110,6 +116,11 @@ const PrincipalIndexRoute = PrincipalIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalCustomDomainRoute = PrincipalCustomDomainRouteImport.update({
+  id: '/custom-domain',
+  path: '/custom-domain',
+  getParentRoute: () => PrincipalRoute,
+} as any)
 const PrincipalFeeOverridesRoute = PrincipalFeeOverridesRouteImport.update({
   id: '/fee-overrides',
   path: '/fee-overrides',
@@ -123,6 +134,32 @@ const PrincipalFeeStructuresRoute = PrincipalFeeStructuresRouteImport.update({
 const PrincipalFinanceStaffRoute = PrincipalFinanceStaffRouteImport.update({
   id: '/finance-staff',
   path: '/finance-staff',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalPupilsRoute = PrincipalPupilsRouteImport.update({
+  id: '/pupils',
+  path: '/pupils',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalRemindersRoute = PrincipalRemindersRouteImport.update({
+  id: '/reminders',
+  path: '/reminders',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalReportCardSettingsRoute =
+  PrincipalReportCardSettingsRouteImport.update({
+    id: '/report-card-settings',
+    path: '/report-card-settings',
+    getParentRoute: () => PrincipalRoute,
+  } as any)
+const PrincipalReportCardsRoute = PrincipalReportCardsRouteImport.update({
+  id: '/report-cards',
+  path: '/report-cards',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalSettingsRoute = PrincipalSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => PrincipalRoute,
 } as any)
 const PrincipalTeachersRoute = PrincipalTeachersRouteImport.update({
@@ -145,9 +182,15 @@ export interface FileRoutesByFullPath {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
+  '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/pupils': typeof PrincipalPupilsRoute
+  '/principal/reminders': typeof PrincipalRemindersRoute
+  '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
+  '/principal/report-cards': typeof PrincipalReportCardsRoute
+  '/principal/settings': typeof PrincipalSettingsRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/admin/': typeof AdminIndexRoute
   '/finance/': typeof FinanceIndexRoute
@@ -164,9 +207,15 @@ export interface FileRoutesByTo {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
+  '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/pupils': typeof PrincipalPupilsRoute
+  '/principal/reminders': typeof PrincipalRemindersRoute
+  '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
+  '/principal/report-cards': typeof PrincipalReportCardsRoute
+  '/principal/settings': typeof PrincipalSettingsRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/admin': typeof AdminIndexRoute
   '/finance': typeof FinanceIndexRoute
@@ -187,9 +236,15 @@ export interface FileRoutesById {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
+  '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/pupils': typeof PrincipalPupilsRoute
+  '/principal/reminders': typeof PrincipalRemindersRoute
+  '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
+  '/principal/report-cards': typeof PrincipalReportCardsRoute
+  '/principal/settings': typeof PrincipalSettingsRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/admin/': typeof AdminIndexRoute
   '/finance/': typeof FinanceIndexRoute
@@ -211,9 +266,15 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/finance/reports'
     | '/finance/settings'
+    | '/principal/custom-domain'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
+    | '/principal/pupils'
+    | '/principal/reminders'
+    | '/principal/report-card-settings'
+    | '/principal/report-cards'
+    | '/principal/settings'
     | '/principal/teachers'
     | '/admin/'
     | '/finance/'
@@ -230,9 +291,15 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/finance/reports'
     | '/finance/settings'
+    | '/principal/custom-domain'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
+    | '/principal/pupils'
+    | '/principal/reminders'
+    | '/principal/report-card-settings'
+    | '/principal/report-cards'
+    | '/principal/settings'
     | '/principal/teachers'
     | '/admin'
     | '/finance'
@@ -252,9 +319,15 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/finance/reports'
     | '/finance/settings'
+    | '/principal/custom-domain'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
+    | '/principal/pupils'
+    | '/principal/reminders'
+    | '/principal/report-card-settings'
+    | '/principal/report-cards'
+    | '/principal/settings'
     | '/principal/teachers'
     | '/admin/'
     | '/finance/'
@@ -382,6 +455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalIndexRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/principal/custom-domain': {
+      id: '/principal/custom-domain'
+      path: '/custom-domain'
+      fullPath: '/principal/custom-domain'
+      preLoaderRoute: typeof PrincipalCustomDomainRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
     '/principal/fee-overrides': {
       id: '/principal/fee-overrides'
       path: '/fee-overrides'
@@ -401,6 +481,41 @@ declare module '@tanstack/react-router' {
       path: '/finance-staff'
       fullPath: '/principal/finance-staff'
       preLoaderRoute: typeof PrincipalFinanceStaffRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/pupils': {
+      id: '/principal/pupils'
+      path: '/pupils'
+      fullPath: '/principal/pupils'
+      preLoaderRoute: typeof PrincipalPupilsRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/reminders': {
+      id: '/principal/reminders'
+      path: '/reminders'
+      fullPath: '/principal/reminders'
+      preLoaderRoute: typeof PrincipalRemindersRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/report-card-settings': {
+      id: '/principal/report-card-settings'
+      path: '/report-card-settings'
+      fullPath: '/principal/report-card-settings'
+      preLoaderRoute: typeof PrincipalReportCardSettingsRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/report-cards': {
+      id: '/principal/report-cards'
+      path: '/report-cards'
+      fullPath: '/principal/report-cards'
+      preLoaderRoute: typeof PrincipalReportCardsRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/settings': {
+      id: '/principal/settings'
+      path: '/settings'
+      fullPath: '/principal/settings'
+      preLoaderRoute: typeof PrincipalSettingsRouteImport
       parentRoute: typeof PrincipalRoute
     }
     '/principal/teachers': {
@@ -453,17 +568,29 @@ const FinanceRouteWithChildren =
   FinanceRoute._addFileChildren(FinanceRouteChildren)
 
 interface PrincipalRouteChildren {
+  PrincipalCustomDomainRoute: typeof PrincipalCustomDomainRoute
   PrincipalFeeOverridesRoute: typeof PrincipalFeeOverridesRoute
   PrincipalFeeStructuresRoute: typeof PrincipalFeeStructuresRoute
   PrincipalFinanceStaffRoute: typeof PrincipalFinanceStaffRoute
+  PrincipalPupilsRoute: typeof PrincipalPupilsRoute
+  PrincipalRemindersRoute: typeof PrincipalRemindersRoute
+  PrincipalReportCardSettingsRoute: typeof PrincipalReportCardSettingsRoute
+  PrincipalReportCardsRoute: typeof PrincipalReportCardsRoute
+  PrincipalSettingsRoute: typeof PrincipalSettingsRoute
   PrincipalTeachersRoute: typeof PrincipalTeachersRoute
   PrincipalIndexRoute: typeof PrincipalIndexRoute
 }
 
 const PrincipalRouteChildren: PrincipalRouteChildren = {
+  PrincipalCustomDomainRoute: PrincipalCustomDomainRoute,
   PrincipalFeeOverridesRoute: PrincipalFeeOverridesRoute,
   PrincipalFeeStructuresRoute: PrincipalFeeStructuresRoute,
   PrincipalFinanceStaffRoute: PrincipalFinanceStaffRoute,
+  PrincipalPupilsRoute: PrincipalPupilsRoute,
+  PrincipalRemindersRoute: PrincipalRemindersRoute,
+  PrincipalReportCardSettingsRoute: PrincipalReportCardSettingsRoute,
+  PrincipalReportCardsRoute: PrincipalReportCardsRoute,
+  PrincipalSettingsRoute: PrincipalSettingsRoute,
   PrincipalTeachersRoute: PrincipalTeachersRoute,
   PrincipalIndexRoute: PrincipalIndexRoute,
 }
