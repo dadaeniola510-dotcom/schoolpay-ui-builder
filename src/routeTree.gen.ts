@@ -25,10 +25,12 @@ import { Route as FinanceIndexRouteImport } from './routes/finance.index'
 import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
 import { Route as FinanceSettingsRouteImport } from './routes/finance.settings'
 import { Route as PrincipalIndexRouteImport } from './routes/principal.index'
+import { Route as PrincipalCalendarRouteImport } from './routes/principal.calendar'
 import { Route as PrincipalCustomDomainRouteImport } from './routes/principal.custom-domain'
 import { Route as PrincipalFeeOverridesRouteImport } from './routes/principal.fee-overrides'
 import { Route as PrincipalFeeStructuresRouteImport } from './routes/principal.fee-structures'
 import { Route as PrincipalFinanceStaffRouteImport } from './routes/principal.finance-staff'
+import { Route as PrincipalHouseSystemRouteImport } from './routes/principal.house-system'
 import { Route as PrincipalPupilsRouteImport } from './routes/principal.pupils'
 import { Route as PrincipalRemindersRouteImport } from './routes/principal.reminders'
 import { Route as PrincipalReportCardSettingsRouteImport } from './routes/principal.report-card-settings'
@@ -116,6 +118,11 @@ const PrincipalIndexRoute = PrincipalIndexRouteImport.update({
   path: '/',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalCalendarRoute = PrincipalCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => PrincipalRoute,
+} as any)
 const PrincipalCustomDomainRoute = PrincipalCustomDomainRouteImport.update({
   id: '/custom-domain',
   path: '/custom-domain',
@@ -134,6 +141,11 @@ const PrincipalFeeStructuresRoute = PrincipalFeeStructuresRouteImport.update({
 const PrincipalFinanceStaffRoute = PrincipalFinanceStaffRouteImport.update({
   id: '/finance-staff',
   path: '/finance-staff',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalHouseSystemRoute = PrincipalHouseSystemRouteImport.update({
+  id: '/house-system',
+  path: '/house-system',
   getParentRoute: () => PrincipalRoute,
 } as any)
 const PrincipalPupilsRoute = PrincipalPupilsRouteImport.update({
@@ -182,10 +194,12 @@ export interface FileRoutesByFullPath {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
+  '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/house-system': typeof PrincipalHouseSystemRoute
   '/principal/pupils': typeof PrincipalPupilsRoute
   '/principal/reminders': typeof PrincipalRemindersRoute
   '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
@@ -207,10 +221,12 @@ export interface FileRoutesByTo {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
+  '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/house-system': typeof PrincipalHouseSystemRoute
   '/principal/pupils': typeof PrincipalPupilsRoute
   '/principal/reminders': typeof PrincipalRemindersRoute
   '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
@@ -236,10 +252,12 @@ export interface FileRoutesById {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
+  '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/house-system': typeof PrincipalHouseSystemRoute
   '/principal/pupils': typeof PrincipalPupilsRoute
   '/principal/reminders': typeof PrincipalRemindersRoute
   '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
@@ -266,10 +284,12 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/finance/reports'
     | '/finance/settings'
+    | '/principal/calendar'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
+    | '/principal/house-system'
     | '/principal/pupils'
     | '/principal/reminders'
     | '/principal/report-card-settings'
@@ -291,10 +311,12 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/finance/reports'
     | '/finance/settings'
+    | '/principal/calendar'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
+    | '/principal/house-system'
     | '/principal/pupils'
     | '/principal/reminders'
     | '/principal/report-card-settings'
@@ -319,10 +341,12 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/finance/reports'
     | '/finance/settings'
+    | '/principal/calendar'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
+    | '/principal/house-system'
     | '/principal/pupils'
     | '/principal/reminders'
     | '/principal/report-card-settings'
@@ -455,6 +479,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalIndexRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/principal/calendar': {
+      id: '/principal/calendar'
+      path: '/calendar'
+      fullPath: '/principal/calendar'
+      preLoaderRoute: typeof PrincipalCalendarRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
     '/principal/custom-domain': {
       id: '/principal/custom-domain'
       path: '/custom-domain'
@@ -481,6 +512,13 @@ declare module '@tanstack/react-router' {
       path: '/finance-staff'
       fullPath: '/principal/finance-staff'
       preLoaderRoute: typeof PrincipalFinanceStaffRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/house-system': {
+      id: '/principal/house-system'
+      path: '/house-system'
+      fullPath: '/principal/house-system'
+      preLoaderRoute: typeof PrincipalHouseSystemRouteImport
       parentRoute: typeof PrincipalRoute
     }
     '/principal/pupils': {
@@ -568,10 +606,12 @@ const FinanceRouteWithChildren =
   FinanceRoute._addFileChildren(FinanceRouteChildren)
 
 interface PrincipalRouteChildren {
+  PrincipalCalendarRoute: typeof PrincipalCalendarRoute
   PrincipalCustomDomainRoute: typeof PrincipalCustomDomainRoute
   PrincipalFeeOverridesRoute: typeof PrincipalFeeOverridesRoute
   PrincipalFeeStructuresRoute: typeof PrincipalFeeStructuresRoute
   PrincipalFinanceStaffRoute: typeof PrincipalFinanceStaffRoute
+  PrincipalHouseSystemRoute: typeof PrincipalHouseSystemRoute
   PrincipalPupilsRoute: typeof PrincipalPupilsRoute
   PrincipalRemindersRoute: typeof PrincipalRemindersRoute
   PrincipalReportCardSettingsRoute: typeof PrincipalReportCardSettingsRoute
@@ -582,10 +622,12 @@ interface PrincipalRouteChildren {
 }
 
 const PrincipalRouteChildren: PrincipalRouteChildren = {
+  PrincipalCalendarRoute: PrincipalCalendarRoute,
   PrincipalCustomDomainRoute: PrincipalCustomDomainRoute,
   PrincipalFeeOverridesRoute: PrincipalFeeOverridesRoute,
   PrincipalFeeStructuresRoute: PrincipalFeeStructuresRoute,
   PrincipalFinanceStaffRoute: PrincipalFinanceStaffRoute,
+  PrincipalHouseSystemRoute: PrincipalHouseSystemRoute,
   PrincipalPupilsRoute: PrincipalPupilsRoute,
   PrincipalRemindersRoute: PrincipalRemindersRoute,
   PrincipalReportCardSettingsRoute: PrincipalReportCardSettingsRoute,
