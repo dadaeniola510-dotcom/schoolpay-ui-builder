@@ -28,7 +28,7 @@ let idCounter = 100;
 
 function FeeStructuresPage() {
   const [saved, setSaved] = useState<FeeStructure[]>(FEE_STRUCTURES);
-  const [className, setClassName] = useState(CLASSES[0]);
+  const [className, setClassName] = useState<string>(CLASSES[0] ?? "");
   const [items, setItems] = useState<FeeLineItem[]>([{ id: "n1", label: "Tuition", amount: 0 }]);
   const [partialAllowed, setPartialAllowed] = useState(false);
   const [minPercent, setMinPercent] = useState(50);
