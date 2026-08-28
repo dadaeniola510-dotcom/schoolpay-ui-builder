@@ -10,33 +10,262 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as FinanceRouteImport } from './routes/finance'
+import { Route as PrincipalRouteImport } from './routes/principal'
+import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminApprovalsRouteImport } from './routes/admin.approvals'
+import { Route as AdminAuditRouteImport } from './routes/admin.audit'
+import { Route as AdminHomepageTemplateRouteImport } from './routes/admin.homepage-template'
+import { Route as AdminLibraryRouteImport } from './routes/admin.library'
+import { Route as AdminSchoolsRouteImport } from './routes/admin.schools'
+import { Route as AdminStaffRouteImport } from './routes/admin.staff'
+import { Route as AdminSubscriptionsRouteImport } from './routes/admin.subscriptions'
+import { Route as FinanceIndexRouteImport } from './routes/finance.index'
+import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
+import { Route as FinanceSettingsRouteImport } from './routes/finance.settings'
+import { Route as PrincipalIndexRouteImport } from './routes/principal.index'
+import { Route as PrincipalFeeOverridesRouteImport } from './routes/principal.fee-overrides'
+import { Route as PrincipalFeeStructuresRouteImport } from './routes/principal.fee-structures'
+import { Route as PrincipalFinanceStaffRouteImport } from './routes/principal.finance-staff'
+import { Route as PrincipalTeachersRouteImport } from './routes/principal.teachers'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FinanceRoute = FinanceRouteImport.update({
+  id: '/finance',
+  path: '/finance',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrincipalRoute = PrincipalRouteImport.update({
+  id: '/principal',
+  path: '/principal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminApprovalsRoute = AdminApprovalsRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAuditRoute = AdminAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminHomepageTemplateRoute = AdminHomepageTemplateRouteImport.update({
+  id: '/homepage-template',
+  path: '/homepage-template',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminLibraryRoute = AdminLibraryRouteImport.update({
+  id: '/library',
+  path: '/library',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSchoolsRoute = AdminSchoolsRouteImport.update({
+  id: '/schools',
+  path: '/schools',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminStaffRoute = AdminStaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSubscriptionsRoute = AdminSubscriptionsRouteImport.update({
+  id: '/subscriptions',
+  path: '/subscriptions',
+  getParentRoute: () => AdminRoute,
+} as any)
+const FinanceIndexRoute = FinanceIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => FinanceRoute,
+} as any)
+const FinanceReportsRoute = FinanceReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => FinanceRoute,
+} as any)
+const FinanceSettingsRoute = FinanceSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => FinanceRoute,
+} as any)
+const PrincipalIndexRoute = PrincipalIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalFeeOverridesRoute = PrincipalFeeOverridesRouteImport.update({
+  id: '/fee-overrides',
+  path: '/fee-overrides',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalFeeStructuresRoute = PrincipalFeeStructuresRouteImport.update({
+  id: '/fee-structures',
+  path: '/fee-structures',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalFinanceStaffRoute = PrincipalFinanceStaffRouteImport.update({
+  id: '/finance-staff',
+  path: '/finance-staff',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalTeachersRoute = PrincipalTeachersRouteImport.update({
+  id: '/teachers',
+  path: '/teachers',
+  getParentRoute: () => PrincipalRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/finance': typeof FinanceRouteWithChildren
+  '/principal': typeof PrincipalRouteWithChildren
+  '/admin/approvals': typeof AdminApprovalsRoute
+  '/admin/audit': typeof AdminAuditRoute
+  '/admin/homepage-template': typeof AdminHomepageTemplateRoute
+  '/admin/library': typeof AdminLibraryRoute
+  '/admin/schools': typeof AdminSchoolsRoute
+  '/admin/staff': typeof AdminStaffRoute
+  '/admin/subscriptions': typeof AdminSubscriptionsRoute
+  '/finance/reports': typeof FinanceReportsRoute
+  '/finance/settings': typeof FinanceSettingsRoute
+  '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
+  '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
+  '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/teachers': typeof PrincipalTeachersRoute
+  '/admin/': typeof AdminIndexRoute
+  '/finance/': typeof FinanceIndexRoute
+  '/principal/': typeof PrincipalIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin/approvals': typeof AdminApprovalsRoute
+  '/admin/audit': typeof AdminAuditRoute
+  '/admin/homepage-template': typeof AdminHomepageTemplateRoute
+  '/admin/library': typeof AdminLibraryRoute
+  '/admin/schools': typeof AdminSchoolsRoute
+  '/admin/staff': typeof AdminStaffRoute
+  '/admin/subscriptions': typeof AdminSubscriptionsRoute
+  '/finance/reports': typeof FinanceReportsRoute
+  '/finance/settings': typeof FinanceSettingsRoute
+  '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
+  '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
+  '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/teachers': typeof PrincipalTeachersRoute
+  '/admin': typeof AdminIndexRoute
+  '/finance': typeof FinanceIndexRoute
+  '/principal': typeof PrincipalIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteWithChildren
+  '/finance': typeof FinanceRouteWithChildren
+  '/principal': typeof PrincipalRouteWithChildren
+  '/admin/approvals': typeof AdminApprovalsRoute
+  '/admin/audit': typeof AdminAuditRoute
+  '/admin/homepage-template': typeof AdminHomepageTemplateRoute
+  '/admin/library': typeof AdminLibraryRoute
+  '/admin/schools': typeof AdminSchoolsRoute
+  '/admin/staff': typeof AdminStaffRoute
+  '/admin/subscriptions': typeof AdminSubscriptionsRoute
+  '/finance/reports': typeof FinanceReportsRoute
+  '/finance/settings': typeof FinanceSettingsRoute
+  '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
+  '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
+  '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/teachers': typeof PrincipalTeachersRoute
+  '/admin/': typeof AdminIndexRoute
+  '/finance/': typeof FinanceIndexRoute
+  '/principal/': typeof PrincipalIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/finance'
+    | '/principal'
+    | '/admin/approvals'
+    | '/admin/audit'
+    | '/admin/homepage-template'
+    | '/admin/library'
+    | '/admin/schools'
+    | '/admin/staff'
+    | '/admin/subscriptions'
+    | '/finance/reports'
+    | '/finance/settings'
+    | '/principal/fee-overrides'
+    | '/principal/fee-structures'
+    | '/principal/finance-staff'
+    | '/principal/teachers'
+    | '/admin/'
+    | '/finance/'
+    | '/principal/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/admin/approvals'
+    | '/admin/audit'
+    | '/admin/homepage-template'
+    | '/admin/library'
+    | '/admin/schools'
+    | '/admin/staff'
+    | '/admin/subscriptions'
+    | '/finance/reports'
+    | '/finance/settings'
+    | '/principal/fee-overrides'
+    | '/principal/fee-structures'
+    | '/principal/finance-staff'
+    | '/principal/teachers'
+    | '/admin'
+    | '/finance'
+    | '/principal'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/finance'
+    | '/principal'
+    | '/admin/approvals'
+    | '/admin/audit'
+    | '/admin/homepage-template'
+    | '/admin/library'
+    | '/admin/schools'
+    | '/admin/staff'
+    | '/admin/subscriptions'
+    | '/finance/reports'
+    | '/finance/settings'
+    | '/principal/fee-overrides'
+    | '/principal/fee-structures'
+    | '/principal/finance-staff'
+    | '/principal/teachers'
+    | '/admin/'
+    | '/finance/'
+    | '/principal/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRouteWithChildren
+  FinanceRoute: typeof FinanceRouteWithChildren
+  PrincipalRoute: typeof PrincipalRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +277,206 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/finance': {
+      id: '/finance'
+      path: '/finance'
+      fullPath: '/finance'
+      preLoaderRoute: typeof FinanceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/principal': {
+      id: '/principal'
+      path: '/principal'
+      fullPath: '/principal'
+      preLoaderRoute: typeof PrincipalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/approvals': {
+      id: '/admin/approvals'
+      path: '/approvals'
+      fullPath: '/admin/approvals'
+      preLoaderRoute: typeof AdminApprovalsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/audit': {
+      id: '/admin/audit'
+      path: '/audit'
+      fullPath: '/admin/audit'
+      preLoaderRoute: typeof AdminAuditRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/homepage-template': {
+      id: '/admin/homepage-template'
+      path: '/homepage-template'
+      fullPath: '/admin/homepage-template'
+      preLoaderRoute: typeof AdminHomepageTemplateRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/library': {
+      id: '/admin/library'
+      path: '/library'
+      fullPath: '/admin/library'
+      preLoaderRoute: typeof AdminLibraryRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/schools': {
+      id: '/admin/schools'
+      path: '/schools'
+      fullPath: '/admin/schools'
+      preLoaderRoute: typeof AdminSchoolsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/staff': {
+      id: '/admin/staff'
+      path: '/staff'
+      fullPath: '/admin/staff'
+      preLoaderRoute: typeof AdminStaffRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/subscriptions': {
+      id: '/admin/subscriptions'
+      path: '/subscriptions'
+      fullPath: '/admin/subscriptions'
+      preLoaderRoute: typeof AdminSubscriptionsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/finance/': {
+      id: '/finance/'
+      path: '/'
+      fullPath: '/finance/'
+      preLoaderRoute: typeof FinanceIndexRouteImport
+      parentRoute: typeof FinanceRoute
+    }
+    '/finance/reports': {
+      id: '/finance/reports'
+      path: '/reports'
+      fullPath: '/finance/reports'
+      preLoaderRoute: typeof FinanceReportsRouteImport
+      parentRoute: typeof FinanceRoute
+    }
+    '/finance/settings': {
+      id: '/finance/settings'
+      path: '/settings'
+      fullPath: '/finance/settings'
+      preLoaderRoute: typeof FinanceSettingsRouteImport
+      parentRoute: typeof FinanceRoute
+    }
+    '/principal/': {
+      id: '/principal/'
+      path: '/'
+      fullPath: '/principal/'
+      preLoaderRoute: typeof PrincipalIndexRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/fee-overrides': {
+      id: '/principal/fee-overrides'
+      path: '/fee-overrides'
+      fullPath: '/principal/fee-overrides'
+      preLoaderRoute: typeof PrincipalFeeOverridesRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/fee-structures': {
+      id: '/principal/fee-structures'
+      path: '/fee-structures'
+      fullPath: '/principal/fee-structures'
+      preLoaderRoute: typeof PrincipalFeeStructuresRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/finance-staff': {
+      id: '/principal/finance-staff'
+      path: '/finance-staff'
+      fullPath: '/principal/finance-staff'
+      preLoaderRoute: typeof PrincipalFinanceStaffRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/teachers': {
+      id: '/principal/teachers'
+      path: '/teachers'
+      fullPath: '/principal/teachers'
+      preLoaderRoute: typeof PrincipalTeachersRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
   }
 }
 
+interface AdminRouteChildren {
+  AdminApprovalsRoute: typeof AdminApprovalsRoute
+  AdminAuditRoute: typeof AdminAuditRoute
+  AdminHomepageTemplateRoute: typeof AdminHomepageTemplateRoute
+  AdminLibraryRoute: typeof AdminLibraryRoute
+  AdminSchoolsRoute: typeof AdminSchoolsRoute
+  AdminStaffRoute: typeof AdminStaffRoute
+  AdminSubscriptionsRoute: typeof AdminSubscriptionsRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminApprovalsRoute: AdminApprovalsRoute,
+  AdminAuditRoute: AdminAuditRoute,
+  AdminHomepageTemplateRoute: AdminHomepageTemplateRoute,
+  AdminLibraryRoute: AdminLibraryRoute,
+  AdminSchoolsRoute: AdminSchoolsRoute,
+  AdminStaffRoute: AdminStaffRoute,
+  AdminSubscriptionsRoute: AdminSubscriptionsRoute,
+  AdminIndexRoute: AdminIndexRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
+interface FinanceRouteChildren {
+  FinanceReportsRoute: typeof FinanceReportsRoute
+  FinanceSettingsRoute: typeof FinanceSettingsRoute
+  FinanceIndexRoute: typeof FinanceIndexRoute
+}
+
+const FinanceRouteChildren: FinanceRouteChildren = {
+  FinanceReportsRoute: FinanceReportsRoute,
+  FinanceSettingsRoute: FinanceSettingsRoute,
+  FinanceIndexRoute: FinanceIndexRoute,
+}
+
+const FinanceRouteWithChildren =
+  FinanceRoute._addFileChildren(FinanceRouteChildren)
+
+interface PrincipalRouteChildren {
+  PrincipalFeeOverridesRoute: typeof PrincipalFeeOverridesRoute
+  PrincipalFeeStructuresRoute: typeof PrincipalFeeStructuresRoute
+  PrincipalFinanceStaffRoute: typeof PrincipalFinanceStaffRoute
+  PrincipalTeachersRoute: typeof PrincipalTeachersRoute
+  PrincipalIndexRoute: typeof PrincipalIndexRoute
+}
+
+const PrincipalRouteChildren: PrincipalRouteChildren = {
+  PrincipalFeeOverridesRoute: PrincipalFeeOverridesRoute,
+  PrincipalFeeStructuresRoute: PrincipalFeeStructuresRoute,
+  PrincipalFinanceStaffRoute: PrincipalFinanceStaffRoute,
+  PrincipalTeachersRoute: PrincipalTeachersRoute,
+  PrincipalIndexRoute: PrincipalIndexRoute,
+}
+
+const PrincipalRouteWithChildren = PrincipalRoute._addFileChildren(
+  PrincipalRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRouteWithChildren,
+  FinanceRoute: FinanceRouteWithChildren,
+  PrincipalRoute: PrincipalRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,0 +1,189 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Eye, EyeOff, ShieldCheck, Info } from "lucide-react";
+
+import { PageHeader } from "@/components/dashboard/DashboardShell";
+import { SectionCard, Pill } from "@/components/dashboard/primitives";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { BURSAR } from "@/lib/mock/finance";
+
+export const Route = createFileRoute("/finance/settings")({
+  head: () => ({
+    meta: [
+      { title: "Account Settings · SchoolPay Lite" },
+      { name: "description", content: "Manage your bursar account password and profile." },
+      { property: "og:title", content: "Account Settings · SchoolPay Lite" },
+      { property: "og:description", content: "Manage your bursar account password and profile." },
+    ],
+  }),
+  component: FinanceSettings,
+});
+
+function strength(pw: string): { label: string; tone: "danger" | "gold" | "emerald"; score: number } {
+  let score = 0;
+  if (pw.length >= 8) score++;
+  if (/[A-Z]/.test(pw)) score++;
+  if (/[0-9]/.test(pw)) score++;
+  if (/[^A-Za-z0-9]/.test(pw)) score++;
+  if (score <= 1) return { label: "Weak", tone: "danger", score };
+  if (score <= 2) return { label: "Fair", tone: "gold", score };
+  if (score === 3) return { label: "Good", tone: "gold", score };
+  return { label: "Strong", tone: "emerald", score };
+}
+
+function FinanceSettings() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNext, setShowNext] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+
+  const s = useMemo(() => strength(next), [next]);
+  const matches = confirm.length > 0 && confirm === next;
+  const mismatch = confirm.length > 0 && confirm !== next;
+
+  function submit() {
+    if (!current) {
+      toast.error("Enter your current password.");
+      return;
+    }
+    if (!next || s.score < 2) {
+      toast.error("Choose a stronger new password.");
+      return;
+    }
+    if (!matches) {
+      toast.error("New password and confirmation do not match.");
+      return;
+    }
+    toast.success("Password updated.");
+    setCurrent("");
+    setNext("");
+    setConfirm("");
+  }
+
+  return (
+    <div>
+      <PageHeader title="Account Settings" description="Update your password and review your profile." />
+
+      <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+        <SectionCard title="Change password" description="Use a strong password you don't use elsewhere.">
+          <div className="space-y-4">
+            <PasswordField
+              id="current"
+              label="Current password"
+              value={current}
+              onChange={setCurrent}
+              show={showCurrent}
+              onToggle={() => setShowCurrent((v) => !v)}
+            />
+            <PasswordField
+              id="new"
+              label="New password"
+              value={next}
+              onChange={setNext}
+              show={showNext}
+              onToggle={() => setShowNext((v) => !v)}
+            />
+            {next.length > 0 ? (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Strength:</span>
+                <Pill tone={s.tone}>{s.label}</Pill>
+              </div>
+            ) : null}
+            <PasswordField
+              id="confirm"
+              label="Confirm new password"
+              value={confirm}
+              onChange={setConfirm}
+              show={showConfirm}
+              onToggle={() => setShowConfirm((v) => !v)}
+            />
+            {mismatch ? (
+              <p className="text-xs text-destructive">Passwords do not match.</p>
+            ) : matches ? (
+              <p className="text-xs text-emerald">Passwords match.</p>
+            ) : null}
+            <Button onClick={submit} className="w-full sm:w-auto">
+              Update password
+            </Button>
+          </div>
+        </SectionCard>
+
+        <div className="space-y-6">
+          <SectionCard title="Profile">
+            <dl className="space-y-3 text-sm">
+              <Row label="Name" value={BURSAR.name} />
+              <Row label="Role" value={BURSAR.role} />
+              <Row label="School" value={BURSAR.school} />
+              <Row label="Staff ID" value={<span className="numeric">{BURSAR.staffId}</span>} />
+            </dl>
+          </SectionCard>
+
+          <div className="flex items-start gap-3 rounded-xl border border-hairline bg-secondary/40 p-4 text-sm text-muted-foreground">
+            <Info className="mt-0.5 size-4 shrink-0 text-gold" />
+            <p>
+              Permissions and access levels for this account are managed by the Principal. Contact
+              school administration to request changes.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <ShieldCheck className="size-3.5 text-emerald" />
+            Account verified for finance records only.
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between border-b border-hairline pb-2.5 last:border-0 last:pb-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-medium">{value}</dd>
+    </div>
+  );
+}
+
+function PasswordField({
+  id,
+  label,
+  value,
+  onChange,
+  show,
+  onToggle,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  show: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div>
+      <Label htmlFor={id}>{label}</Label>
+      <div className="relative mt-1.5">
+        <Input
+          id={id}
+          type={show ? "text" : "password"}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="pr-9"
+        />
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={show ? "Hide password" : "Show password"}
+          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+        >
+          {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        </button>
+      </div>
+    </div>
+  );
+}

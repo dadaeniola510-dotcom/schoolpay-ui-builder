@@ -1,0 +1,52 @@
+import { createFileRoute, Outlet } from "@tanstack/react-router";
+import {
+  LayoutDashboard,
+  ClipboardCheck,
+  Building2,
+  Wallet,
+  ScrollText,
+  Library,
+  LayoutTemplate,
+  Users,
+} from "lucide-react";
+
+import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
+import { Toaster } from "@/components/ui/sonner";
+
+export const Route = createFileRoute("/admin")({
+  component: AdminLayout,
+});
+
+const nav: NavItem[] = [
+  { label: "Dashboard", to: "/admin", icon: LayoutDashboard },
+  { label: "Approvals", to: "/admin/approvals", icon: ClipboardCheck },
+  { label: "Schools", to: "/admin/schools", icon: Building2 },
+  { label: "Subscriptions", to: "/admin/subscriptions", icon: Wallet },
+  { label: "Audit Log", to: "/admin/audit", icon: ScrollText },
+  { label: "Shared Library", to: "/admin/library", icon: Library },
+  { label: "Homepage Template", to: "/admin/homepage-template", icon: LayoutTemplate },
+  { label: "Manage Staff", to: "/admin/staff", icon: Users, locked: true },
+];
+
+function AdminLayout() {
+  return (
+    <DashboardShell
+      roleLabel="Platform Admin"
+      nav={nav}
+      footer={
+        <div className="flex items-center gap-2.5">
+          <div className="flex size-8 items-center justify-center rounded-full bg-gold-soft text-xs font-semibold text-gold-foreground">
+            TA
+          </div>
+          <div className="leading-tight">
+            <div className="text-sm font-medium">Tolu Adigun</div>
+            <div className="text-[11px] text-navy-foreground/60">Platform Admin</div>
+          </div>
+        </div>
+      }
+    >
+      <Outlet />
+      <Toaster />
+    </DashboardShell>
+  );
+}
