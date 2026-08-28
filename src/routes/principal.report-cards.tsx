@@ -120,7 +120,7 @@ function ReportCardsPage() {
             </div>
           </SectionCard>
 
-          <SectionCard title={selected ? `${selected.pupil} — ${selected.className}` : "Select a report card"} description={selected ? `Submitted by ${selected.teacher}` : undefined}>
+          <SectionCard title={selected ? `${selected.pupil} — ${selected.className}` : "Select a report card"} {...(selected ? { description: `Submitted by ${selected.teacher}` } : {})}>
             {selected ? (
               <div>
                 <Table>
