@@ -44,8 +44,8 @@ export function VerifiedBadge({
         {petals.map((i) => {
           const angle = (i * 360) / 12;
           const rad = (angle * Math.PI) / 180;
-          const cx = 24 + Math.cos(rad) * 13;
-          const cy = 24 + Math.sin(rad) * 13;
+          const cx = +(24 + Math.cos(rad) * 13).toFixed(3);
+          const cy = +(24 + Math.sin(rad) * 13).toFixed(3);
           return <circle key={i} cx={cx} cy={cy} r={7.6} />;
         })}
         <circle cx="24" cy="24" r="16" />
