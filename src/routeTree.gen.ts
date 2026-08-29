@@ -21,6 +21,7 @@ import { Route as AdminLibraryRouteImport } from './routes/admin.library'
 import { Route as AdminSchoolsRouteImport } from './routes/admin.schools'
 import { Route as AdminStaffRouteImport } from './routes/admin.staff'
 import { Route as AdminSubscriptionsRouteImport } from './routes/admin.subscriptions'
+import { Route as DashboardOwnerRouteImport } from './routes/dashboard.owner'
 import { Route as FinanceIndexRouteImport } from './routes/finance.index'
 import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
 import { Route as FinanceSettingsRouteImport } from './routes/finance.settings'
@@ -97,6 +98,11 @@ const AdminSubscriptionsRoute = AdminSubscriptionsRouteImport.update({
   id: '/subscriptions',
   path: '/subscriptions',
   getParentRoute: () => AdminRoute,
+} as any)
+const DashboardOwnerRoute = DashboardOwnerRouteImport.update({
+  id: '/dashboard/owner',
+  path: '/dashboard/owner',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const FinanceIndexRoute = FinanceIndexRouteImport.update({
   id: '/',
@@ -192,6 +198,7 @@ export interface FileRoutesByFullPath {
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
+  '/dashboard/owner': typeof DashboardOwnerRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
@@ -219,6 +226,7 @@ export interface FileRoutesByTo {
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
+  '/dashboard/owner': typeof DashboardOwnerRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
@@ -250,6 +258,7 @@ export interface FileRoutesById {
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
+  '/dashboard/owner': typeof DashboardOwnerRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
@@ -282,6 +291,7 @@ export interface FileRouteTypes {
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
+    | '/dashboard/owner'
     | '/finance/reports'
     | '/finance/settings'
     | '/principal/calendar'
@@ -309,6 +319,7 @@ export interface FileRouteTypes {
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
+    | '/dashboard/owner'
     | '/finance/reports'
     | '/finance/settings'
     | '/principal/calendar'
@@ -339,6 +350,7 @@ export interface FileRouteTypes {
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
+    | '/dashboard/owner'
     | '/finance/reports'
     | '/finance/settings'
     | '/principal/calendar'
@@ -363,6 +375,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   FinanceRoute: typeof FinanceRouteWithChildren
   PrincipalRoute: typeof PrincipalRouteWithChildren
+  DashboardOwnerRoute: typeof DashboardOwnerRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -450,6 +463,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/subscriptions'
       preLoaderRoute: typeof AdminSubscriptionsRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/dashboard/owner': {
+      id: '/dashboard/owner'
+      path: '/dashboard/owner'
+      fullPath: '/dashboard/owner'
+      preLoaderRoute: typeof DashboardOwnerRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/finance/': {
       id: '/finance/'
@@ -646,6 +666,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   FinanceRoute: FinanceRouteWithChildren,
   PrincipalRoute: PrincipalRouteWithChildren,
+  DashboardOwnerRoute: DashboardOwnerRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
