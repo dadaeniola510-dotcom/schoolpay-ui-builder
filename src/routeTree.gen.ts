@@ -38,6 +38,8 @@ import { Route as PrincipalReportCardSettingsRouteImport } from './routes/princi
 import { Route as PrincipalReportCardsRouteImport } from './routes/principal.report-cards'
 import { Route as PrincipalSettingsRouteImport } from './routes/principal.settings'
 import { Route as PrincipalTeachersRouteImport } from './routes/principal.teachers'
+import { Route as DashboardOwnerIndexRouteImport } from './routes/dashboard.owner.index'
+import { Route as DashboardOwnerStaffRouteImport } from './routes/dashboard.owner.staff'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -185,6 +187,16 @@ const PrincipalTeachersRoute = PrincipalTeachersRouteImport.update({
   path: '/teachers',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const DashboardOwnerIndexRoute = DashboardOwnerIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => DashboardOwnerRoute,
+} as any)
+const DashboardOwnerStaffRoute = DashboardOwnerStaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => DashboardOwnerRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -198,7 +210,7 @@ export interface FileRoutesByFullPath {
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
-  '/dashboard/owner': typeof DashboardOwnerRoute
+  '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
@@ -216,6 +228,8 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/finance/': typeof FinanceIndexRoute
   '/principal/': typeof PrincipalIndexRoute
+  '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
+  '/dashboard/owner/': typeof DashboardOwnerIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -226,7 +240,6 @@ export interface FileRoutesByTo {
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
-  '/dashboard/owner': typeof DashboardOwnerRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
@@ -244,6 +257,8 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/finance': typeof FinanceIndexRoute
   '/principal': typeof PrincipalIndexRoute
+  '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
+  '/dashboard/owner': typeof DashboardOwnerIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -258,7 +273,7 @@ export interface FileRoutesById {
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
-  '/dashboard/owner': typeof DashboardOwnerRoute
+  '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
@@ -276,6 +291,8 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/finance/': typeof FinanceIndexRoute
   '/principal/': typeof PrincipalIndexRoute
+  '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
+  '/dashboard/owner/': typeof DashboardOwnerIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -309,6 +326,8 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/finance/'
     | '/principal/'
+    | '/dashboard/owner/staff'
+    | '/dashboard/owner/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -319,7 +338,6 @@ export interface FileRouteTypes {
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
-    | '/dashboard/owner'
     | '/finance/reports'
     | '/finance/settings'
     | '/principal/calendar'
@@ -337,6 +355,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/finance'
     | '/principal'
+    | '/dashboard/owner/staff'
+    | '/dashboard/owner'
   id:
     | '__root__'
     | '/'
@@ -368,6 +388,8 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/finance/'
     | '/principal/'
+    | '/dashboard/owner/staff'
+    | '/dashboard/owner/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -375,7 +397,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   FinanceRoute: typeof FinanceRouteWithChildren
   PrincipalRoute: typeof PrincipalRouteWithChildren
-  DashboardOwnerRoute: typeof DashboardOwnerRoute
+  DashboardOwnerRoute: typeof DashboardOwnerRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -583,6 +605,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalTeachersRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/dashboard/owner/': {
+      id: '/dashboard/owner/'
+      path: '/'
+      fullPath: '/dashboard/owner/'
+      preLoaderRoute: typeof DashboardOwnerIndexRouteImport
+      parentRoute: typeof DashboardOwnerRoute
+    }
+    '/dashboard/owner/staff': {
+      id: '/dashboard/owner/staff'
+      path: '/staff'
+      fullPath: '/dashboard/owner/staff'
+      preLoaderRoute: typeof DashboardOwnerStaffRouteImport
+      parentRoute: typeof DashboardOwnerRoute
+    }
   }
 }
 
@@ -661,12 +697,26 @@ const PrincipalRouteWithChildren = PrincipalRoute._addFileChildren(
   PrincipalRouteChildren,
 )
 
+interface DashboardOwnerRouteChildren {
+  DashboardOwnerStaffRoute: typeof DashboardOwnerStaffRoute
+  DashboardOwnerIndexRoute: typeof DashboardOwnerIndexRoute
+}
+
+const DashboardOwnerRouteChildren: DashboardOwnerRouteChildren = {
+  DashboardOwnerStaffRoute: DashboardOwnerStaffRoute,
+  DashboardOwnerIndexRoute: DashboardOwnerIndexRoute,
+}
+
+const DashboardOwnerRouteWithChildren = DashboardOwnerRoute._addFileChildren(
+  DashboardOwnerRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   FinanceRoute: FinanceRouteWithChildren,
   PrincipalRoute: PrincipalRouteWithChildren,
-  DashboardOwnerRoute: DashboardOwnerRoute,
+  DashboardOwnerRoute: DashboardOwnerRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
