@@ -12,4 +12,11 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  vite: {
+    server: {
+      // Base44 serves the preview through a proxy hostname that changes per
+      // environment, so allow all hosts.
+      allowedHosts: true,
+    },
+  },
 });
