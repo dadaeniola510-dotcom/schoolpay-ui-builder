@@ -1,0 +1,139 @@
+import { useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
+import { useParent } from "@/components/parent/context";
+import { PaymentFlow } from "@/components/parent/payment-flow";
+import {
+  CountUp,
+  EmptyState,
+  Reveal,
+  SectionHeading,
+  StatusPill,
+} from "@/components/parent/primitives";
+import { formatNaira } from "@/lib/parent-mock";
+
+export const Route = createFileRoute("/parent/fees")({
+  head: () => ({
+    meta: [
+      { title: "Fees & Payments — SchoolPay Lite Parent" },
+      {
+        name: "description",
+        content: "Full term fee breakdown and every payment receipt for your child, in one table.",
+      },
+      { property: "og:title", content: "Fees & Payments — SchoolPay Lite Parent" },
+      {
+        property: "og:description",
+        content: "Full term fee breakdown and every payment receipt for your child, in one table.",
+      },
+    ],
+  }),
+  component: FeesPage,
+});
+
+function FeesPage() {
+  const { activeChild: child, paidFor } = useParent();
+  const [payOpen, setPayOpen] = useState(false);
+  const paid = paidFor(child);
+  const outstanding = Math.max(0, child.fees.termTotal - paid);
+
+  const toneFor = (status: string) =>
+    status === "Paid" ? "good" : status === "Partly paid" ? "warn" : "neutral";
+
+  return (
+    <div className="mx-auto w-full max-w-5xl space-y-8">
+      <section className="grid gap-4 sm:grid-cols-3">
+        {[
+          { label: "Term total", value: child.fees.termTotal },
+          { label: "Paid to date", value: paid },
+          { label: "Outstanding", value: outstanding },
+        ].map((item) => (
+          <div key={item.label} className="rounded-2xl border border-slate/15 bg-white p-4 card-elevate">
+            <p className="text-xs uppercase tracking-wide text-slate">{item.label}</p>
+            <CountUp value={item.value} format={formatNaira} className="mt-1 block text-2xl text-navy" />
+          </div>
+        ))}
+      </section>
+
+      <Reveal>
+        <section className="space-y-4">
+          <SectionHeading
+            title="Fee breakdown"
+            subtitle={`First Term 2026/27 · due ${child.fees.dueDate}`}
+            action={
+              <Button
+                className="rounded-xl bg-brass text-navy hover:bg-brass/90"
+                disabled={outstanding === 0}
+                onClick={() => setPayOpen(true)}
+              >
+                {outstanding === 0 ? "Fully paid" : "Pay now"}
+              </Button>
+            }
+          />
+          <div className="overflow-hidden rounded-2xl border border-slate/15 bg-white card-elevate">
+            <ul className="divide-y divide-slate/12">
+              {child.fees.breakdown.map((line) => (
+                <li
+                  key={line.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-navy">{line.label}</p>
+                    <p className="truncate text-xs text-slate">{line.term}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <span className="font-mono text-sm text-navy">{formatNaira(line.amount)}</span>
+                    <StatusPill label={line.status} tone={toneFor(line.status)} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      </Reveal>
+
+      <Reveal delay={80}>
+        <section className="space-y-4">
+          <SectionHeading title="Payment history" subtitle="Every receipt issued on this account." />
+          {child.payments.length === 0 ? (
+            <EmptyState
+              title="No payments yet"
+              body="When you make your first payment, the receipt and reference number will appear here."
+              action={
+                <Button
+                  className="rounded-xl bg-navy text-parchment hover:bg-navy-soft"
+                  onClick={() => setPayOpen(true)}
+                >
+                  Make a payment
+                </Button>
+              }
+            />
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-slate/15 bg-white card-elevate">
+              <ul className="divide-y divide-slate/12">
+                {child.payments.map((p) => (
+                  <li
+                    key={p.id}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-navy">{p.description}</p>
+                      <p className="truncate font-mono text-xs text-slate">
+                        {p.reference} · {p.date} · {p.method}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className="font-mono text-sm text-emerald">{formatNaira(p.amount)}</span>
+                      <StatusPill label={p.status} tone={p.status === "Successful" ? "good" : "warn"} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      </Reveal>
+
+      <PaymentFlow child={child} open={payOpen} onOpenChange={setPayOpen} />
+    </div>
+  );
+}

@@ -1,0 +1,103 @@
+import { Link } from "@tanstack/react-router";
+
+import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
+
+const WHATSAPP = "https://wa.me/2347061477231";
+
+export function SiteFooter() {
+  return (
+    <footer className="border-t border-border/70 bg-card">
+      <div className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
+        <div className="grid gap-10 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <div className="flex items-center gap-3">
+              <VerifiedBadge size={32} title="" />
+              <span className="font-display text-lg font-semibold tracking-tight text-foreground">
+                SchoolPay <span className="text-muted-foreground">Lite</span>
+              </span>
+            </div>
+            <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
+              Verified fee collection, attendance and results for Nigerian private schools.
+            </p>
+          </div>
+
+          <nav aria-label="Footer" className="min-w-0">
+            <h2 className="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">
+              Explore
+            </h2>
+            <ul className="mt-4 space-y-3 text-sm">
+              <li>
+                <a href="#how-it-works" className="text-foreground transition-colors hover:text-brass">
+                  How it works
+                </a>
+              </li>
+              <li>
+                <a href="#features" className="text-foreground transition-colors hover:text-brass">
+                  Features
+                </a>
+              </li>
+              <li>
+                <a href="#trust" className="text-foreground transition-colors hover:text-brass">
+                  Verification
+                </a>
+              </li>
+              <li>
+                <a href="#pricing" className="text-foreground transition-colors hover:text-brass">
+                  Pricing
+                </a>
+              </li>
+              <li>
+                <Link to="/register-school" className="text-foreground transition-colors hover:text-brass">
+                  Register your school
+                </Link>
+              </li>
+            </ul>
+          </nav>
+
+          <div className="min-w-0">
+            <h2 className="text-xs font-medium tracking-[0.16em] text-muted-foreground uppercase">
+              Contact
+            </h2>
+            <ul className="mt-4 space-y-3 text-sm">
+              <li>
+                <a
+                  href="mailto:avenixlabsadmin@gmail.com"
+                  className="break-all text-foreground transition-colors hover:text-brass"
+                >
+                  avenixlabsadmin@gmail.com
+                </a>
+              </li>
+              <li>
+                <a href="tel:+2347061477231" className="numeric text-foreground transition-colors hover:text-brass">
+                  07061477231
+                </a>
+              </li>
+              <li>
+                <a
+                  href={WHATSAPP}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="inline-flex items-center gap-2 rounded-lg border border-emerald/40 bg-emerald-soft/50 px-3 py-1.5 text-emerald transition-colors hover:bg-emerald-soft"
+                >
+                  <span className="size-1.5 rounded-full bg-emerald" aria-hidden="true" />
+                  WhatsApp support
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-12 flex flex-col gap-3 border-t border-border/70 pt-6 sm:flex-row sm:items-center sm:justify-between">
+          <p className="numeric text-xs text-muted-foreground">
+            &copy; {new Date().getFullYear()} SchoolPay Lite · Avenix Labs
+          </p>
+          <a href="#" className="text-xs text-muted-foreground transition-colors hover:text-foreground">
+            Staff login
+          </a>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+export default SiteFooter;

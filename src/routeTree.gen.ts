@@ -12,7 +12,14 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as FinanceRouteImport } from './routes/finance'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as ParentRouteImport } from './routes/parent'
 import { Route as PrincipalRouteImport } from './routes/principal'
+import { Route as RegisterSchoolRouteImport } from './routes/register-school'
+import { Route as StaffLoginRouteImport } from './routes/staff-login'
+import { Route as StudentRouteImport } from './routes/student'
+import { Route as TeacherRouteImport } from './routes/teacher'
+import { Route as WaitingRoomRouteImport } from './routes/waiting-room'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminApprovalsRouteImport } from './routes/admin.approvals'
 import { Route as AdminAuditRouteImport } from './routes/admin.audit'
@@ -22,9 +29,16 @@ import { Route as AdminSchoolsRouteImport } from './routes/admin.schools'
 import { Route as AdminStaffRouteImport } from './routes/admin.staff'
 import { Route as AdminSubscriptionsRouteImport } from './routes/admin.subscriptions'
 import { Route as DashboardOwnerRouteImport } from './routes/dashboard.owner'
+import { Route as DashboardSuperAdminRouteImport } from './routes/dashboard.super-admin'
 import { Route as FinanceIndexRouteImport } from './routes/finance.index'
 import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
 import { Route as FinanceSettingsRouteImport } from './routes/finance.settings'
+import { Route as ParentIndexRouteImport } from './routes/parent.index'
+import { Route as ParentFeesRouteImport } from './routes/parent.fees'
+import { Route as ParentPlansRouteImport } from './routes/parent.plans'
+import { Route as ParentReportsRouteImport } from './routes/parent.reports'
+import { Route as ParentSchoolRouteImport } from './routes/parent.school'
+import { Route as ParentSettingsRouteImport } from './routes/parent.settings'
 import { Route as PrincipalIndexRouteImport } from './routes/principal.index'
 import { Route as PrincipalCalendarRouteImport } from './routes/principal.calendar'
 import { Route as PrincipalCustomDomainRouteImport } from './routes/principal.custom-domain'
@@ -38,6 +52,21 @@ import { Route as PrincipalReportCardSettingsRouteImport } from './routes/princi
 import { Route as PrincipalReportCardsRouteImport } from './routes/principal.report-cards'
 import { Route as PrincipalSettingsRouteImport } from './routes/principal.settings'
 import { Route as PrincipalTeachersRouteImport } from './routes/principal.teachers'
+import { Route as StudentIndexRouteImport } from './routes/student.index'
+import { Route as StudentAiAssistantRouteImport } from './routes/student.ai-assistant'
+import { Route as StudentAssignmentsRouteImport } from './routes/student.assignments'
+import { Route as StudentCalculatorRouteImport } from './routes/student.calculator'
+import { Route as StudentNotesRouteImport } from './routes/student.notes'
+import { Route as StudentPastQuestionsRouteImport } from './routes/student.past-questions'
+import { Route as TeacherIndexRouteImport } from './routes/teacher.index'
+import { Route as TeacherAttendanceRouteImport } from './routes/teacher.attendance'
+import { Route as TeacherCalendarRouteImport } from './routes/teacher.calendar'
+import { Route as TeacherHomeworkRouteImport } from './routes/teacher.homework'
+import { Route as TeacherHousePointsRouteImport } from './routes/teacher.house-points'
+import { Route as TeacherNotesRouteImport } from './routes/teacher.notes'
+import { Route as TeacherPupilsRouteImport } from './routes/teacher.pupils'
+import { Route as TeacherScoresRouteImport } from './routes/teacher.scores'
+import { Route as TeacherSettingsRouteImport } from './routes/teacher.settings'
 import { Route as DashboardOwnerIndexRouteImport } from './routes/dashboard.owner.index'
 import { Route as DashboardOwnerReportsRouteImport } from './routes/dashboard.owner.reports'
 import { Route as DashboardOwnerStaffRouteImport } from './routes/dashboard.owner.staff'
@@ -57,9 +86,44 @@ const FinanceRoute = FinanceRouteImport.update({
   path: '/finance',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ParentRoute = ParentRouteImport.update({
+  id: '/parent',
+  path: '/parent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrincipalRoute = PrincipalRouteImport.update({
   id: '/principal',
   path: '/principal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterSchoolRoute = RegisterSchoolRouteImport.update({
+  id: '/register-school',
+  path: '/register-school',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffLoginRoute = StaffLoginRouteImport.update({
+  id: '/staff-login',
+  path: '/staff-login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudentRoute = StudentRouteImport.update({
+  id: '/student',
+  path: '/student',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TeacherRoute = TeacherRouteImport.update({
+  id: '/teacher',
+  path: '/teacher',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WaitingRoomRoute = WaitingRoomRouteImport.update({
+  id: '/waiting-room',
+  path: '/waiting-room',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -107,6 +171,11 @@ const DashboardOwnerRoute = DashboardOwnerRouteImport.update({
   path: '/dashboard/owner',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardSuperAdminRoute = DashboardSuperAdminRouteImport.update({
+  id: '/dashboard/super-admin',
+  path: '/dashboard/super-admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FinanceIndexRoute = FinanceIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -121,6 +190,36 @@ const FinanceSettingsRoute = FinanceSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
   getParentRoute: () => FinanceRoute,
+} as any)
+const ParentIndexRoute = ParentIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ParentRoute,
+} as any)
+const ParentFeesRoute = ParentFeesRouteImport.update({
+  id: '/fees',
+  path: '/fees',
+  getParentRoute: () => ParentRoute,
+} as any)
+const ParentPlansRoute = ParentPlansRouteImport.update({
+  id: '/plans',
+  path: '/plans',
+  getParentRoute: () => ParentRoute,
+} as any)
+const ParentReportsRoute = ParentReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => ParentRoute,
+} as any)
+const ParentSchoolRoute = ParentSchoolRouteImport.update({
+  id: '/school',
+  path: '/school',
+  getParentRoute: () => ParentRoute,
+} as any)
+const ParentSettingsRoute = ParentSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => ParentRoute,
 } as any)
 const PrincipalIndexRoute = PrincipalIndexRouteImport.update({
   id: '/',
@@ -188,6 +287,81 @@ const PrincipalTeachersRoute = PrincipalTeachersRouteImport.update({
   path: '/teachers',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const StudentIndexRoute = StudentIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentAiAssistantRoute = StudentAiAssistantRouteImport.update({
+  id: '/ai-assistant',
+  path: '/ai-assistant',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentAssignmentsRoute = StudentAssignmentsRouteImport.update({
+  id: '/assignments',
+  path: '/assignments',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentCalculatorRoute = StudentCalculatorRouteImport.update({
+  id: '/calculator',
+  path: '/calculator',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentNotesRoute = StudentNotesRouteImport.update({
+  id: '/notes',
+  path: '/notes',
+  getParentRoute: () => StudentRoute,
+} as any)
+const StudentPastQuestionsRoute = StudentPastQuestionsRouteImport.update({
+  id: '/past-questions',
+  path: '/past-questions',
+  getParentRoute: () => StudentRoute,
+} as any)
+const TeacherIndexRoute = TeacherIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => TeacherRoute,
+} as any)
+const TeacherAttendanceRoute = TeacherAttendanceRouteImport.update({
+  id: '/attendance',
+  path: '/attendance',
+  getParentRoute: () => TeacherRoute,
+} as any)
+const TeacherCalendarRoute = TeacherCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => TeacherRoute,
+} as any)
+const TeacherHomeworkRoute = TeacherHomeworkRouteImport.update({
+  id: '/homework',
+  path: '/homework',
+  getParentRoute: () => TeacherRoute,
+} as any)
+const TeacherHousePointsRoute = TeacherHousePointsRouteImport.update({
+  id: '/house-points',
+  path: '/house-points',
+  getParentRoute: () => TeacherRoute,
+} as any)
+const TeacherNotesRoute = TeacherNotesRouteImport.update({
+  id: '/notes',
+  path: '/notes',
+  getParentRoute: () => TeacherRoute,
+} as any)
+const TeacherPupilsRoute = TeacherPupilsRouteImport.update({
+  id: '/pupils',
+  path: '/pupils',
+  getParentRoute: () => TeacherRoute,
+} as any)
+const TeacherScoresRoute = TeacherScoresRouteImport.update({
+  id: '/scores',
+  path: '/scores',
+  getParentRoute: () => TeacherRoute,
+} as any)
+const TeacherSettingsRoute = TeacherSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => TeacherRoute,
+} as any)
 const DashboardOwnerIndexRoute = DashboardOwnerIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -208,7 +382,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/finance': typeof FinanceRouteWithChildren
+  '/login': typeof LoginRoute
+  '/parent': typeof ParentRouteWithChildren
   '/principal': typeof PrincipalRouteWithChildren
+  '/register-school': typeof RegisterSchoolRoute
+  '/staff-login': typeof StaffLoginRoute
+  '/student': typeof StudentRouteWithChildren
+  '/teacher': typeof TeacherRouteWithChildren
+  '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/homepage-template': typeof AdminHomepageTemplateRoute
@@ -217,8 +398,14 @@ export interface FileRoutesByFullPath {
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
+  '/dashboard/super-admin': typeof DashboardSuperAdminRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
+  '/parent/fees': typeof ParentFeesRoute
+  '/parent/plans': typeof ParentPlansRoute
+  '/parent/reports': typeof ParentReportsRoute
+  '/parent/school': typeof ParentSchoolRoute
+  '/parent/settings': typeof ParentSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
@@ -231,15 +418,35 @@ export interface FileRoutesByFullPath {
   '/principal/report-cards': typeof PrincipalReportCardsRoute
   '/principal/settings': typeof PrincipalSettingsRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
+  '/student/ai-assistant': typeof StudentAiAssistantRoute
+  '/student/assignments': typeof StudentAssignmentsRoute
+  '/student/calculator': typeof StudentCalculatorRoute
+  '/student/notes': typeof StudentNotesRoute
+  '/student/past-questions': typeof StudentPastQuestionsRoute
+  '/teacher/attendance': typeof TeacherAttendanceRoute
+  '/teacher/calendar': typeof TeacherCalendarRoute
+  '/teacher/homework': typeof TeacherHomeworkRoute
+  '/teacher/house-points': typeof TeacherHousePointsRoute
+  '/teacher/notes': typeof TeacherNotesRoute
+  '/teacher/pupils': typeof TeacherPupilsRoute
+  '/teacher/scores': typeof TeacherScoresRoute
+  '/teacher/settings': typeof TeacherSettingsRoute
   '/admin/': typeof AdminIndexRoute
   '/finance/': typeof FinanceIndexRoute
+  '/parent/': typeof ParentIndexRoute
   '/principal/': typeof PrincipalIndexRoute
+  '/student/': typeof StudentIndexRoute
+  '/teacher/': typeof TeacherIndexRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/': typeof DashboardOwnerIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/register-school': typeof RegisterSchoolRoute
+  '/staff-login': typeof StaffLoginRoute
+  '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/homepage-template': typeof AdminHomepageTemplateRoute
@@ -247,8 +454,14 @@ export interface FileRoutesByTo {
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
+  '/dashboard/super-admin': typeof DashboardSuperAdminRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
+  '/parent/fees': typeof ParentFeesRoute
+  '/parent/plans': typeof ParentPlansRoute
+  '/parent/reports': typeof ParentReportsRoute
+  '/parent/school': typeof ParentSchoolRoute
+  '/parent/settings': typeof ParentSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
@@ -261,9 +474,25 @@ export interface FileRoutesByTo {
   '/principal/report-cards': typeof PrincipalReportCardsRoute
   '/principal/settings': typeof PrincipalSettingsRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
+  '/student/ai-assistant': typeof StudentAiAssistantRoute
+  '/student/assignments': typeof StudentAssignmentsRoute
+  '/student/calculator': typeof StudentCalculatorRoute
+  '/student/notes': typeof StudentNotesRoute
+  '/student/past-questions': typeof StudentPastQuestionsRoute
+  '/teacher/attendance': typeof TeacherAttendanceRoute
+  '/teacher/calendar': typeof TeacherCalendarRoute
+  '/teacher/homework': typeof TeacherHomeworkRoute
+  '/teacher/house-points': typeof TeacherHousePointsRoute
+  '/teacher/notes': typeof TeacherNotesRoute
+  '/teacher/pupils': typeof TeacherPupilsRoute
+  '/teacher/scores': typeof TeacherScoresRoute
+  '/teacher/settings': typeof TeacherSettingsRoute
   '/admin': typeof AdminIndexRoute
   '/finance': typeof FinanceIndexRoute
+  '/parent': typeof ParentIndexRoute
   '/principal': typeof PrincipalIndexRoute
+  '/student': typeof StudentIndexRoute
+  '/teacher': typeof TeacherIndexRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner': typeof DashboardOwnerIndexRoute
@@ -273,7 +502,14 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
   '/finance': typeof FinanceRouteWithChildren
+  '/login': typeof LoginRoute
+  '/parent': typeof ParentRouteWithChildren
   '/principal': typeof PrincipalRouteWithChildren
+  '/register-school': typeof RegisterSchoolRoute
+  '/staff-login': typeof StaffLoginRoute
+  '/student': typeof StudentRouteWithChildren
+  '/teacher': typeof TeacherRouteWithChildren
+  '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/homepage-template': typeof AdminHomepageTemplateRoute
@@ -282,8 +518,14 @@ export interface FileRoutesById {
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
+  '/dashboard/super-admin': typeof DashboardSuperAdminRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
+  '/parent/fees': typeof ParentFeesRoute
+  '/parent/plans': typeof ParentPlansRoute
+  '/parent/reports': typeof ParentReportsRoute
+  '/parent/school': typeof ParentSchoolRoute
+  '/parent/settings': typeof ParentSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
@@ -296,9 +538,25 @@ export interface FileRoutesById {
   '/principal/report-cards': typeof PrincipalReportCardsRoute
   '/principal/settings': typeof PrincipalSettingsRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
+  '/student/ai-assistant': typeof StudentAiAssistantRoute
+  '/student/assignments': typeof StudentAssignmentsRoute
+  '/student/calculator': typeof StudentCalculatorRoute
+  '/student/notes': typeof StudentNotesRoute
+  '/student/past-questions': typeof StudentPastQuestionsRoute
+  '/teacher/attendance': typeof TeacherAttendanceRoute
+  '/teacher/calendar': typeof TeacherCalendarRoute
+  '/teacher/homework': typeof TeacherHomeworkRoute
+  '/teacher/house-points': typeof TeacherHousePointsRoute
+  '/teacher/notes': typeof TeacherNotesRoute
+  '/teacher/pupils': typeof TeacherPupilsRoute
+  '/teacher/scores': typeof TeacherScoresRoute
+  '/teacher/settings': typeof TeacherSettingsRoute
   '/admin/': typeof AdminIndexRoute
   '/finance/': typeof FinanceIndexRoute
+  '/parent/': typeof ParentIndexRoute
   '/principal/': typeof PrincipalIndexRoute
+  '/student/': typeof StudentIndexRoute
+  '/teacher/': typeof TeacherIndexRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/': typeof DashboardOwnerIndexRoute
@@ -309,7 +567,14 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/finance'
+    | '/login'
+    | '/parent'
     | '/principal'
+    | '/register-school'
+    | '/staff-login'
+    | '/student'
+    | '/teacher'
+    | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
     | '/admin/homepage-template'
@@ -318,8 +583,14 @@ export interface FileRouteTypes {
     | '/admin/staff'
     | '/admin/subscriptions'
     | '/dashboard/owner'
+    | '/dashboard/super-admin'
     | '/finance/reports'
     | '/finance/settings'
+    | '/parent/fees'
+    | '/parent/plans'
+    | '/parent/reports'
+    | '/parent/school'
+    | '/parent/settings'
     | '/principal/calendar'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
@@ -332,15 +603,35 @@ export interface FileRouteTypes {
     | '/principal/report-cards'
     | '/principal/settings'
     | '/principal/teachers'
+    | '/student/ai-assistant'
+    | '/student/assignments'
+    | '/student/calculator'
+    | '/student/notes'
+    | '/student/past-questions'
+    | '/teacher/attendance'
+    | '/teacher/calendar'
+    | '/teacher/homework'
+    | '/teacher/house-points'
+    | '/teacher/notes'
+    | '/teacher/pupils'
+    | '/teacher/scores'
+    | '/teacher/settings'
     | '/admin/'
     | '/finance/'
+    | '/parent/'
     | '/principal/'
+    | '/student/'
+    | '/teacher/'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/login'
+    | '/register-school'
+    | '/staff-login'
+    | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
     | '/admin/homepage-template'
@@ -348,8 +639,14 @@ export interface FileRouteTypes {
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
+    | '/dashboard/super-admin'
     | '/finance/reports'
     | '/finance/settings'
+    | '/parent/fees'
+    | '/parent/plans'
+    | '/parent/reports'
+    | '/parent/school'
+    | '/parent/settings'
     | '/principal/calendar'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
@@ -362,9 +659,25 @@ export interface FileRouteTypes {
     | '/principal/report-cards'
     | '/principal/settings'
     | '/principal/teachers'
+    | '/student/ai-assistant'
+    | '/student/assignments'
+    | '/student/calculator'
+    | '/student/notes'
+    | '/student/past-questions'
+    | '/teacher/attendance'
+    | '/teacher/calendar'
+    | '/teacher/homework'
+    | '/teacher/house-points'
+    | '/teacher/notes'
+    | '/teacher/pupils'
+    | '/teacher/scores'
+    | '/teacher/settings'
     | '/admin'
     | '/finance'
+    | '/parent'
     | '/principal'
+    | '/student'
+    | '/teacher'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner'
@@ -373,7 +686,14 @@ export interface FileRouteTypes {
     | '/'
     | '/admin'
     | '/finance'
+    | '/login'
+    | '/parent'
     | '/principal'
+    | '/register-school'
+    | '/staff-login'
+    | '/student'
+    | '/teacher'
+    | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
     | '/admin/homepage-template'
@@ -382,8 +702,14 @@ export interface FileRouteTypes {
     | '/admin/staff'
     | '/admin/subscriptions'
     | '/dashboard/owner'
+    | '/dashboard/super-admin'
     | '/finance/reports'
     | '/finance/settings'
+    | '/parent/fees'
+    | '/parent/plans'
+    | '/parent/reports'
+    | '/parent/school'
+    | '/parent/settings'
     | '/principal/calendar'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
@@ -396,9 +722,25 @@ export interface FileRouteTypes {
     | '/principal/report-cards'
     | '/principal/settings'
     | '/principal/teachers'
+    | '/student/ai-assistant'
+    | '/student/assignments'
+    | '/student/calculator'
+    | '/student/notes'
+    | '/student/past-questions'
+    | '/teacher/attendance'
+    | '/teacher/calendar'
+    | '/teacher/homework'
+    | '/teacher/house-points'
+    | '/teacher/notes'
+    | '/teacher/pupils'
+    | '/teacher/scores'
+    | '/teacher/settings'
     | '/admin/'
     | '/finance/'
+    | '/parent/'
     | '/principal/'
+    | '/student/'
+    | '/teacher/'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/'
@@ -408,8 +750,16 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
   FinanceRoute: typeof FinanceRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  ParentRoute: typeof ParentRouteWithChildren
   PrincipalRoute: typeof PrincipalRouteWithChildren
+  RegisterSchoolRoute: typeof RegisterSchoolRoute
+  StaffLoginRoute: typeof StaffLoginRoute
+  StudentRoute: typeof StudentRouteWithChildren
+  TeacherRoute: typeof TeacherRouteWithChildren
+  WaitingRoomRoute: typeof WaitingRoomRoute
   DashboardOwnerRoute: typeof DashboardOwnerRouteWithChildren
+  DashboardSuperAdminRoute: typeof DashboardSuperAdminRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -435,11 +785,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinanceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/parent': {
+      id: '/parent'
+      path: '/parent'
+      fullPath: '/parent'
+      preLoaderRoute: typeof ParentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/principal': {
       id: '/principal'
       path: '/principal'
       fullPath: '/principal'
       preLoaderRoute: typeof PrincipalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register-school': {
+      id: '/register-school'
+      path: '/register-school'
+      fullPath: '/register-school'
+      preLoaderRoute: typeof RegisterSchoolRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff-login': {
+      id: '/staff-login'
+      path: '/staff-login'
+      fullPath: '/staff-login'
+      preLoaderRoute: typeof StaffLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/student': {
+      id: '/student'
+      path: '/student'
+      fullPath: '/student'
+      preLoaderRoute: typeof StudentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/teacher': {
+      id: '/teacher'
+      path: '/teacher'
+      fullPath: '/teacher'
+      preLoaderRoute: typeof TeacherRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/waiting-room': {
+      id: '/waiting-room'
+      path: '/waiting-room'
+      fullPath: '/waiting-room'
+      preLoaderRoute: typeof WaitingRoomRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -505,6 +904,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOwnerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard/super-admin': {
+      id: '/dashboard/super-admin'
+      path: '/dashboard/super-admin'
+      fullPath: '/dashboard/super-admin'
+      preLoaderRoute: typeof DashboardSuperAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/finance/': {
       id: '/finance/'
       path: '/'
@@ -525,6 +931,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/finance/settings'
       preLoaderRoute: typeof FinanceSettingsRouteImport
       parentRoute: typeof FinanceRoute
+    }
+    '/parent/': {
+      id: '/parent/'
+      path: '/'
+      fullPath: '/parent/'
+      preLoaderRoute: typeof ParentIndexRouteImport
+      parentRoute: typeof ParentRoute
+    }
+    '/parent/fees': {
+      id: '/parent/fees'
+      path: '/fees'
+      fullPath: '/parent/fees'
+      preLoaderRoute: typeof ParentFeesRouteImport
+      parentRoute: typeof ParentRoute
+    }
+    '/parent/plans': {
+      id: '/parent/plans'
+      path: '/plans'
+      fullPath: '/parent/plans'
+      preLoaderRoute: typeof ParentPlansRouteImport
+      parentRoute: typeof ParentRoute
+    }
+    '/parent/reports': {
+      id: '/parent/reports'
+      path: '/reports'
+      fullPath: '/parent/reports'
+      preLoaderRoute: typeof ParentReportsRouteImport
+      parentRoute: typeof ParentRoute
+    }
+    '/parent/school': {
+      id: '/parent/school'
+      path: '/school'
+      fullPath: '/parent/school'
+      preLoaderRoute: typeof ParentSchoolRouteImport
+      parentRoute: typeof ParentRoute
+    }
+    '/parent/settings': {
+      id: '/parent/settings'
+      path: '/settings'
+      fullPath: '/parent/settings'
+      preLoaderRoute: typeof ParentSettingsRouteImport
+      parentRoute: typeof ParentRoute
     }
     '/principal/': {
       id: '/principal/'
@@ -617,6 +1065,111 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalTeachersRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/student/': {
+      id: '/student/'
+      path: '/'
+      fullPath: '/student/'
+      preLoaderRoute: typeof StudentIndexRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/student/ai-assistant': {
+      id: '/student/ai-assistant'
+      path: '/ai-assistant'
+      fullPath: '/student/ai-assistant'
+      preLoaderRoute: typeof StudentAiAssistantRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/student/assignments': {
+      id: '/student/assignments'
+      path: '/assignments'
+      fullPath: '/student/assignments'
+      preLoaderRoute: typeof StudentAssignmentsRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/student/calculator': {
+      id: '/student/calculator'
+      path: '/calculator'
+      fullPath: '/student/calculator'
+      preLoaderRoute: typeof StudentCalculatorRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/student/notes': {
+      id: '/student/notes'
+      path: '/notes'
+      fullPath: '/student/notes'
+      preLoaderRoute: typeof StudentNotesRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/student/past-questions': {
+      id: '/student/past-questions'
+      path: '/past-questions'
+      fullPath: '/student/past-questions'
+      preLoaderRoute: typeof StudentPastQuestionsRouteImport
+      parentRoute: typeof StudentRoute
+    }
+    '/teacher/': {
+      id: '/teacher/'
+      path: '/'
+      fullPath: '/teacher/'
+      preLoaderRoute: typeof TeacherIndexRouteImport
+      parentRoute: typeof TeacherRoute
+    }
+    '/teacher/attendance': {
+      id: '/teacher/attendance'
+      path: '/attendance'
+      fullPath: '/teacher/attendance'
+      preLoaderRoute: typeof TeacherAttendanceRouteImport
+      parentRoute: typeof TeacherRoute
+    }
+    '/teacher/calendar': {
+      id: '/teacher/calendar'
+      path: '/calendar'
+      fullPath: '/teacher/calendar'
+      preLoaderRoute: typeof TeacherCalendarRouteImport
+      parentRoute: typeof TeacherRoute
+    }
+    '/teacher/homework': {
+      id: '/teacher/homework'
+      path: '/homework'
+      fullPath: '/teacher/homework'
+      preLoaderRoute: typeof TeacherHomeworkRouteImport
+      parentRoute: typeof TeacherRoute
+    }
+    '/teacher/house-points': {
+      id: '/teacher/house-points'
+      path: '/house-points'
+      fullPath: '/teacher/house-points'
+      preLoaderRoute: typeof TeacherHousePointsRouteImport
+      parentRoute: typeof TeacherRoute
+    }
+    '/teacher/notes': {
+      id: '/teacher/notes'
+      path: '/notes'
+      fullPath: '/teacher/notes'
+      preLoaderRoute: typeof TeacherNotesRouteImport
+      parentRoute: typeof TeacherRoute
+    }
+    '/teacher/pupils': {
+      id: '/teacher/pupils'
+      path: '/pupils'
+      fullPath: '/teacher/pupils'
+      preLoaderRoute: typeof TeacherPupilsRouteImport
+      parentRoute: typeof TeacherRoute
+    }
+    '/teacher/scores': {
+      id: '/teacher/scores'
+      path: '/scores'
+      fullPath: '/teacher/scores'
+      preLoaderRoute: typeof TeacherScoresRouteImport
+      parentRoute: typeof TeacherRoute
+    }
+    '/teacher/settings': {
+      id: '/teacher/settings'
+      path: '/settings'
+      fullPath: '/teacher/settings'
+      preLoaderRoute: typeof TeacherSettingsRouteImport
+      parentRoute: typeof TeacherRoute
+    }
     '/dashboard/owner/': {
       id: '/dashboard/owner/'
       path: '/'
@@ -680,6 +1233,27 @@ const FinanceRouteChildren: FinanceRouteChildren = {
 const FinanceRouteWithChildren =
   FinanceRoute._addFileChildren(FinanceRouteChildren)
 
+interface ParentRouteChildren {
+  ParentFeesRoute: typeof ParentFeesRoute
+  ParentPlansRoute: typeof ParentPlansRoute
+  ParentReportsRoute: typeof ParentReportsRoute
+  ParentSchoolRoute: typeof ParentSchoolRoute
+  ParentSettingsRoute: typeof ParentSettingsRoute
+  ParentIndexRoute: typeof ParentIndexRoute
+}
+
+const ParentRouteChildren: ParentRouteChildren = {
+  ParentFeesRoute: ParentFeesRoute,
+  ParentPlansRoute: ParentPlansRoute,
+  ParentReportsRoute: ParentReportsRoute,
+  ParentSchoolRoute: ParentSchoolRoute,
+  ParentSettingsRoute: ParentSettingsRoute,
+  ParentIndexRoute: ParentIndexRoute,
+}
+
+const ParentRouteWithChildren =
+  ParentRoute._addFileChildren(ParentRouteChildren)
+
 interface PrincipalRouteChildren {
   PrincipalCalendarRoute: typeof PrincipalCalendarRoute
   PrincipalCustomDomainRoute: typeof PrincipalCustomDomainRoute
@@ -716,6 +1290,54 @@ const PrincipalRouteWithChildren = PrincipalRoute._addFileChildren(
   PrincipalRouteChildren,
 )
 
+interface StudentRouteChildren {
+  StudentAiAssistantRoute: typeof StudentAiAssistantRoute
+  StudentAssignmentsRoute: typeof StudentAssignmentsRoute
+  StudentCalculatorRoute: typeof StudentCalculatorRoute
+  StudentNotesRoute: typeof StudentNotesRoute
+  StudentPastQuestionsRoute: typeof StudentPastQuestionsRoute
+  StudentIndexRoute: typeof StudentIndexRoute
+}
+
+const StudentRouteChildren: StudentRouteChildren = {
+  StudentAiAssistantRoute: StudentAiAssistantRoute,
+  StudentAssignmentsRoute: StudentAssignmentsRoute,
+  StudentCalculatorRoute: StudentCalculatorRoute,
+  StudentNotesRoute: StudentNotesRoute,
+  StudentPastQuestionsRoute: StudentPastQuestionsRoute,
+  StudentIndexRoute: StudentIndexRoute,
+}
+
+const StudentRouteWithChildren =
+  StudentRoute._addFileChildren(StudentRouteChildren)
+
+interface TeacherRouteChildren {
+  TeacherAttendanceRoute: typeof TeacherAttendanceRoute
+  TeacherCalendarRoute: typeof TeacherCalendarRoute
+  TeacherHomeworkRoute: typeof TeacherHomeworkRoute
+  TeacherHousePointsRoute: typeof TeacherHousePointsRoute
+  TeacherNotesRoute: typeof TeacherNotesRoute
+  TeacherPupilsRoute: typeof TeacherPupilsRoute
+  TeacherScoresRoute: typeof TeacherScoresRoute
+  TeacherSettingsRoute: typeof TeacherSettingsRoute
+  TeacherIndexRoute: typeof TeacherIndexRoute
+}
+
+const TeacherRouteChildren: TeacherRouteChildren = {
+  TeacherAttendanceRoute: TeacherAttendanceRoute,
+  TeacherCalendarRoute: TeacherCalendarRoute,
+  TeacherHomeworkRoute: TeacherHomeworkRoute,
+  TeacherHousePointsRoute: TeacherHousePointsRoute,
+  TeacherNotesRoute: TeacherNotesRoute,
+  TeacherPupilsRoute: TeacherPupilsRoute,
+  TeacherScoresRoute: TeacherScoresRoute,
+  TeacherSettingsRoute: TeacherSettingsRoute,
+  TeacherIndexRoute: TeacherIndexRoute,
+}
+
+const TeacherRouteWithChildren =
+  TeacherRoute._addFileChildren(TeacherRouteChildren)
+
 interface DashboardOwnerRouteChildren {
   DashboardOwnerReportsRoute: typeof DashboardOwnerReportsRoute
   DashboardOwnerStaffRoute: typeof DashboardOwnerStaffRoute
@@ -736,8 +1358,16 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
   FinanceRoute: FinanceRouteWithChildren,
+  LoginRoute: LoginRoute,
+  ParentRoute: ParentRouteWithChildren,
   PrincipalRoute: PrincipalRouteWithChildren,
+  RegisterSchoolRoute: RegisterSchoolRoute,
+  StaffLoginRoute: StaffLoginRoute,
+  StudentRoute: StudentRouteWithChildren,
+  TeacherRoute: TeacherRouteWithChildren,
+  WaitingRoomRoute: WaitingRoomRoute,
   DashboardOwnerRoute: DashboardOwnerRouteWithChildren,
+  DashboardSuperAdminRoute: DashboardSuperAdminRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

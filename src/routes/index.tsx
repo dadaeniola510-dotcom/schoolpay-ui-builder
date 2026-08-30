@@ -1,24 +1,44 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
+import { Features } from "@/components/home/Features";
+import { Hero } from "@/components/home/Hero";
+import { Positioning } from "@/components/home/Positioning";
+import { Pricing } from "@/components/home/Pricing";
+import { ProblemSolution } from "@/components/home/ProblemSolution";
+import { Trust } from "@/components/home/Trust";
+import { PublicShell } from "@/components/layout/PublicShell";
+
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "SchoolPay Lite — Verified School Fee Payments in Nigeria" },
+      {
+        name: "description",
+        content:
+          "SchoolPay Lite helps Nigerian private schools collect fees, send reminders, track attendance and publish report cards — with verified schools and transparent naira pricing.",
+      },
+      { property: "og:title", content: "SchoolPay Lite — Verified School Fee Payments in Nigeria" },
+      {
+        property: "og:description",
+        content:
+          "Fee collection, reminders, attendance, report cards and payment plans for Nigerian private schools. Verified schools, transparent naira pricing.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Home,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function Home() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <PublicShell>
+      <Hero />
+      <ProblemSolution />
+      <Positioning />
+      <Features />
+      <Trust />
+      <Pricing />
+    </PublicShell>
   );
 }
