@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeSuperAdmin";
+import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { useApp } from "@/lib/app-state";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { DashboardHome } from "@/components/superadmin/overview";
 import {
@@ -68,6 +70,9 @@ function SidebarBody({
   active: NavKey;
   onSelect: (key: NavKey) => void;
 }) {
+  const { session } = useApp();
+  const staffName = session?.name ?? "Super Admin";
+  const staffInitials = staffName.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
   const itemClass = (isActive: boolean) =>
     cn(
       "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",
@@ -124,11 +129,11 @@ function SidebarBody({
       <div className="border-t border-sidebar-border px-5 py-4">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-sidebar-accent text-xs font-semibold">
-            SO
+            {staffInitials}
           </span>
           <div>
-            <p className="text-sm font-medium">Sade Okafor</p>
-            <p className="num text-[11px] text-sidebar-foreground/60">s.okafor@schoolpay</p>
+            <p className="text-sm font-medium">{staffName}</p>
+            <p className="num text-[11px] text-sidebar-foreground/60">{session?.email ?? ""}</p>
           </div>
         </div>
       </div>
@@ -146,6 +151,7 @@ function SuperAdminDashboard() {
   };
 
   return (
+    <RoleGuard allowed={["super_admin", "admin"]} loginPath="/staff-login">
     <div className="min-h-screen bg-parchment">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 lg:block">
         <SidebarBody active={active} onSelect={select} />
@@ -187,5 +193,6 @@ function SuperAdminDashboard() {
         </main>
       </div>
     </div>
+    </RoleGuard>
   );
 }

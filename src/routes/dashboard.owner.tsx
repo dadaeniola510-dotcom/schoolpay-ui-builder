@@ -2,9 +2,10 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { LayoutDashboard, Users, FileBarChart } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
+import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
-import { OWNER } from "@/lib/mock/owner";
+import { useApp } from "@/lib/app-state";
 
 const nav: NavItem[] = [
   { label: "Overview", to: "/dashboard/owner", icon: LayoutDashboard },
@@ -17,22 +18,26 @@ export const Route = createFileRoute("/dashboard/owner")({
 });
 
 function OwnerLayout() {
+  const { session, currentSchool } = useApp();
+  const school = currentSchool();
   return (
-    <DashboardShell
-      roleLabel="School Owner"
-      nav={nav}
-      footer={
-        <div className="flex items-center gap-2.5">
-          <VerifiedBadge size={26} tone="gold" />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-navy-foreground">{OWNER.name}</p>
-            <p className="truncate text-xs text-navy-foreground/65">{OWNER.school}</p>
+    <RoleGuard allowed={["owner"]} loginPath="/login">
+      <DashboardShell
+        roleLabel="School Owner"
+        nav={nav}
+        footer={
+          <div className="flex items-center gap-2.5">
+            <VerifiedBadge size={26} tone="gold" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-navy-foreground">{session?.name ?? "Owner"}</p>
+              <p className="truncate text-xs text-navy-foreground/65">{school?.name ?? "School"}</p>
+            </div>
           </div>
-        </div>
-      }
-    >
-      <Outlet />
-      <Toaster />
-    </DashboardShell>
+        }
+      >
+        <Outlet />
+        <Toaster />
+      </DashboardShell>
+    </RoleGuard>
   );
 }

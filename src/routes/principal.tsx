@@ -16,9 +16,10 @@ import {
 } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
+import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
-import { SCHOOL } from "@/lib/mock/principal";
+import { useApp } from "@/lib/app-state";
 
 export const Route = createFileRoute("/principal")({
   component: PrincipalLayout,
@@ -41,22 +42,26 @@ const nav: NavItem[] = [
 ];
 
 function PrincipalLayout() {
+  const { session, currentSchool } = useApp();
+  const school = currentSchool();
   return (
-    <DashboardShell
-      roleLabel="Principal"
-      nav={nav}
-      footer={
-        <div className="flex items-center gap-2.5">
-          <VerifiedBadge size={30} tone="gold" />
-          <div className="leading-tight">
-            <div className="text-sm font-medium">{SCHOOL.principal}</div>
-            <div className="text-[11px] text-navy-foreground/60">{SCHOOL.name}</div>
+    <RoleGuard allowed={["principal"]} loginPath="/login">
+      <DashboardShell
+        roleLabel="Principal"
+        nav={nav}
+        footer={
+          <div className="flex items-center gap-2.5">
+            <VerifiedBadge size={30} tone="gold" />
+            <div className="leading-tight">
+              <div className="text-sm font-medium">{session?.name ?? "Principal"}</div>
+              <div className="text-[11px] text-navy-foreground/60">{school?.name ?? "School"}</div>
+            </div>
           </div>
-        </div>
-      }
-    >
-      <Outlet />
-      <Toaster />
-    </DashboardShell>
+        }
+      >
+        <Outlet />
+        <Toaster />
+      </DashboardShell>
+    </RoleGuard>
   );
 }

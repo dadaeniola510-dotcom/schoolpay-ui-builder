@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
+import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { useApp } from "@/lib/app-state";
 import { Toaster } from "@/components/ui/sonner";
 
 export const Route = createFileRoute("/admin")({
@@ -29,24 +31,31 @@ const nav: NavItem[] = [
 ];
 
 function AdminLayout() {
+  const { session } = useApp();
+  const name = session?.name ?? "Platform Admin";
+  const initials = name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
   return (
-    <DashboardShell
-      roleLabel="Platform Admin"
-      nav={nav}
-      footer={
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-full bg-gold-soft text-xs font-semibold text-gold-foreground">
-            TA
+    <RoleGuard allowed={["admin", "super_admin"]} loginPath="/staff-login">
+      <DashboardShell
+        roleLabel="Platform Admin"
+        nav={nav}
+        footer={
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-full bg-gold-soft text-xs font-semibold text-gold-foreground">
+              {initials}
+            </div>
+            <div className="leading-tight">
+              <div className="text-sm font-medium">{name}</div>
+              <div className="text-[11px] text-navy-foreground/60">
+                {session?.role === "super_admin" ? "Super Admin" : "Platform Admin"}
+              </div>
+            </div>
           </div>
-          <div className="leading-tight">
-            <div className="text-sm font-medium">Tolu Adigun</div>
-            <div className="text-[11px] text-navy-foreground/60">Platform Admin</div>
-          </div>
-        </div>
-      }
-    >
-      <Outlet />
-      <Toaster />
-    </DashboardShell>
+        }
+      >
+        <Outlet />
+        <Toaster />
+      </DashboardShell>
+    </RoleGuard>
   );
 }

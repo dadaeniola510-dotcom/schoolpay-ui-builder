@@ -1,8 +1,9 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
 import { PublicShell } from "@/components/layout/PublicShell";
+import { roleDashboard, useApp } from "@/lib/app-state";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -11,7 +12,7 @@ export const Route = createFileRoute("/login")({
       {
         name: "description",
         content:
-          "Sign in to SchoolPay Lite. For owners, principals, finance staff, teachers and parents of approved Nigerian private schools.",
+          "Sign in to SchoolPay Lite. For owners, principals, finance staff, teachers, students and parents of approved Nigerian private schools.",
       },
       { property: "og:title", content: "Sign in — SchoolPay Lite" },
       {
@@ -26,8 +27,19 @@ export const Route = createFileRoute("/login")({
 });
 
 function LoginPage() {
-  const [email, setEmail] = useState("");
+  const navigate = useNavigate();
+  const { signIn } = useApp();
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const res = signIn(identifier, password);
+    if (!res.ok) return setError(res.error);
+    navigate({ to: roleDashboard(res.role) });
+  }
 
   return (
     <PublicShell>
@@ -37,26 +49,28 @@ function LoginPage() {
           Welcome back
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          Sign in to your approved school. For owners, principals, finance staff, teachers and
-          parents.
+          Sign in to your school. Owners, principals, finance staff, teachers, students and parents.
         </p>
 
         <form
           className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft"
-          onSubmit={(e) => e.preventDefault()}
+          onSubmit={submit}
         >
-          <label className="block text-sm font-medium text-foreground" htmlFor="login-email">
-            Email address
+          <label className="block text-sm font-medium text-foreground" htmlFor="login-id">
+            Email or Student ID
           </label>
           <input
-            id="login-email"
-            type="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@school.edu.ng"
+            id="login-id"
+            type="text"
+            autoComplete="username"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            placeholder="you@school.edu.ng or SPL/26/1234"
             className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
           />
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Students sign in with their Student ID.
+          </p>
 
           <label
             className="mt-5 block text-sm font-medium text-foreground"
@@ -74,22 +88,32 @@ function LoginPage() {
             className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
           />
 
+          {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}
+
           <button
             type="submit"
             className="mt-7 w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:-translate-y-0.5"
           >
             Sign in
           </button>
-
-          <p className="mt-4 text-center text-xs text-muted-foreground">
-            Sign-in is not active yet — accounts open once your school is verified.
-          </p>
         </form>
 
         <p className="mt-8 text-sm text-muted-foreground">
+          New parent?{" "}
+          <Link to="/parent-signup" className="font-medium text-foreground underline">
+            Create an account
+          </Link>
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
           Your school not on SchoolPay Lite yet?{" "}
           <Link to="/register-school" className="font-medium text-foreground underline">
             Register your school
+          </Link>
+        </p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Platform staff?{" "}
+          <Link to="/staff-login" className="font-medium text-foreground underline">
+            Staff sign in
           </Link>
         </p>
       </section>

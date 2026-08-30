@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { ParentProvider, useParent } from "@/components/parent/context";
 import { AddChildDialog } from "@/components/parent/add-child-dialog";
 import { VerifiedBadge } from "@/components/parent/primitives";
+import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/parent")({
@@ -45,8 +46,9 @@ const nav = [
 
 function ParentLayout() {
   return (
-    <ParentProvider>
-      <div className="min-h-screen bg-parchment text-navy">
+    <RoleGuard allowed={["parent"]} loginPath="/login">
+      <ParentProvider>
+        <div className="min-h-screen bg-parchment text-navy">
         <aside className="fixed inset-y-0 left-0 z-20 hidden w-[15.5rem] flex-col bg-navy px-5 py-6 lg:flex">
           <div className="flex items-center gap-3">
             <VerifiedBadge className="h-9 w-9" />
@@ -103,7 +105,8 @@ function ParentLayout() {
           ))}
         </nav>
       </div>
-    </ParentProvider>
+      </ParentProvider>
+    </RoleGuard>
   );
 }
 

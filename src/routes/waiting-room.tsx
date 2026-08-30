@@ -1,17 +1,15 @@
-import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeSuperAdmin";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/superadmin/shared";
-import { cn } from "@/lib/utils";
+import { useApp } from "@/lib/app-state";
 
 /**
- * NOTE (not user-visible):
- * This same route is what a returning Owner lands on when they sign in while their
- * school is still pending or was rejected. There is no separate status-lookup page —
- * the login redirect points here until the school is approved, at which point the
- * Owner dashboard takes over.
+ * The Waiting Room. An Owner lands here after registering (or when signing in
+ * while their school is still pending/rejected). Reads the live registration
+ * status from shared state — set by Admin in the approvals queue. When
+ * approved, a "Continue to Dashboard" action routes to the Owner dashboard.
  */
 
 export const Route = createFileRoute("/waiting-room")({
@@ -33,40 +31,57 @@ export const Route = createFileRoute("/waiting-room")({
   component: WaitingRoom,
 });
 
-type State = "pending" | "rejected" | "approved";
-
 function WaitingRoom() {
-  // Preview-only switcher — not a real user-facing control.
-  const [state, setState] = useState<State>("pending");
+  const navigate = useNavigate();
+  const { session, schools, schoolById } = useApp();
+  const school = schoolById(session?.schoolId);
+
+  // No session / no school — send them to register.
+  if (!session || !school) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-parchment px-5 py-16 text-center">
+        <p className="text-sm text-muted-foreground">
+          No registration in progress.
+        </p>
+        <Button className="mt-5" onClick={() => navigate({ to: "/register-school" })}>
+          Register your school
+        </Button>
+      </div>
+    );
+  }
+
+  const status = school.registrationStatus;
+  const isFree = school.selectedTierAtRegistration === "Free";
+  const initials = school.name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-parchment px-5 py-16">
       <div className="animate-load-in w-full max-w-lg rounded-2xl border border-border bg-card px-8 py-12 text-center shadow-card sm:px-12">
         <div className="flex justify-center">
-          <VerifiedBadge size={72} animateCheck={state === "approved"} />
+          <VerifiedBadge size={72} animateCheck={status === "approved"} />
         </div>
 
         <div className="mt-7 flex items-center justify-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink-navy font-display text-sm font-semibold text-primary-foreground">
-            BH
+            {initials}
           </div>
-          <p className="font-display text-base font-semibold text-foreground">
-            Bright Horizon Academy
-          </p>
+          <p className="font-display text-base font-semibold text-foreground">{school.name}</p>
         </div>
 
-        {state === "pending" && (
+        {(status === "pending" || status === "provisional") && (
           <div key="pending" className="animate-load-in">
             <h1 className="mt-6 font-display text-2xl font-semibold text-foreground">
-              Your registration is under review
+              {status === "provisional" ? "Provisionally approved" : "Your registration is under review"}
             </h1>
             <div className="mt-4 flex justify-center">
-              <Chip tone="gold">Pending</Chip>
+              <Chip tone={status === "provisional" ? "emerald" : "gold"}>
+                {status === "provisional" ? "Provisional" : "Pending"}
+              </Chip>
             </div>
             <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
-              We're checking your CAC and State MOE documents. One of our team will call the
-              number on your application to confirm a few details. Most reviews finish within
-              two working days — you'll get an email the moment a decision is made.
+              {isFree
+                ? "You chose the Free tier, so no documents are required — we're just confirming your details before your school goes live."
+                : "We're checking your CAC and State MOE documents. One of our team will call the number on your application to confirm a few details. Most reviews finish within two working days."}
             </p>
             <a
               href="mailto:support@schoolpay.ng"
@@ -77,7 +92,7 @@ function WaitingRoom() {
           </div>
         )}
 
-        {state === "rejected" && (
+        {status === "rejected" && (
           <div key="rejected" className="animate-load-in">
             <h1 className="mt-6 font-display text-2xl font-semibold text-foreground">
               Registration not approved
@@ -86,28 +101,32 @@ function WaitingRoom() {
               <Chip tone="slate">Not Approved</Chip>
             </div>
             <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
-              We couldn't verify your school with the documents provided. You're welcome to
-              reapply once you have the missing paperwork.
+              We couldn't verify your school with the details provided. You're welcome to reapply
+              once you can address the reason below.
             </p>
             <div className="mt-6 rounded-xl border border-border bg-parchment px-5 py-4 text-left">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Reason given
               </p>
               <p className="mt-1.5 text-sm text-foreground">
-                The State MOE approval letter was not attached, and the CAC number could not be
-                matched to the school name on file.
+                {school.rejectionReason ?? "Your application did not meet our verification requirements."}
               </p>
             </div>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Button className="bg-ink-navy text-primary-foreground hover:bg-ink-navy/90">
+              <Button
+                className="bg-ink-navy text-primary-foreground hover:bg-ink-navy/90"
+                onClick={() => navigate({ to: "/register-school" })}
+              >
                 Reapply
               </Button>
-              <Button variant="outline">Contact support</Button>
+              <Button variant="outline" asChild>
+                <a href="mailto:support@schoolpay.ng">Contact support</a>
+              </Button>
             </div>
           </div>
         )}
 
-        {state === "approved" && (
+        {status === "approved" && (
           <div key="approved" className="animate-load-in">
             <h1 className="mt-6 font-display text-2xl font-semibold text-foreground">
               You're approved!
@@ -129,30 +148,17 @@ function WaitingRoom() {
               </Chip>
             </div>
             <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
-              Bright Horizon Academy is verified and live on SchoolPay Lite. Your dashboard is
-              ready — add your classes, then start collecting fees.
+              {school.name} is verified and live on SchoolPay Lite. Your dashboard is ready — and
+              your principal has been sent an invite to set up their account.
             </p>
-            <Button className="mt-8 bg-brass-gold px-6 text-accent-foreground hover:bg-brass-gold/90">
-              Go to Dashboard
+            <Button
+              className="mt-8 bg-brass-gold px-6 text-accent-foreground hover:bg-brass-gold/90"
+              onClick={() => navigate({ to: "/dashboard/owner" })}
+            >
+              Continue to Dashboard
             </Button>
           </div>
         )}
-      </div>
-
-      {/* Preview-only state switcher — remove when wiring real status. */}
-      <div className="mt-8 flex items-center gap-2 rounded-full border border-border bg-card p-1">
-        {(["pending", "rejected", "approved"] as State[]).map((s) => (
-          <button
-            key={s}
-            onClick={() => setState(s)}
-            className={cn(
-              "rounded-full px-3.5 py-1.5 text-xs capitalize transition-colors",
-              state === s ? "bg-ink-navy text-primary-foreground" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {s}
-          </button>
-        ))}
       </div>
     </div>
   );

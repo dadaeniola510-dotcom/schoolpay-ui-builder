@@ -1,12 +1,17 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
+import { Button } from "@/components/ui/button";
+import { PRICING_TIERS, formatNaira, type PricingTier } from "@/lib/pricing";
+import { useApp } from "@/lib/app-state";
+
 type FormState = {
+  tier: PricingTier;
   schoolName: string;
   schoolAddress: string;
+  schoolState: string;
   schoolPhone: string;
   schoolEmail: string;
-  logoName: string;
   ownerName: string;
   ownerEmail: string;
   ownerPhone: string;
@@ -19,14 +24,16 @@ type FormState = {
   cacDocName: string;
   moeNumber: string;
   moeDocName: string;
+  pupilEstimate: string;
 };
 
 const initialState: FormState = {
+  tier: "Starter",
   schoolName: "",
   schoolAddress: "",
+  schoolState: "",
   schoolPhone: "",
   schoolEmail: "",
-  logoName: "",
   ownerName: "",
   ownerEmail: "",
   ownerPhone: "",
@@ -39,24 +46,26 @@ const initialState: FormState = {
   cacDocName: "",
   moeNumber: "",
   moeDocName: "",
+  pupilEstimate: "",
 };
-
-const STEPS = ["School details", "Contacts", "Verification", "Review"];
 
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 const isPhone = (v: string) => /^[0-9+\s()-]{7,20}$/.test(v.trim());
 
 type Errors = Partial<Record<keyof FormState | "verification", string>>;
 
-function validate(step: number, f: FormState): Errors {
+function validate(stepLabel: string, f: FormState): Errors {
   const e: Errors = {};
-  if (step === 0) {
+  if (stepLabel === "School details") {
     if (!f.schoolName.trim()) e.schoolName = "Enter your school name.";
     if (!f.schoolAddress.trim()) e.schoolAddress = "Enter the school address.";
+    if (!f.schoolState.trim()) e.schoolState = "Enter the state.";
     if (!isPhone(f.schoolPhone)) e.schoolPhone = "Enter a valid phone number.";
     if (!isEmail(f.schoolEmail)) e.schoolEmail = "Enter a valid email address.";
+    if (!f.pupilEstimate.trim() || Number.isNaN(Number(f.pupilEstimate)))
+      e.pupilEstimate = "Enter an estimated pupil count.";
   }
-  if (step === 1) {
+  if (stepLabel === "Contacts") {
     if (!f.ownerName.trim()) e.ownerName = "Enter the owner's full name.";
     if (!isEmail(f.ownerEmail)) e.ownerEmail = "Enter a valid email address.";
     if (!isPhone(f.ownerPhone)) e.ownerPhone = "Enter a valid phone number.";
@@ -67,7 +76,7 @@ function validate(step: number, f: FormState): Errors {
     if (!isEmail(f.principalEmail)) e.principalEmail = "Enter a valid email address.";
     if (!isPhone(f.principalPhone)) e.principalPhone = "Enter a valid phone number.";
   }
-  if (step === 2) {
+  if (stepLabel === "Verification") {
     const cacOk = f.cacNumber.trim() !== "" && f.cacDocName !== "";
     const moeOk = f.moeNumber.trim() !== "" && f.moeDocName !== "";
     if (!cacOk && !moeOk)
@@ -181,6 +190,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export function RegisterWizard() {
   const navigate = useNavigate();
+  const { registerSchool } = useApp();
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<FormState>(initialState);
   const [errors, setErrors] = useState<Errors>({});
@@ -189,13 +199,21 @@ export function RegisterWizard() {
   const set = <K extends keyof FormState>(key: K) => (value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  const progress = useMemo(() => ((step + 1) / STEPS.length) * 100, [step]);
+  // Free tier skips the verification step entirely.
+  const steps = useMemo(() => {
+    const base = ["School details", "Contacts"];
+    if (form.tier !== "Free") base.push("Verification");
+    base.push("Review");
+    return ["Plan", ...base];
+  }, [form.tier]);
+
+  const progress = useMemo(() => ((step + 1) / steps.length) * 100, [step, steps.length]);
 
   const next = () => {
-    const e = validate(step, form);
+    const e = validate(steps[step], form);
     setErrors(e);
     if (Object.keys(e).length === 0) {
-      setStep((s) => Math.min(s + 1, STEPS.length - 1));
+      setStep((s) => Math.min(s + 1, steps.length - 1));
       if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
@@ -205,25 +223,52 @@ export function RegisterWizard() {
     setStep((s) => Math.max(s - 1, 0));
   };
 
-  const submit = () => {
+  const isFree = form.tier === "Free";
+
+  function submit() {
     setSubmitting(true);
-    window.setTimeout(() => navigate({ to: "/waiting-room" }), 600);
-  };
+    const documents: { name: string; type: string }[] = [];
+    if (!isFree) {
+      if (form.cacDocName) documents.push({ name: form.cacDocName, type: "Document" });
+      if (form.moeDocName) documents.push({ name: form.moeDocName, type: "Document" });
+    }
+    registerSchool({
+      name: form.schoolName.trim(),
+      address: form.schoolAddress.trim(),
+      state: form.schoolState.trim(),
+      phone: form.schoolPhone.trim(),
+      email: form.schoolEmail.trim(),
+      proprietor: form.ownerName.trim(),
+      principalName: form.principalName.trim(),
+      principalEmail: form.principalEmail.trim(),
+      principalPhone: form.principalPhone.trim(),
+      cacNumber: form.cacNumber.trim(),
+      moeNumber: form.moeNumber.trim(),
+      documents,
+      selectedTier: form.tier,
+      pupilEstimate: Number(form.pupilEstimate) || 0,
+      ownerName: form.ownerName.trim(),
+      ownerEmail: form.ownerEmail.trim(),
+      ownerPhone: form.ownerPhone.trim(),
+      ownerPassword: form.ownerPassword,
+    });
+    navigate({ to: "/waiting-room" });
+  }
 
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="numeric text-xs tracking-[0.16em] text-muted-foreground uppercase">
-          Step {step + 1} of {STEPS.length}
+          Step {step + 1} of {steps.length}
         </p>
-        <p className="text-sm font-medium text-foreground">{STEPS[step]}</p>
+        <p className="text-sm font-medium text-foreground">{steps[step]}</p>
       </div>
       <div
         className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted"
         role="progressbar"
         aria-valuenow={step + 1}
         aria-valuemin={1}
-        aria-valuemax={STEPS.length}
+        aria-valuemax={steps.length}
         aria-label="Registration progress"
       >
         <div
@@ -232,7 +277,7 @@ export function RegisterWizard() {
         />
       </div>
       <ol className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground">
-        {STEPS.map((label, i) => (
+        {steps.map((label, i) => (
           <li
             key={label}
             className={i === step ? "font-medium text-foreground" : i < step ? "text-emerald" : ""}
@@ -244,281 +289,148 @@ export function RegisterWizard() {
 
       <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
         {step === 0 && (
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <Field
-                id="schoolName"
-                label="School name"
-                value={form.schoolName}
-                onChange={set("schoolName")}
-                error={errors.schoolName}
-                placeholder="Bright Future International School"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <Field
-                id="schoolAddress"
-                label="School address"
-                value={form.schoolAddress}
-                onChange={set("schoolAddress")}
-                error={errors.schoolAddress}
-                placeholder="14 Awolowo Road, Ikoyi, Lagos"
-                textarea
-              />
-            </div>
-            <Field
-              id="schoolPhone"
-              label="School phone"
-              value={form.schoolPhone}
-              onChange={set("schoolPhone")}
-              error={errors.schoolPhone}
-              type="tel"
-              placeholder="0801 234 5678"
-            />
-            <Field
-              id="schoolEmail"
-              label="School email"
-              value={form.schoolEmail}
-              onChange={set("schoolEmail")}
-              error={errors.schoolEmail}
-              type="email"
-              placeholder="admin@school.edu.ng"
-            />
-            <div className="sm:col-span-2">
-              <FileField
-                id="logo"
-                label="School logo (optional)"
-                fileName={form.logoName}
-                onFile={set("logoName")}
-                hint="PNG, JPG or PDF. Used on receipts and report cards."
-              />
-            </div>
-          </div>
-        )}
-
-        {step === 1 && (
-          <div className="space-y-8">
-            <div>
-              <h2 className="font-display text-xl font-semibold text-foreground">Owner contact</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                The owner holds the primary account for this school.
-              </p>
-              <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                <Field
-                  id="ownerName"
-                  label="Full name"
-                  value={form.ownerName}
-                  onChange={set("ownerName")}
-                  error={errors.ownerName}
-                />
-                <Field
-                  id="ownerEmail"
-                  label="Email"
-                  type="email"
-                  value={form.ownerEmail}
-                  onChange={set("ownerEmail")}
-                  error={errors.ownerEmail}
-                />
-                <Field
-                  id="ownerPhone"
-                  label="Phone"
-                  type="tel"
-                  value={form.ownerPhone}
-                  onChange={set("ownerPhone")}
-                  error={errors.ownerPhone}
-                />
-                <div className="hidden sm:block" />
-                <Field
-                  id="ownerPassword"
-                  label="Password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={form.ownerPassword}
-                  onChange={set("ownerPassword")}
-                  error={errors.ownerPassword}
-                />
-                <Field
-                  id="ownerPasswordConfirm"
-                  label="Confirm password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={form.ownerPasswordConfirm}
-                  onChange={set("ownerPasswordConfirm")}
-                  error={errors.ownerPasswordConfirm}
-                />
-              </div>
-            </div>
-
-            <div className="border-t border-border/70 pt-8">
-              <h2 className="font-display text-xl font-semibold text-foreground">
-                Principal contact
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                No password needed — the principal is invited by email once your school is verified.
-              </p>
-              <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                <Field
-                  id="principalName"
-                  label="Full name"
-                  value={form.principalName}
-                  onChange={set("principalName")}
-                  error={errors.principalName}
-                />
-                <Field
-                  id="principalEmail"
-                  label="Email"
-                  type="email"
-                  value={form.principalEmail}
-                  onChange={set("principalEmail")}
-                  error={errors.principalEmail}
-                />
-                <Field
-                  id="principalPhone"
-                  label="Phone"
-                  type="tel"
-                  value={form.principalPhone}
-                  onChange={set("principalPhone")}
-                  error={errors.principalPhone}
-                />
-              </div>
-            </div>
-          </div>
-        )}
-
-        {step === 2 && (
-          <div className="space-y-8">
-            <p className="rounded-xl border border-brass/40 bg-brass-soft/40 px-4 py-3 text-sm leading-relaxed text-foreground">
-              At least one registry record is required: your CAC certificate{" "}
-              <strong className="font-medium">or</strong> your State Ministry of Education approval.
-              Providing both speeds up review.
+          <div>
+            <h2 className="font-display text-lg font-semibold">Choose your plan</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Pick a tier now — you can change it later. Free tier skips document verification but
+              still waits for Admin approval.
             </p>
-
-            <div>
-              <h2 className="font-display text-xl font-semibold text-foreground">
-                Corporate Affairs Commission (CAC)
-              </h2>
-              <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                <Field
-                  id="cacNumber"
-                  label="CAC registration number"
-                  value={form.cacNumber}
-                  onChange={set("cacNumber")}
-                  placeholder="RC 1234567"
-                />
-                <FileField
-                  id="cacDoc"
-                  label="CAC certificate"
-                  fileName={form.cacDocName}
-                  onFile={set("cacDocName")}
-                  hint="PDF or image of the certificate."
-                />
-              </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {PRICING_TIERS.map((t) => (
+                <button
+                  key={t.name}
+                  type="button"
+                  onClick={() => set("tier")(t.name)}
+                  className={`rounded-xl border p-4 text-left transition-colors ${
+                    form.tier === t.name
+                      ? "border-brass bg-brass-soft/50 ring-1 ring-brass/40"
+                      : "border-border bg-background hover:border-brass/40"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between">
+                    <span className="font-medium text-foreground">{t.name}</span>
+                    <span className="numeric text-sm text-foreground">
+                      {t.price === 0 ? "Free" : `${formatNaira(t.foundingPrice)}/mo`}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">{t.pupils}</p>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => set("tier")("Custom")}
+                className={`rounded-xl border p-4 text-left transition-colors ${
+                  form.tier === "Custom"
+                    ? "border-brass bg-brass-soft/50 ring-1 ring-brass/40"
+                    : "border-border bg-background hover:border-brass/40"
+                }`}
+              >
+                <div className="flex items-baseline justify-between">
+                  <span className="font-medium text-foreground">Custom</span>
+                  <span className="text-sm text-muted-foreground">Tailored</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">Over 1,000 pupils</p>
+              </button>
             </div>
-
-            <div className="border-t border-border/70 pt-8">
-              <h2 className="font-display text-xl font-semibold text-foreground">
-                State Ministry of Education
-              </h2>
-              <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                <Field
-                  id="moeNumber"
-                  label="Approval / registration number"
-                  value={form.moeNumber}
-                  onChange={set("moeNumber")}
-                  placeholder="LSMOE/PS/00123"
-                />
-                <FileField
-                  id="moeDoc"
-                  label="Approval document"
-                  fileName={form.moeDocName}
-                  onFile={set("moeDocName")}
-                  hint="PDF or image of the approval letter."
-                />
-              </div>
-            </div>
-
-            {errors.verification ? (
-              <p className="text-sm text-destructive">{errors.verification}</p>
+            {isFree ? (
+              <p className="mt-4 rounded-lg border border-brass/30 bg-brass-soft/40 px-4 py-3 text-xs text-foreground">
+                Free tier: no CAC or State MOE documents required — but your school still goes
+                through Admin approval before going live.
+              </p>
             ) : null}
           </div>
         )}
 
-        {step === 3 && (
-          <div className="space-y-8">
-            <div>
-              <h2 className="font-display text-xl font-semibold text-foreground">School details</h2>
-              <div className="mt-3">
-                <Row label="Name" value={form.schoolName} />
-                <Row label="Address" value={form.schoolAddress} />
-                <Row label="Phone" value={form.schoolPhone} />
-                <Row label="Email" value={form.schoolEmail} />
-                <Row label="Logo" value={form.logoName || "Not provided"} />
-              </div>
+        {steps[step] === "School details" && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <Field id="schoolName" label="School name" value={form.schoolName} onChange={set("schoolName")} error={errors.schoolName} placeholder="e.g. Bright Horizon Academy" />
             </div>
-            <div>
-              <h2 className="font-display text-xl font-semibold text-foreground">Owner</h2>
-              <div className="mt-3">
-                <Row label="Name" value={form.ownerName} />
-                <Row label="Email" value={form.ownerEmail} />
-                <Row label="Phone" value={form.ownerPhone} />
-                <Row label="Password" value={"•".repeat(Math.min(form.ownerPassword.length, 12))} />
-              </div>
+            <div className="sm:col-span-2">
+              <Field id="schoolAddress" label="School address" value={form.schoolAddress} onChange={set("schoolAddress")} error={errors.schoolAddress} placeholder="Street, city" />
             </div>
-            <div>
-              <h2 className="font-display text-xl font-semibold text-foreground">Principal</h2>
-              <div className="mt-3">
-                <Row label="Name" value={form.principalName} />
-                <Row label="Email" value={form.principalEmail} />
-                <Row label="Phone" value={form.principalPhone} />
-              </div>
-            </div>
-            <div>
-              <h2 className="font-display text-xl font-semibold text-foreground">Verification</h2>
-              <div className="mt-3">
-                <Row label="CAC number" value={form.cacNumber || "Not provided"} />
-                <Row label="CAC document" value={form.cacDocName || "Not provided"} />
-                <Row label="Ministry number" value={form.moeNumber || "Not provided"} />
-                <Row label="Ministry document" value={form.moeDocName || "Not provided"} />
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Submitting sends your school for Super Admin review. Accounts are created once your
-              school is verified.
-            </p>
+            <Field id="schoolState" label="State" value={form.schoolState} onChange={set("schoolState")} error={errors.schoolState} placeholder="Lagos" />
+            <Field id="schoolPhone" label="School phone" value={form.schoolPhone} onChange={set("schoolPhone")} error={errors.schoolPhone} placeholder="0803 ..." />
+            <Field id="schoolEmail" label="School email" value={form.schoolEmail} onChange={set("schoolEmail")} error={errors.schoolEmail} type="email" placeholder="admin@school.edu.ng" />
+            <Field id="pupilEstimate" label="Estimated pupils" value={form.pupilEstimate} onChange={set("pupilEstimate")} error={errors.pupilEstimate} type="number" placeholder="e.g. 320" />
           </div>
         )}
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-6">
-          <button
-            type="button"
-            onClick={back}
-            disabled={step === 0}
-            className="inline-flex items-center rounded-xl border border-border bg-card px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary disabled:pointer-events-none disabled:opacity-40"
-          >
+        {steps[step] === "Contacts" && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <h3 className="font-display text-base font-semibold">Owner (you)</h3>
+            </div>
+            <Field id="ownerName" label="Owner full name" value={form.ownerName} onChange={set("ownerName")} error={errors.ownerName} placeholder="e.g. Mr. Tunde Bakare" />
+            <Field id="ownerEmail" label="Owner email" value={form.ownerEmail} onChange={set("ownerEmail")} error={errors.ownerEmail} type="email" placeholder="you@email.com" />
+            <Field id="ownerPhone" label="Owner phone" value={form.ownerPhone} onChange={set("ownerPhone")} error={errors.ownerPhone} placeholder="0803 ..." />
+            <Field id="ownerPassword" label="Password" value={form.ownerPassword} onChange={set("ownerPassword")} error={errors.ownerPassword} type="password" placeholder="At least 8 characters" />
+            <Field id="ownerPasswordConfirm" label="Confirm password" value={form.ownerPasswordConfirm} onChange={set("ownerPasswordConfirm")} error={errors.ownerPasswordConfirm} type="password" placeholder="Re-enter password" />
+
+            <div className="sm:col-span-2">
+              <h3 className="mt-6 font-display text-base font-semibold">Principal</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                The principal gets an invite to set up their account once your school is approved.
+              </p>
+            </div>
+            <Field id="principalName" label="Principal full name" value={form.principalName} onChange={set("principalName")} error={errors.principalName} placeholder="e.g. Mrs. Adaora Nwosu" />
+            <Field id="principalEmail" label="Principal email" value={form.principalEmail} onChange={set("principalEmail")} error={errors.principalEmail} type="email" placeholder="principal@school.edu.ng" />
+            <Field id="principalPhone" label="Principal phone" value={form.principalPhone} onChange={set("principalPhone")} error={errors.principalPhone} placeholder="0803 ..." />
+          </div>
+        )}
+
+        {steps[step] === "Verification" && (
+          <div>
+            <h2 className="font-display text-lg font-semibold">Verification documents</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Provide either a CAC certificate or a State Ministry of Education approval.
+            </p>
+            {errors.verification ? (
+              <p className="mt-3 text-xs text-destructive">{errors.verification}</p>
+            ) : null}
+            <div className="mt-5 grid gap-5 sm:grid-cols-2">
+              <Field id="cacNumber" label="CAC registration number" value={form.cacNumber} onChange={set("cacNumber")} placeholder="RC 1234567" />
+              <FileField id="cacDoc" label="CAC certificate" fileName={form.cacDocName} onFile={set("cacDocName")} hint="PDF or image" />
+              <Field id="moeNumber" label="State MOE approval number" value={form.moeNumber} onChange={set("moeNumber")} placeholder="MOE/..." />
+              <FileField id="moeDoc" label="MOE approval document" fileName={form.moeDocName} onFile={set("moeDocName")} hint="PDF or image" />
+            </div>
+          </div>
+        )}
+
+        {steps[step] === "Review" && (
+          <div>
+            <h2 className="font-display text-lg font-semibold">Review & submit</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {isFree
+                ? "Free tier — no documents required. Your school will wait for Admin approval."
+                : "Your documents will be reviewed by a Super Admin before your school is verified."}
+            </p>
+            <div className="mt-5">
+              <Row label="Plan" value={form.tier} />
+              <Row label="School" value={form.schoolName} />
+              <Row label="Address" value={`${form.schoolAddress}, ${form.schoolState}`} />
+              <Row label="Owner" value={form.ownerName} />
+              <Row label="Principal" value={form.principalName} />
+              {!isFree ? <Row label="CAC / MOE" value={form.cacNumber || form.moeNumber || "—"} /> : null}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-8 flex items-center justify-between">
+          <Button type="button" variant="outline" onClick={back} disabled={step === 0 || submitting}>
             Back
-          </button>
-          {step < STEPS.length - 1 ? (
-            <button
-              type="button"
-              onClick={next}
-              className="inline-flex items-center rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:-translate-y-0.5"
-            >
-              Next
-            </button>
+          </Button>
+          {step < steps.length - 1 ? (
+            <Button type="button" onClick={next}>
+              Continue
+            </Button>
           ) : (
-            <button
-              type="button"
-              onClick={submit}
-              disabled={submitting}
-              className="inline-flex items-center rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-soft transition-transform hover:-translate-y-0.5 disabled:opacity-60"
-            >
-              {submitting ? "Submitting…" : "Submit for verification"}
-            </button>
+            <Button type="button" onClick={submit} disabled={submitting}>
+              {submitting ? "Submitting…" : "Submit registration"}
+            </Button>
           )}
         </div>
       </div>
     </div>
   );
 }
-
-export default RegisterWizard;

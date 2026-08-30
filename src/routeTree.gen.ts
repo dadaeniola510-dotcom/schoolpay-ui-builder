@@ -10,10 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as FinanceRouteImport } from './routes/finance'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ParentRouteImport } from './routes/parent'
+import { Route as ParentSignupRouteImport } from './routes/parent-signup'
 import { Route as PrincipalRouteImport } from './routes/principal'
 import { Route as RegisterSchoolRouteImport } from './routes/register-school'
 import { Route as StaffLoginRouteImport } from './routes/staff-login'
@@ -76,6 +78,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AcceptInviteRoute = AcceptInviteRouteImport.update({
+  id: '/accept-invite',
+  path: '/accept-invite',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
@@ -94,6 +101,11 @@ const LoginRoute = LoginRouteImport.update({
 const ParentRoute = ParentRouteImport.update({
   id: '/parent',
   path: '/parent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ParentSignupRoute = ParentSignupRouteImport.update({
+  id: '/parent-signup',
+  path: '/parent-signup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrincipalRoute = PrincipalRouteImport.update({
@@ -380,10 +392,12 @@ const DashboardOwnerStaffRoute = DashboardOwnerStaffRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/accept-invite': typeof AcceptInviteRoute
   '/admin': typeof AdminRouteWithChildren
   '/finance': typeof FinanceRouteWithChildren
   '/login': typeof LoginRoute
   '/parent': typeof ParentRouteWithChildren
+  '/parent-signup': typeof ParentSignupRoute
   '/principal': typeof PrincipalRouteWithChildren
   '/register-school': typeof RegisterSchoolRoute
   '/staff-login': typeof StaffLoginRoute
@@ -443,7 +457,9 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/accept-invite': typeof AcceptInviteRoute
   '/login': typeof LoginRoute
+  '/parent-signup': typeof ParentSignupRoute
   '/register-school': typeof RegisterSchoolRoute
   '/staff-login': typeof StaffLoginRoute
   '/waiting-room': typeof WaitingRoomRoute
@@ -500,10 +516,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/accept-invite': typeof AcceptInviteRoute
   '/admin': typeof AdminRouteWithChildren
   '/finance': typeof FinanceRouteWithChildren
   '/login': typeof LoginRoute
   '/parent': typeof ParentRouteWithChildren
+  '/parent-signup': typeof ParentSignupRoute
   '/principal': typeof PrincipalRouteWithChildren
   '/register-school': typeof RegisterSchoolRoute
   '/staff-login': typeof StaffLoginRoute
@@ -565,10 +583,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/accept-invite'
     | '/admin'
     | '/finance'
     | '/login'
     | '/parent'
+    | '/parent-signup'
     | '/principal'
     | '/register-school'
     | '/staff-login'
@@ -628,7 +648,9 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/accept-invite'
     | '/login'
+    | '/parent-signup'
     | '/register-school'
     | '/staff-login'
     | '/waiting-room'
@@ -684,10 +706,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/accept-invite'
     | '/admin'
     | '/finance'
     | '/login'
     | '/parent'
+    | '/parent-signup'
     | '/principal'
     | '/register-school'
     | '/staff-login'
@@ -748,10 +772,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AcceptInviteRoute: typeof AcceptInviteRoute
   AdminRoute: typeof AdminRouteWithChildren
   FinanceRoute: typeof FinanceRouteWithChildren
   LoginRoute: typeof LoginRoute
   ParentRoute: typeof ParentRouteWithChildren
+  ParentSignupRoute: typeof ParentSignupRoute
   PrincipalRoute: typeof PrincipalRouteWithChildren
   RegisterSchoolRoute: typeof RegisterSchoolRoute
   StaffLoginRoute: typeof StaffLoginRoute
@@ -769,6 +795,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/accept-invite': {
+      id: '/accept-invite'
+      path: '/accept-invite'
+      fullPath: '/accept-invite'
+      preLoaderRoute: typeof AcceptInviteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -797,6 +830,13 @@ declare module '@tanstack/react-router' {
       path: '/parent'
       fullPath: '/parent'
       preLoaderRoute: typeof ParentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/parent-signup': {
+      id: '/parent-signup'
+      path: '/parent-signup'
+      fullPath: '/parent-signup'
+      preLoaderRoute: typeof ParentSignupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/principal': {
@@ -1356,10 +1396,12 @@ const DashboardOwnerRouteWithChildren = DashboardOwnerRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AcceptInviteRoute: AcceptInviteRoute,
   AdminRoute: AdminRouteWithChildren,
   FinanceRoute: FinanceRouteWithChildren,
   LoginRoute: LoginRoute,
   ParentRoute: ParentRouteWithChildren,
+  ParentSignupRoute: ParentSignupRoute,
   PrincipalRoute: PrincipalRouteWithChildren,
   RegisterSchoolRoute: RegisterSchoolRoute,
   StaffLoginRoute: StaffLoginRoute,
