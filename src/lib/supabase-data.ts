@@ -207,7 +207,7 @@ export function useSchool(schoolId: string | null | undefined): AsyncState<Schoo
   }, [schoolId]);
 }
 
-/** Staff for a school — joins user_roles + profiles. */
+/** Staff for a school — fetches user_roles + profiles (no FK join, two queries). */
 export function useSchoolStaff(
   schoolId: string | null | undefined,
   role?: Role | Role[],
@@ -215,19 +215,33 @@ export function useSchoolStaff(
   return useAsync(async () => {
     const sb = getSupabase();
     if (!sb || !schoolId) return [];
+
+    // 1. Fetch user_roles for this school
     let query = sb
       .from("user_roles")
-      .select("user_id, role, school_id, profiles!inner(full_name, email, phone)")
+      .select("user_id, role, school_id")
       .eq("school_id", schoolId);
     const roles = role ? (Array.isArray(role) ? role : [role]) : null;
     if (roles && roles.length) {
       const mapped = roles.map((r) => (r === "finance_staff" ? "finance" : r));
       query = query.in("role", mapped);
     }
-    const { data, error } = await query.order("role");
+    const { data: roleRows, error } = await query.order("role");
     if (error) throw error;
-    return (data ?? []).map((row: any) => {
-      const p = row.profiles ?? {};
+    if (!roleRows || roleRows.length === 0) return [];
+
+    // 2. Fetch profiles for these user IDs (no FK between the tables)
+    const userIds = roleRows.map((r) => r.user_id);
+    const { data: profileRows, error: profileError } = await sb
+      .from("profiles")
+      .select("id, full_name, email, phone")
+      .in("id", userIds);
+    if (profileError) throw profileError;
+
+    // 3. Merge role rows with their profile
+    const profileMap = new Map((profileRows ?? []).map((p: any) => [p.id, p]));
+    return roleRows.map((row: any) => {
+      const p = profileMap.get(row.user_id) ?? {};
       return {
         userId: row.user_id,
         role: row.role,

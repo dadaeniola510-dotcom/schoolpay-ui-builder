@@ -68,3 +68,145 @@ export const sendPrincipalInviteServer = createServerFn({ method: "POST" })
 
     return { ok: true, inviteLink: data.inviteLink };
   });
+
+/* ------------------------------------------------------------------ */
+/* Accept invite (teachers, finance staff)                            */
+/* ------------------------------------------------------------------ */
+
+export type AcceptInviteInput = {
+  name: string;
+  email: string;
+  password: string;
+  role: string;
+  schoolId: string;
+};
+
+export type AcceptInviteResult =
+  | { ok: true; userId: string }
+  | { ok: false; error: string };
+
+/**
+ * Creates an auth user auto-confirmed (no confirmation email sent) and
+ * writes the user_roles + profiles rows using the service role key,
+ * bypassing RLS. This replaces the client-side `signUp()` call that
+ * triggered a redundant confirmation email and hit Supabase's rate limit.
+ */
+export const acceptInviteServer = createServerFn({ method: "POST" })
+  .validator((input: AcceptInviteInput) => input)
+  .handler(async ({ data }): Promise<AcceptInviteResult> => {
+    const sb = svcClient();
+
+    const { data: user, error: createError } = await sb.auth.admin.createUser({
+      email: data.email,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: data.name,
+        role: data.role,
+        school_id: data.schoolId,
+      },
+    });
+
+    if (createError) {
+      if (
+        createError.message.includes("already been registered") ||
+        createError.message.includes("already exists") ||
+        createError.message.includes("User already registered")
+      ) {
+        return {
+          ok: false,
+          error:
+            "An account with this email already exists. Try signing in instead.",
+        };
+      }
+      return { ok: false, error: createError.message };
+    }
+
+    const dbRole = data.role === "finance_staff" ? "finance" : data.role;
+
+    // Insert user_roles (service role bypasses RLS)
+    await sb.from("user_roles").insert({
+      user_id: user.id,
+      role: dbRole,
+      school_id: data.schoolId,
+    });
+
+    // Upsert profile (service role bypasses RLS)
+    const { error: profileError } = await sb
+      .from("profiles")
+      .upsert(
+        { id: user.id, full_name: data.name, email: data.email, school_id: data.schoolId },
+        { onConflict: "id" },
+      );
+    if (profileError) {
+      // Profile may already exist via trigger — try update instead
+      await sb
+        .from("profiles")
+        .update({ full_name: data.name, school_id: data.schoolId })
+        .eq("id", user.id);
+    }
+
+    return { ok: true, userId: user.id };
+  });
+
+/* ------------------------------------------------------------------ */
+/* Complete principal invite (set password + write role/profile)       */
+/* ------------------------------------------------------------------ */
+
+export type CompletePrincipalInviteInput = {
+  userId: string;
+  password: string;
+  name: string;
+  email: string;
+  schoolId: string;
+};
+
+export type CompletePrincipalInviteResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+/**
+ * Completes a principal invite that was started via `inviteUserByEmail`.
+ * Sets the password and writes user_roles + profiles using the service
+ * role key, bypassing RLS — so the principal shows up on the owner
+ * dashboard immediately after acceptance.
+ */
+export const completePrincipalInviteServer = createServerFn({ method: "POST" })
+  .validator((input: CompletePrincipalInviteInput) => input)
+  .handler(async ({ data }): Promise<CompletePrincipalInviteResult> => {
+    const sb = svcClient();
+
+    // Set the user's password
+    const { error: pwdError } = await sb.auth.admin.updateUserById(
+      data.userId,
+      { password: data.password },
+    );
+    if (pwdError) return { ok: false, error: pwdError.message };
+
+    // Insert user_roles (service role bypasses RLS)
+    const { error: roleError } = await sb.from("user_roles").insert({
+      user_id: data.userId,
+      role: "principal",
+      school_id: data.schoolId,
+    });
+    // Duplicate key is OK — principal may have been re-invited
+    if (roleError && !roleError.message.includes("duplicate")) {
+      // Non-critical: continue so the user can still sign in
+    }
+
+    // Upsert profile
+    const { error: profileError } = await sb
+      .from("profiles")
+      .upsert(
+        { id: data.userId, full_name: data.name, email: data.email, school_id: data.schoolId },
+        { onConflict: "id" },
+      );
+    if (profileError) {
+      await sb
+        .from("profiles")
+        .update({ full_name: data.name, school_id: data.schoolId })
+        .eq("id", data.userId);
+    }
+
+    return { ok: true };
+  });

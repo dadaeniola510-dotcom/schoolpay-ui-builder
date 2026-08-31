@@ -21,6 +21,7 @@ import {
 } from "react";
 
 import { getSupabase, isSupabaseConfigured } from "./supabase";
+import { acceptInviteServer, completePrincipalInviteServer } from "./invite.server";
 import type { Role } from "./app-state";
 
 export type AuthSession = {
@@ -202,39 +203,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ): Promise<AuthResult> => {
       const sb = getSupabase();
       if (!sb) return { ok: false, error: "Authentication is not configured." };
+      if (!schoolId) return { ok: false, error: "Invalid invite — no school specified." };
 
-      const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: { data: { full_name: name } },
+      // Use server function: creates user auto-confirmed (no email sent),
+      // writes user_roles + profiles with service role (bypasses RLS).
+      const result = await acceptInviteServer({
+        data: { name, email, password, role, schoolId },
       });
-      if (error) {
-        if (
-          error.message.includes("already been registered") ||
-          error.message.includes("already exists") ||
-          error.message.includes("User already registered")
-        ) {
-          return {
-            ok: false,
-            error:
-              "An account with this email already exists. If you received an invite email, click the link in it to set your password.",
-          };
-        }
-        return { ok: false, error: error.message };
-      }
+      if (!result.ok) return { ok: false, error: result.error };
 
-      const user = data.user;
-      if (!user) return { ok: false, error: "Sign-up failed." };
+      // Sign in with the newly created credentials
+      const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
+      if (signInError) return { ok: false, error: signInError.message };
 
-      // Try to create a user_roles row. This may fail due to RLS —
-      // a database trigger should handle this in production. If it fails,
-      // we fall back to the role passed from the invite.
-      const dbRole = role === "finance_staff" ? "finance" : role;
-      await sb.from("user_roles").insert({ user_id: user.id, role: dbRole, school_id: schoolId });
-
-      const resolved = await resolveSession(user.id, user.email ?? email);
-      // If resolveSession couldn't find a role row (insert was blocked by RLS),
-      // use the role from the invite so the user reaches the right dashboard.
+      const resolved = await resolveSession(result.userId, email);
       if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
         const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
         setSession(fallback);
@@ -262,19 +244,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const schoolId: string | null = meta["school_id"] ?? null;
       const name: string = meta["full_name"] ?? user.email ?? "";
 
-      // Set the user's password
-      const { error: updateError } = await sb.auth.updateUser({
-        password,
-        data: { full_name: name },
+      // Use server function: sets password + writes user_roles/profiles
+      // with service role key (bypasses RLS). This ensures the principal
+      // shows up on the owner dashboard immediately after acceptance.
+      const result = await completePrincipalInviteServer({
+        data: {
+          userId: user.id,
+          password,
+          name,
+          email: user.email ?? "",
+          schoolId: schoolId ?? "",
+        },
       });
-      if (updateError) return { ok: false, error: updateError.message };
-
-      // Insert user_roles row (service-role not available here, so RLS may block)
-      const dbRole = role === "finance_staff" ? "finance" : role;
-      await sb.from("user_roles").insert({ user_id: user.id, role: dbRole, school_id: schoolId });
-
-      // Update profile with name + school_id
-      await sb.from("profiles").update({ full_name: name, school_id: schoolId }).eq("id", user.id);
+      if (!result.ok) return { ok: false, error: result.error };
 
       const resolved = await resolveSession(user.id, user.email ?? "");
       if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
