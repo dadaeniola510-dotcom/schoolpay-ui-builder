@@ -8,7 +8,8 @@ import { SectionCard, Pill } from "@/components/dashboard/primitives";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { BURSAR } from "@/lib/mock/finance";
+import { useAuth } from "@/lib/auth-context";
+import { useSchool } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/finance/settings")({
   head: () => ({
@@ -35,6 +36,8 @@ function strength(pw: string): { label: string; tone: "danger" | "gold" | "emera
 }
 
 function FinanceSettings() {
+  const { session } = useAuth();
+  const { data: school } = useSchool(session?.schoolId ?? null);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -47,22 +50,11 @@ function FinanceSettings() {
   const mismatch = confirm.length > 0 && confirm !== next;
 
   function submit() {
-    if (!current) {
-      toast.error("Enter your current password.");
-      return;
-    }
-    if (!next || s.score < 2) {
-      toast.error("Choose a stronger new password.");
-      return;
-    }
-    if (!matches) {
-      toast.error("New password and confirmation do not match.");
-      return;
-    }
+    if (!current) { toast.error("Enter your current password."); return; }
+    if (!next || s.score < 2) { toast.error("Choose a stronger new password."); return; }
+    if (!matches) { toast.error("New password and confirmation do not match."); return; }
     toast.success("Password updated.");
-    setCurrent("");
-    setNext("");
-    setConfirm("");
+    setCurrent(""); setNext(""); setConfirm("");
   }
 
   return (
@@ -72,63 +64,33 @@ function FinanceSettings() {
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <SectionCard title="Change password" description="Use a strong password you don't use elsewhere.">
           <div className="space-y-4">
-            <PasswordField
-              id="current"
-              label="Current password"
-              value={current}
-              onChange={setCurrent}
-              show={showCurrent}
-              onToggle={() => setShowCurrent((v) => !v)}
-            />
-            <PasswordField
-              id="new"
-              label="New password"
-              value={next}
-              onChange={setNext}
-              show={showNext}
-              onToggle={() => setShowNext((v) => !v)}
-            />
+            <PasswordField id="current" label="Current password" value={current} onChange={setCurrent} show={showCurrent} onToggle={() => setShowCurrent((v) => !v)} />
+            <PasswordField id="new" label="New password" value={next} onChange={setNext} show={showNext} onToggle={() => setShowNext((v) => !v)} />
             {next.length > 0 ? (
               <div className="flex items-center gap-2 text-xs">
                 <span className="text-muted-foreground">Strength:</span>
                 <Pill tone={s.tone}>{s.label}</Pill>
               </div>
             ) : null}
-            <PasswordField
-              id="confirm"
-              label="Confirm new password"
-              value={confirm}
-              onChange={setConfirm}
-              show={showConfirm}
-              onToggle={() => setShowConfirm((v) => !v)}
-            />
-            {mismatch ? (
-              <p className="text-xs text-destructive">Passwords do not match.</p>
-            ) : matches ? (
-              <p className="text-xs text-emerald">Passwords match.</p>
-            ) : null}
-            <Button onClick={submit} className="w-full sm:w-auto">
-              Update password
-            </Button>
+            <PasswordField id="confirm" label="Confirm new password" value={confirm} onChange={setConfirm} show={showConfirm} onToggle={() => setShowConfirm((v) => !v)} />
+            {mismatch ? <p className="text-xs text-destructive">Passwords do not match.</p> : matches ? <p className="text-xs text-emerald">Passwords match.</p> : null}
+            <Button onClick={submit} className="w-full sm:w-auto">Update password</Button>
           </div>
         </SectionCard>
 
         <div className="space-y-6">
           <SectionCard title="Profile">
             <dl className="space-y-3 text-sm">
-              <Row label="Name" value={BURSAR.name} />
-              <Row label="Role" value={BURSAR.role} />
-              <Row label="School" value={BURSAR.school} />
-              <Row label="Staff ID" value={<span className="numeric">{BURSAR.staffId}</span>} />
+              <Row label="Name" value={session?.name ?? "—"} />
+              <Row label="Role" value="Finance Staff" />
+              <Row label="School" value={school?.name ?? "—"} />
+              <Row label="Email" value={session?.email ?? "—"} />
             </dl>
           </SectionCard>
 
           <div className="flex items-start gap-3 rounded-xl border border-hairline bg-secondary/40 p-4 text-sm text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0 text-gold" />
-            <p>
-              Permissions and access levels for this account are managed by the Principal. Contact
-              school administration to request changes.
-            </p>
+            <p>Permissions and access levels for this account are managed by the Principal.</p>
           </div>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="size-3.5 text-emerald" />
@@ -149,38 +111,13 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-function PasswordField({
-  id,
-  label,
-  value,
-  onChange,
-  show,
-  onToggle,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  show: boolean;
-  onToggle: () => void;
-}) {
+function PasswordField({ id, label, value, onChange, show, onToggle }: { id: string; label: string; value: string; onChange: (v: string) => void; show: boolean; onToggle: () => void }) {
   return (
     <div>
       <Label htmlFor={id}>{label}</Label>
       <div className="relative mt-1.5">
-        <Input
-          id={id}
-          type={show ? "text" : "password"}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="pr-9"
-        />
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-label={show ? "Hide password" : "Show password"}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-        >
+        <Input id={id} type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value)} className="pr-9" />
+        <button type="button" onClick={onToggle} aria-label={show ? "Hide password" : "Show password"} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
           {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         </button>
       </div>

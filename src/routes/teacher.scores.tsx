@@ -13,13 +13,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  assignments,
-  gradingSplit,
-  initialPupils,
-  traitCategories,
-  waecGrade,
-} from "@/lib/teacher-mock";
+import { useAuth } from "@/lib/auth-context";
+import { useClasses, useSchoolPupils, useReportCardSettings } from "@/lib/supabase-data";
+import { waecGrade, TRAIT_CATEGORIES } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/teacher/scores")({
   head: () => ({
@@ -42,12 +38,24 @@ export const Route = createFileRoute("/teacher/scores")({
 type Entry = { ca: string; exam: string };
 
 function ScoresPage() {
-  const [pairId, setPairId] = useState(assignments[0]?.id ?? "");
-  const pair = assignments.find((a) => a.id === pairId) ?? assignments[0];
-  const roster = initialPupils.filter((p) => p.className === pair?.className);
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: classes } = useClasses(schoolId);
+  const { data: pupils, loading } = useSchoolPupils(schoolId);
+  const { data: settings } = useReportCardSettings(schoolId);
 
+  const gradingSplit = {
+    ca: settings?.ca_weight ?? 40,
+    exam: settings?.exam_weight ?? 60,
+  };
+
+  const [classId, setClassId] = useState("");
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const [traits, setTraits] = useState<Record<string, number>>({});
+
+  const classList = classes ?? [];
+  const selectedClass = classList.find((c) => c.id === classId) ?? classList[0];
+  const roster = (pupils ?? []).filter((p) => !selectedClass || p.class_id === selectedClass.id);
 
   function setScore(id: string, field: keyof Entry, raw: string) {
     const max = field === "ca" ? gradingSplit.ca : gradingSplit.exam;
@@ -75,16 +83,16 @@ function ScoresPage() {
     <>
       <PageHeader
         title="Scores & report cards"
-        description="You can only enter scores for the class and subject pairs assigned to you."
+        description="You can only enter scores for the classes assigned to you."
         action={
-          <Select value={pairId} onValueChange={setPairId}>
+          <Select value={classId || selectedClass?.id ?? ""} onValueChange={setClassId}>
             <SelectTrigger className="h-10 w-[260px] bg-pure-white">
-              <SelectValue />
+              <SelectValue placeholder="Select class…" />
             </SelectTrigger>
             <SelectContent>
-              {assignments.map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  {a.className} · {a.subject}
+              {classList.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -93,7 +101,7 @@ function ScoresPage() {
       />
 
       <Notice>
-        Configured split for this subject: <Mono>CA {gradingSplit.ca}</Mono> +{" "}
+        Configured split: <Mono>CA {gradingSplit.ca}</Mono> +{" "}
         <Mono>Exam {gradingSplit.exam}</Mono> = <Mono>100</Mono>. Grades follow the WAEC band and
         update as you type.
       </Notice>
@@ -114,8 +122,10 @@ function ScoresPage() {
         ))}
       </div>
 
-      <Panel title="Score sheet" hint={`${pair?.className} · ${pair?.subject}`}>
-        {rows.length === 0 ? (
+      <Panel title="Score sheet" hint={`${selectedClass?.name ?? "—"}`}>
+        {loading ? (
+          <p className="py-6 text-sm text-slate-muted">Loading pupils…</p>
+        ) : rows.length === 0 ? (
           <EmptyState
             title="No pupils to mark yet"
             body="Once pupils are enrolled in this class, their score rows appear here."
@@ -133,47 +143,50 @@ function ScoresPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <tr key={r.pupil.id} className="transition-colors hover:bg-parchment/60">
-                    <td className="py-3 pr-4">
-                      <p className="text-ink-navy">{r.pupil.name}</p>
-                      <Mono className="text-xs text-slate-muted">{r.pupil.studentId}</Mono>
-                    </td>
-                    <td className="py-3 pr-4">
-                      <Input
-                        inputMode="numeric"
-                        value={r.entry.ca}
-                        onChange={(e) => setScore(r.pupil.id, "ca", e.target.value)}
-                        placeholder="—"
-                        className="font-numeric h-9 w-20 bg-parchment/60"
-                      />
-                    </td>
-                    <td className="py-3 pr-4">
-                      <Input
-                        inputMode="numeric"
-                        value={r.entry.exam}
-                        onChange={(e) => setScore(r.pupil.id, "exam", e.target.value)}
-                        placeholder="—"
-                        className="font-numeric h-9 w-20 bg-parchment/60"
-                      />
-                    </td>
-                    <td className="py-3 pr-4">
-                      <Mono className="text-base text-ink-navy">{r.filled ? `${r.total}%` : "—"}</Mono>
-                    </td>
-                    <td className="py-3">
-                      {r.filled ? (
-                        <span className="inline-flex items-center gap-2">
-                          <Mono className="rounded-md bg-ink-navy px-2 py-0.5 text-xs text-parchment">
-                            {r.grade}
-                          </Mono>
-                          <span className="text-xs text-slate-muted">{r.label}</span>
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-muted">Awaiting scores</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((r) => {
+                  const name = [r.pupil.first_name, r.pupil.last_name].filter(Boolean).join(" ") || "—";
+                  return (
+                    <tr key={r.pupil.id} className="transition-colors hover:bg-parchment/60">
+                      <td className="py-3 pr-4">
+                        <p className="text-ink-navy">{name}</p>
+                        <Mono className="text-xs text-slate-muted">{r.pupil.admission_no ?? "—"}</Mono>
+                      </td>
+                      <td className="py-3 pr-4">
+                        <Input
+                          inputMode="numeric"
+                          value={r.entry.ca}
+                          onChange={(e) => setScore(r.pupil.id, "ca", e.target.value)}
+                          placeholder="—"
+                          className="font-numeric h-9 w-20 bg-parchment/60"
+                        />
+                      </td>
+                      <td className="py-3 pr-4">
+                        <Input
+                          inputMode="numeric"
+                          value={r.entry.exam}
+                          onChange={(e) => setScore(r.pupil.id, "exam", e.target.value)}
+                          placeholder="—"
+                          className="font-numeric h-9 w-20 bg-parchment/60"
+                        />
+                      </td>
+                      <td className="py-3 pr-4">
+                        <Mono className="text-base text-ink-navy">{r.filled ? `${r.total}%` : "—"}</Mono>
+                      </td>
+                      <td className="py-3">
+                        {r.filled ? (
+                          <span className="inline-flex items-center gap-2">
+                            <Mono className="rounded-md bg-ink-navy px-2 py-0.5 text-xs text-parchment">
+                              {r.grade}
+                            </Mono>
+                            <span className="text-xs text-slate-muted">{r.remark}</span>
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-muted">Awaiting scores</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -186,7 +199,7 @@ function ScoresPage() {
         className="mt-6"
       >
         <ul className="space-y-4">
-          {traitCategories.map((trait) => (
+          {TRAIT_CATEGORIES.map((trait) => (
             <li key={trait} className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-sm text-ink-navy">{trait}</span>
               <div className="flex gap-1">
@@ -222,7 +235,7 @@ function ScoresPage() {
           className="bg-brass text-ink-navy hover:bg-brass-soft"
           onClick={() =>
             toast.success("Submitted to the principal", {
-              description: `${pair?.className} · ${pair?.subject} — ${completed} of ${roster.length} pupils scored.`,
+              description: `${selectedClass?.name ?? "—"} — ${completed} of ${roster.length} pupils scored.`,
             })
           }
         >

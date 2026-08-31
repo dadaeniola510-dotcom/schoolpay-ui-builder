@@ -1,11 +1,10 @@
 /**
- * Supabase client — reads URL and anon key from env vars delivered by the
- * platform-managed env file (/run/base44/app.env via compose env_file).
+ * Supabase client env — URL and anon key are injected at build time by Vite's
+ * `define` (see vite.config.ts) so they reach the browser bundle. On the
+ * server (SSR / server functions) `process.env` is natively available.
  *
- * Handles a common misconfiguration: if SUPABASE_URL is set to the dashboard
- * URL (https://supabase.com/dashboard/project/<ref>) instead of the project
- * API URL (https://<ref>.supabase.co), we extract the project ref and build
- * the correct URL.
+ * The anon key is public by design (protected by RLS). The service-role key
+ * is never referenced here — it lives only in `*.server.ts` files.
  */
 
 function normalizeSupabaseUrl(raw: string): string {
@@ -18,13 +17,10 @@ function normalizeSupabaseUrl(raw: string): string {
   return raw.replace(/\/$/, "");
 }
 
-const SUPABASE_URL = normalizeSupabaseUrl(
-  (typeof process !== "undefined" && process.env?.["SUPABASE_URL"]) || "",
+export const supabaseApiUrl = normalizeSupabaseUrl(
+  process.env.SUPABASE_URL || "",
 );
 
-export const SUPABASE_ANON_KEY =
-  (typeof process !== "undefined" && process.env?.["SUPABASE_ANON_KEY"]) || "";
+export const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "";
 
-export const supabaseApiUrl = SUPABASE_URL;
-
-export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+export const isSupabaseConfigured = Boolean(supabaseApiUrl && SUPABASE_ANON_KEY);

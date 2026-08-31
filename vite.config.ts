@@ -13,6 +13,16 @@ export default defineConfig({
     server: { entry: "server" },
   },
   vite: {
+    define: {
+      // Expose public Supabase credentials to the client bundle. In Vite only
+      // VITE_-prefixed vars reach the browser by default; our env vars use
+      // plain names, so we statically define them here. The anon key is public
+      // by design (protected by RLS). Service-role / Paystack secret keys are
+      // never included — they stay server-side in *.server.ts files.
+      "process.env.SUPABASE_URL": JSON.stringify(process.env.SUPABASE_URL ?? ""),
+      "process.env.SUPABASE_ANON_KEY": JSON.stringify(process.env.SUPABASE_ANON_KEY ?? ""),
+      "process.env.PAYSTACK_PUBLIC_KEY": JSON.stringify(process.env.PAYSTACK_PUBLIC_KEY ?? ""),
+    },
     server: {
       // Base44 serves the preview through a proxy hostname that changes per
       // environment, so allow all hosts.

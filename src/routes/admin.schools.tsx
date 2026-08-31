@@ -4,10 +4,9 @@ import { toast } from "sonner";
 import { Building2, Search } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
-import { SectionCard, EmptyState, Pill, Money } from "@/components/dashboard/primitives";
+import { SectionCard, EmptyState, Pill } from "@/components/dashboard/primitives";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -16,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { schoolsSeed, type School, type SchoolStatus } from "@/lib/mock/admin";
+import { useSchools, type SchoolRow } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/admin/schools")({
   component: AdminSchools,
@@ -30,49 +29,32 @@ export const Route = createFileRoute("/admin/schools")({
   }),
 });
 
-const statusTone: Record<SchoolStatus, "emerald" | "danger" | "slate"> = {
-  Active: "emerald",
-  Suspended: "danger",
-  Provisional: "slate",
-};
+function statusTone(status: string | null): "emerald" | "danger" | "slate" {
+  if (status === "active") return "emerald";
+  if (status === "suspended") return "danger";
+  return "slate";
+}
 
 function AdminSchools() {
-  const [schools, setSchools] = useState<School[]>(schoolsSeed);
+  const { data: schools, loading } = useSchools();
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"All" | SchoolStatus>("All");
-  const [cleared, setCleared] = useState(false);
+  const [status, setStatus] = useState("All");
+
+  const schoolList = schools ?? [];
 
   const filtered = useMemo(() => {
-    if (cleared) return [];
-    return schools.filter((s) => {
-      const matchesQuery = s.name.toLowerCase().includes(query.toLowerCase());
+    return schoolList.filter((s) => {
+      const matchesQuery = (s.name ?? "").toLowerCase().includes(query.toLowerCase());
       const matchesStatus = status === "All" || s.status === status;
       return matchesQuery && matchesStatus;
     });
-  }, [schools, query, status, cleared]);
-
-  function toggleStatus(id: string) {
-    setSchools((prev) =>
-      prev.map((s) => {
-        if (s.id !== id) return s;
-        const nextStatus: SchoolStatus = s.status === "Suspended" ? "Active" : "Suspended";
-        toast.success(`${s.name} ${nextStatus === "Suspended" ? "suspended" : "reactivated"}.`);
-        return { ...s, status: nextStatus };
-      }),
-    );
-  }
+  }, [schoolList, query, status]);
 
   return (
     <div>
       <PageHeader
         title="All Schools"
-        description="Every school registered on SchoolPay Lite, with tier and revenue at a glance."
-        actions={
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Switch checked={cleared} onCheckedChange={setCleared} />
-            Clear data
-          </label>
-        }
+        description="Every school registered on SchoolPay Lite."
       />
 
       <SectionCard
@@ -88,29 +70,27 @@ function AdminSchools() {
                 className="w-56 pl-8"
               />
             </div>
-            <Select value={status} onValueChange={(v) => setStatus(v as typeof status)}>
+            <Select value={status} onValueChange={setStatus}>
               <SelectTrigger className="w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="All">All statuses</SelectItem>
-                <SelectItem value="Active">Active</SelectItem>
-                <SelectItem value="Suspended">Suspended</SelectItem>
-                <SelectItem value="Provisional">Provisional</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="suspended">Suspended</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
               </SelectContent>
             </Select>
           </div>
         }
       >
-        {filtered.length === 0 ? (
+        {loading ? (
+          <p className="py-6 text-sm text-muted-foreground">Loading schools…</p>
+        ) : filtered.length === 0 ? (
           <EmptyState
             icon={Building2}
-            title={cleared ? "No school data" : "No schools match your filters"}
-            description={
-              cleared
-                ? "Turn off clear data to see the full school list again."
-                : "Try a different search term or status filter."
-            }
+            title="No schools match your filters"
+            description="Try a different search term or status filter."
           />
         ) : (
           <Table>
@@ -118,10 +98,8 @@ function AdminSchools() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead>Tier</TableHead>
-                <TableHead>Verification</TableHead>
-                <TableHead className="text-right">Pupils</TableHead>
-                <TableHead className="text-right">Revenue</TableHead>
+                <TableHead>Plan</TableHead>
+                <TableHead>Email</TableHead>
                 <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
@@ -130,19 +108,13 @@ function AdminSchools() {
                 <TableRow key={s.id}>
                   <TableCell className="font-medium">{s.name}</TableCell>
                   <TableCell>
-                    <Pill tone={statusTone[s.status]}>{s.status}</Pill>
+                    <Pill tone={statusTone(s.status)}>{s.status ?? "—"}</Pill>
                   </TableCell>
-                  <TableCell>{s.tier}</TableCell>
-                  <TableCell>
-                    <Pill tone={s.verification === "Verified" ? "gold" : "slate"}>{s.verification}</Pill>
-                  </TableCell>
-                  <TableCell className="numeric text-right">{s.pupils.toLocaleString("en-NG")}</TableCell>
+                  <TableCell>{s.plan ?? "—"}</TableCell>
+                  <TableCell className="text-muted-foreground">{s.email ?? "—"}</TableCell>
                   <TableCell className="text-right">
-                    <Money value={s.revenue} />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="outline" size="sm" onClick={() => toggleStatus(s.id)}>
-                      {s.status === "Suspended" ? "Reactivate" : "Suspend"}
+                    <Button variant="outline" size="sm" onClick={() => toast(`School ${s.name} details`)}>
+                      View
                     </Button>
                   </TableCell>
                 </TableRow>

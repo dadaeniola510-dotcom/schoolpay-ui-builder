@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { homepageSectionsSeed, type HomepageSection } from "@/lib/mock/admin";
+import { useHomepageTemplate } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/admin/homepage-template")({
   component: AdminHomepageTemplate,
@@ -39,9 +39,25 @@ const defaultTone = "Warm & institutional";
 const defaultHeadline = "Welcome to {{school_name}}";
 const defaultAccentSource = "School's brand color";
 
+const sectionDefs = [
+  { id: "hero", label: "Hero" },
+  { id: "about", label: "About the school" },
+  { id: "admissions", label: "Admissions" },
+  { id: "fees", label: "Fees summary" },
+  { id: "gallery", label: "Gallery" },
+  { id: "staff", label: "Staff" },
+  { id: "news", label: "News & Events" },
+  { id: "contact", label: "Contact" },
+  { id: "footer", label: "Footer" },
+].map((s) => ({ ...s, enabled: s.id !== "fees" }));
+
+type Section = (typeof sectionDefs)[number];
+
 function AdminHomepageTemplate() {
-  const [sections, setSections] = useState<HomepageSection[]>(homepageSectionsSeed);
-  const [headline, setHeadline] = useState(defaultHeadline);
+  const { data: template } = useHomepageTemplate();
+
+  const [sections, setSections] = useState<Section[]>(sectionDefs);
+  const [headline, setHeadline] = useState(template?.headline ?? defaultHeadline);
   const [tone, setTone] = useState(defaultTone);
   const [accentSource, setAccentSource] = useState(defaultAccentSource);
   const [showFees, setShowFees] = useState(false);
@@ -55,8 +71,8 @@ function AdminHomepageTemplate() {
       const target = idx + dir;
       if (idx < 0 || target < 0 || target >= prev.length) return prev;
       return prev.map((section, i) => {
-        if (i === idx) return prev[target] as HomepageSection;
-        if (i === target) return prev[idx] as HomepageSection;
+        if (i === idx) return prev[target] as Section;
+        if (i === target) return prev[idx] as Section;
         return section;
       });
     });
@@ -66,7 +82,7 @@ function AdminHomepageTemplate() {
     toast.success("Homepage template saved. Applies to all future school sites.");
   }
   function reset() {
-    setSections(homepageSectionsSeed);
+    setSections(sectionDefs);
     setHeadline(defaultHeadline);
     setTone(defaultTone);
     setAccentSource(defaultAccentSource);

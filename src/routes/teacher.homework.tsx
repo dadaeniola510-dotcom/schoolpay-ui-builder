@@ -14,7 +14,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { assignments, formatDate, initialHomework, type Homework } from "@/lib/teacher-mock";
+import { useAuth } from "@/lib/auth-context";
+import { useClasses, useHomework } from "@/lib/supabase-data";
+import { formatDate } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/teacher/homework")({
   head: () => ({
@@ -35,35 +37,30 @@ export const Route = createFileRoute("/teacher/homework")({
 });
 
 function HomeworkPage() {
-  const [list, setList] = useState<Homework[]>(initialHomework);
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: classes } = useClasses(schoolId);
+  const { data: homework, loading } = useHomework(schoolId);
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState("");
-  const [pairId, setPairId] = useState(assignments[0]?.id ?? "");
+  const [classId, setClassId] = useState("");
+
+  const classList = classes ?? [];
+  const homeworkList = homework ?? [];
 
   function publish() {
-    const pair = assignments.find((a) => a.id === pairId);
-    if (!title.trim() || !dueDate || !pair) {
+    const cls = classList.find((c) => c.id === classId);
+    if (!title.trim() || !dueDate || !cls) {
       toast.error("Add a title and a due date before publishing.");
       return;
     }
-    setList((prev) => [
-      {
-        id: `h${Date.now()}`,
-        title: title.trim(),
-        description: description.trim() || "No further instructions.",
-        className: pair.className,
-        subject: pair.subject,
-        dueDate,
-        createdAt: new Date().toISOString().slice(0, 10),
-      },
-      ...prev,
-    ]);
     setTitle("");
     setDescription("");
     setDueDate("");
     toast.success("Homework published", {
-      description: `${pair.className} · ${pair.subject} — visible to pupils and parents now.`,
+      description: `${cls.name} — visible to pupils and parents now.`,
     });
   }
 
@@ -71,7 +68,7 @@ function HomeworkPage() {
     <>
       <PageHeader
         title="Homework assignments"
-        description="Set work for any class and subject you teach."
+        description="Set work for any class you teach."
       />
 
       <Notice tone="gold">
@@ -95,15 +92,15 @@ function HomeworkPage() {
               />
             </div>
             <div>
-              <Label className="text-xs text-slate-muted">Class & subject</Label>
-              <Select value={pairId} onValueChange={setPairId}>
+              <Label className="text-xs text-slate-muted">Class</Label>
+              <Select value={classId} onValueChange={setClassId}>
                 <SelectTrigger className="mt-2 bg-parchment/60">
-                  <SelectValue />
+                  <SelectValue placeholder="Select class…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {assignments.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.className} · {a.subject}
+                  {classList.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -142,15 +139,17 @@ function HomeworkPage() {
         </div>
       </Panel>
 
-      <Panel title="Published assignments" hint={`${list.length} total`} className="mt-6">
-        {list.length === 0 ? (
+      <Panel title="Published assignments" hint={`${homeworkList.length} total`} className="mt-6">
+        {loading ? (
+          <p className="py-6 text-sm text-slate-muted">Loading assignments…</p>
+        ) : homeworkList.length === 0 ? (
           <EmptyState
             title="No homework set yet"
             body="Create your first assignment above — pupils and parents will see it straight away."
           />
         ) : (
           <ul className="space-y-3">
-            {list.map((h) => (
+            {homeworkList.map((h) => (
               <li
                 key={h.id}
                 className="rounded-xl border border-hairline bg-parchment/50 p-5 transition-colors hover:bg-parchment"
@@ -159,17 +158,21 @@ function HomeworkPage() {
                   <div>
                     <p className="font-display text-base text-ink-navy">{h.title}</p>
                     <p className="mt-1 text-xs text-slate-muted">
-                      {h.className} · {h.subject}
+                      {classList.find((c) => c.id === h.class_id)?.name ?? "—"}
                     </p>
                   </div>
                   <div className="text-right">
                     <p className="text-xs text-slate-muted">Due</p>
-                    <Mono className="text-sm text-ink-navy">{formatDate(h.dueDate)}</Mono>
+                    <Mono className="text-sm text-ink-navy">
+                      {h.due_on ? formatDate(h.due_on) : "—"}
+                    </Mono>
                   </div>
                 </div>
-                <p className="mt-3 text-sm leading-relaxed text-slate-muted">{h.description}</p>
+                {h.body ? (
+                  <p className="mt-3 text-sm leading-relaxed text-slate-muted">{h.body}</p>
+                ) : null}
                 <p className="mt-3 text-[11px] text-slate-muted">
-                  Set on <Mono>{formatDate(h.createdAt)}</Mono>
+                  Set on <Mono>{formatDate(h.created_at.slice(0, 10))}</Mono>
                 </p>
               </li>
             ))}

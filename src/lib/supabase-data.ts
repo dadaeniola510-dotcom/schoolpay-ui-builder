@@ -347,6 +347,401 @@ export function useAuditLog(limit = 50): AsyncState<AuditRow[]> {
 }
 
 /* ------------------------------------------------------------------ */
+/* Additional types (extended schema)                                  */
+/* ------------------------------------------------------------------ */
+
+export type ClassRow = {
+  id: string;
+  school_id: string;
+  name: string;
+  level: string | null;
+  teacher_id: string | null;
+};
+
+export type FeeStructureRow = {
+  id: string;
+  school_id: string;
+  class_id: string | null;
+  term_id: string | null;
+  name: string | null;
+  amount_kobo: number;
+  compulsory: boolean | null;
+};
+
+export type FeeOverrideRow = {
+  id: string;
+  school_id: string;
+  pupil_id: string | null;
+  fee_structure_id: string | null;
+  amount_kobo: number;
+  reason: string | null;
+};
+
+export type CalendarEventRow = {
+  id: string;
+  school_id: string;
+  title: string;
+  description: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  created_by: string | null;
+};
+
+export type HomeworkRow = {
+  id: string;
+  school_id: string;
+  class_id: string | null;
+  subject_id: string | null;
+  title: string;
+  body: string | null;
+  due_on: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type NoteRow = {
+  id: string;
+  school_id: string;
+  class_id: string | null;
+  subject_id: string | null;
+  title: string;
+  body: string | null;
+  file_url: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type PastQuestionRow = {
+  id: string;
+  school_id: string;
+  subject: string | null;
+  level: string | null;
+  year: number | null;
+  title: string;
+  file_url: string | null;
+  created_at: string;
+};
+
+export type AttendanceRow = {
+  id: string;
+  school_id: string;
+  pupil_id: string | null;
+  class_id: string | null;
+  taken_by: string | null;
+  on_date: string | null;
+  state: string | null;
+  note: string | null;
+};
+
+export type HomepageTemplateRow = {
+  id: string;
+  headline: string | null;
+  subheadline: string | null;
+  body: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
+};
+
+export type SuperAdminRow = {
+  user_id: string;
+  email: string;
+  created_at: string;
+};
+
+export type TermRow = {
+  id: string;
+  school_id: string;
+  name: string;
+  session: string | null;
+  starts_on: string | null;
+  ends_on: string | null;
+  is_current: boolean | null;
+};
+
+export type InvoiceRow = {
+  id: string;
+  school_id: string;
+  pupil_id: string | null;
+  term_id: string | null;
+  reference: string | null;
+  total_kobo: number;
+  paid_kobo: number;
+  status: string | null;
+  due_on: string | null;
+  created_at: string;
+};
+
+export type AnnouncementRow = {
+  id: string;
+  school_id: string;
+  title: string;
+  body: string | null;
+  audience: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type ScoreRow = {
+  id: string;
+  pupil_id: string;
+  subject_id: string | null;
+  ca_score: number | null;
+  exam_score: number | null;
+  created_at: string;
+};
+
+export type SubjectRow = {
+  id: string;
+  school_id: string;
+  name: string;
+  code: string | null;
+};
+
+/* ------------------------------------------------------------------ */
+/* Extended fetchers                                                   */
+/* ------------------------------------------------------------------ */
+
+export function useClasses(schoolId: string | null | undefined): AsyncState<ClassRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("classes")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("name", { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as ClassRow[];
+  }, [schoolId]);
+}
+
+export function useSubjects(schoolId: string | null | undefined): AsyncState<SubjectRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("subjects")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("name", { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as SubjectRow[];
+  }, [schoolId]);
+}
+
+export function useFeeStructures(schoolId: string | null | undefined): AsyncState<FeeStructureRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("fee_structures")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("name", { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as FeeStructureRow[];
+  }, [schoolId]);
+}
+
+export function useFeeOverrides(schoolId: string | null | undefined): AsyncState<FeeOverrideRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("fee_overrides")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as FeeOverrideRow[];
+  }, [schoolId]);
+}
+
+export function useCalendarEvents(schoolId: string | null | undefined): AsyncState<CalendarEventRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("calendar_events")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("starts_at", { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as CalendarEventRow[];
+  }, [schoolId]);
+}
+
+export function useHomework(schoolId: string | null | undefined): AsyncState<HomeworkRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("homework")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("due_on", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as HomeworkRow[];
+  }, [schoolId]);
+}
+
+export function useNotes(schoolId: string | null | undefined): AsyncState<NoteRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("notes")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as NoteRow[];
+  }, [schoolId]);
+}
+
+export function usePastQuestions(schoolId: string | null | undefined): AsyncState<PastQuestionRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("past_questions")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as PastQuestionRow[];
+  }, [schoolId]);
+}
+
+export function useAttendance(schoolId: string | null | undefined): AsyncState<AttendanceRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("attendance")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("on_date", { ascending: false })
+      .limit(200);
+    if (error) throw error;
+    return (data ?? []) as AttendanceRow[];
+  }, [schoolId]);
+}
+
+export function useHomepageTemplate(): AsyncState<HomepageTemplateRow | null> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb) return null;
+    const { data, error } = await sb
+      .from("homepage_template")
+      .select("*")
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as HomepageTemplateRow) ?? null;
+  }, []);
+}
+
+export function useSuperAdmins(): AsyncState<SuperAdminRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from("super_admins")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as SuperAdminRow[];
+  }, []);
+}
+
+export function useTerms(schoolId: string | null | undefined): AsyncState<TermRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("terms")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("starts_on", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as TermRow[];
+  }, [schoolId]);
+}
+
+export function useInvoices(schoolId: string | null | undefined): AsyncState<InvoiceRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("invoices")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as InvoiceRow[];
+  }, [schoolId]);
+}
+
+export function useAnnouncements(schoolId: string | null | undefined): AsyncState<AnnouncementRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("announcements")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as AnnouncementRow[];
+  }, [schoolId]);
+}
+
+export function useReportCards(schoolId: string | null | undefined): AsyncState<ReportCardRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("report_cards")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as ReportCardRow[];
+  }, [schoolId]);
+}
+
+/** Platform-wide notes (for admin library). */
+export function useAllNotes(): AsyncState<NoteRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from("notes")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw error;
+    return (data ?? []) as NoteRow[];
+  }, []);
+}
+
+/** Platform-wide past questions (for admin library). */
+export function useAllPastQuestions(): AsyncState<PastQuestionRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from("past_questions")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (error) throw error;
+    return (data ?? []) as PastQuestionRow[];
+  }, []);
+}
+
+/* ------------------------------------------------------------------ */
 /* Invite codes                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -380,6 +775,18 @@ export function roleFromInviteCode(code: string): Role | null {
 export function inviteLinkFor(code: string, schoolId: string): string {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   return `${origin}/accept-invite?code=${encodeURIComponent(code)}&school=${encodeURIComponent(schoolId)}`;
+}
+
+/** Derives teacher role flags (class teacher, house system) from live data. */
+export function useTeacherFlags(
+  schoolId: string | null | undefined,
+  userId: string | null | undefined,
+): { isClassTeacher: boolean; houseSystemEnabled: boolean } {
+  const { data: classes } = useClasses(schoolId);
+  const { data: houses } = useSchoolHouses(schoolId);
+  const isClassTeacher = (classes ?? []).some((c) => c.teacher_id === userId);
+  const houseSystemEnabled = (houses ?? []).length > 0;
+  return { isClassTeacher, houseSystemEnabled };
 }
 
 /* ------------------------------------------------------------------ */

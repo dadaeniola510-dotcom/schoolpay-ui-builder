@@ -6,7 +6,7 @@ import { Mono, Notice, PageHeader, Panel } from "@/components/teacher/Shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { teacher } from "@/lib/teacher-mock";
+import { useAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/teacher/settings")({
   head: () => ({
@@ -24,6 +24,7 @@ export const Route = createFileRoute("/teacher/settings")({
 });
 
 function SettingsPage() {
+  const { session } = useAuth();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -55,23 +56,21 @@ function SettingsPage() {
         <dl className="grid gap-5 sm:grid-cols-2">
           <div>
             <dt className="text-xs uppercase tracking-[0.12em] text-slate-muted">Name</dt>
-            <dd className="mt-1 text-sm text-ink-navy">{teacher.name}</dd>
+            <dd className="mt-1 text-sm text-ink-navy">{session?.name ?? "—"}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-[0.12em] text-slate-muted">Staff ID</dt>
+            <dt className="text-xs uppercase tracking-[0.12em] text-slate-muted">Email</dt>
+            <dd className="mt-1 text-sm text-ink-navy">{session?.email ?? "—"}</dd>
+          </div>
+          <div>
+            <dt className="text-xs uppercase tracking-[0.12em] text-slate-muted">User ID</dt>
             <dd className="mt-1">
-              <Mono className="text-sm text-ink-navy">{teacher.staffId}</Mono>
+              <Mono className="text-sm text-ink-navy">{session?.userId ?? "—"}</Mono>
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-[0.12em] text-slate-muted">School</dt>
-            <dd className="mt-1 text-sm text-ink-navy">{teacher.school}</dd>
-          </div>
-          <div>
-            <dt className="text-xs uppercase tracking-[0.12em] text-slate-muted">Term</dt>
-            <dd className="mt-1">
-              <Mono className="text-sm text-ink-navy">{teacher.term}</Mono>
-            </dd>
+            <dt className="text-xs uppercase tracking-[0.12em] text-slate-muted">Role</dt>
+            <dd className="mt-1 text-sm text-ink-navy capitalize">{session?.role ?? "—"}</dd>
           </div>
         </dl>
       </Panel>
@@ -122,12 +121,6 @@ function SettingsPage() {
           </div>
         </div>
       </Panel>
-
-      <div className="mt-6">
-        <Notice>
-          This preview keeps everything in the browser, so nothing you change here is saved yet.
-        </Notice>
-      </div>
     </>
   );
 }

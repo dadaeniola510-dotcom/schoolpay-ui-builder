@@ -11,9 +11,10 @@
 
 # Base44 dev environment
 
-This is a frontend-only TanStack Start (Vite + React SSR) app using **Bun** as its
-package manager. There is no backend, database, or external service — all data is
-hardcoded mock data under `src/lib/mock/`. No secrets are required.
+This is a TanStack Start (Vite + React SSR) app using **Bun** as its package
+manager, backed by **Supabase** (Postgres + Auth + Storage) and **Paystack** for
+payments. All dashboard data is fetched live from Supabase via the hooks in
+`src/lib/supabase-data.ts`. No mock data remains.
 
 ## Running it
 
@@ -37,4 +38,11 @@ docker compose -f docker-compose.base44.yml up -d
   must return 200 with SSR HTML referencing `/src/...` paths (live source, not
   a prebuilt bundle).
 - Routes live under `src/routes/` (Admin `/admin`, Owner `/dashboard/owner`,
-  Finance `/finance`, Principal `/principal`). The homepage is `/`.
+  Finance `/finance`, Principal `/principal`, Teacher `/teacher`, Student `/student`,
+  Super-Admin `/dashboard/super-admin`). The homepage is `/`.
+- Supabase env vars (`SUPABASE_URL`, `SUPABASE_ANON_KEY`) are injected into the
+  client bundle via Vite `define` in `vite.config.ts` — they must use dot notation
+  (`process.env.VAR`) not bracket notation, or the replacement won't fire.
+- `PAYSTACK_SECRET_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are server-only (used in
+  `*.server.ts` files); they are never shipped to the browser.
+- Utility functions (grading, formatting) live in `src/lib/dashboard-utils.ts`.

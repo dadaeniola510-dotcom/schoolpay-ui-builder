@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   BookOpen,
   CalendarDays,
@@ -15,11 +15,10 @@ import {
 } from "lucide-react";
 
 import { VerifiedBadge } from "@/components/VerifiedBadgeTeacher";
-import { Switch } from "@/components/ui/switch";
-import { teacher, useMockFlags, setMockFlags } from "@/lib/teacher-mock";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { useApp } from "@/lib/app-state";
 import { useAuth } from "@/lib/auth-context";
+import { useSchool, useTeacherFlags } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/teacher")({
   head: () => ({
@@ -56,18 +55,12 @@ const nav = [
 ] as const;
 
 function TeacherLayout() {
-  const { session, currentSchool } = useApp();
-  const school = currentSchool();
-  const flags = useMockFlags();
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: school } = useSchool(schoolId);
+  const flags = useTeacherFlags(schoolId, session?.userId ?? null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-
-  // House-system enabled flag lives in shared school-state (set by the
-  // Principal). Keep the teacher mock store in sync so teacher pages that read
-  // useMockFlags() reflect the real setting.
-  useEffect(() => {
-    setMockFlags({ houseSystemEnabled: school?.houseSystemEnabled ?? false });
-  }, [school?.houseSystemEnabled]);
 
   const items = nav.filter((item) => {
     if ("classTeacher" in item && item.classTeacher && !flags.isClassTeacher) return false;
@@ -136,17 +129,6 @@ function TeacherLayout() {
         </nav>
 
         <div className="space-y-3 border-t border-white/10 px-5 py-5">
-          <p className="font-numeric text-[10px] uppercase tracking-[0.16em] text-brass">
-            Mock role controls
-          </p>
-          <label className="flex items-center justify-between gap-3 text-xs text-parchment/75">
-            <span>Class Teacher</span>
-            <Switch
-              checked={flags.isClassTeacher}
-              onCheckedChange={(v) => setMockFlags({ isClassTeacher: v })}
-              className="data-[state=checked]:bg-brass data-[state=unchecked]:bg-white/20"
-            />
-          </label>
           <div className="flex items-center justify-between gap-3 text-xs text-parchment/75">
             <span>House System</span>
             <span className={`font-medium ${flags.houseSystemEnabled ? "text-brass" : "text-parchment/50"}`}>
@@ -154,8 +136,8 @@ function TeacherLayout() {
             </span>
           </div>
           <div className="border-t border-white/10 pt-4">
-            <p className="text-sm text-parchment">{session?.name ?? teacher.name}</p>
-            <p className="font-numeric mt-1 text-[11px] text-parchment/55">{session?.staffId ?? teacher.staffId}</p>
+            <p className="text-sm text-parchment">{session?.name ?? "—"}</p>
+            <p className="font-numeric mt-1 text-[11px] text-parchment/55">{session?.email ?? "—"}</p>
           </div>
         </div>
       </aside>
@@ -164,9 +146,7 @@ function TeacherLayout() {
         <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 lg:py-12">
           <div className="sp-enter">
             <div className="mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-muted">
-              <span>{school?.name ?? teacher.school}</span>
-              <span className="text-hairline">/</span>
-              <span className="font-numeric">{teacher.term}</span>
+              <span>{school?.name ?? "—"}</span>
             </div>
             <Outlet />
           </div>

@@ -5,24 +5,13 @@ import { FileBarChart, Search, Download, Printer } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
-import {
-  StatCard,
-  SectionCard,
-  EmptyState,
-  Pill,
-  Money,
-} from "@/components/dashboard/primitives";
+import { StatCard, SectionCard, EmptyState, Pill, Money } from "@/components/dashboard/primitives";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  CLASSES,
-  CURRENT_TERM,
-  PUPILS,
-  outstanding,
-  statusOf,
-  type PaymentStatus,
-} from "@/lib/mock/finance";
+import { useAuth } from "@/lib/auth-context";
+import { useSchoolPupils, useClasses, useInvoices, type PupilRow, type InvoiceRow } from "@/lib/supabase-data";
+import { koboToNaira, outstanding } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/finance/reports")({
   head: () => ({
@@ -30,72 +19,83 @@ export const Route = createFileRoute("/finance/reports")({
       { title: "Payment Reports · SchoolPay Lite" },
       { name: "description", content: "Term collections, outstanding balances, and pupil payment status." },
       { property: "og:title", content: "Payment Reports · SchoolPay Lite" },
-      {
-        property: "og:description",
-        content: "Term collections, outstanding balances, and pupil payment status.",
-      },
+      { property: "og:description", content: "Term collections, outstanding balances, and pupil payment status." },
     ],
   }),
   component: FinanceReports,
 });
 
-const STATUS_TONE: Record<PaymentStatus, "emerald" | "gold" | "danger"> = {
-  Paid: "emerald",
-  "Part-paid": "gold",
-  Owing: "danger",
-};
+function pupilName(p: PupilRow): string {
+  return [p.first_name, p.last_name].filter(Boolean).join(" ") || "—";
+}
 
 function FinanceReports() {
-  const [hasData, setHasData] = useState(true);
-  const [classFilter, setClassFilter] = useState<string>("all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: pupils, loading } = useSchoolPupils(schoolId);
+  const { data: classes } = useClasses(schoolId);
+  const { data: invoices } = useInvoices(schoolId);
+
+  const [classFilter, setClassFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [query, setQuery] = useState("");
 
-  const rows = hasData ? PUPILS : [];
+  const pupilList = pupils ?? [];
+  const classList = classes ?? [];
+  const invoiceList = invoices ?? [];
+
+  const invoiceByPupil = useMemo(() => {
+    const map = new Map<string, InvoiceRow>();
+    invoiceList.forEach((i) => { if (i.pupil_id) map.set(i.pupil_id, i); });
+    return map;
+  }, [invoiceList]);
+
+  const classNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    classList.forEach((c) => map.set(c.id, c.name));
+    return map;
+  }, [classList]);
+
+  const rows = useMemo(() => {
+    return pupilList.map((p) => {
+      const inv = invoiceByPupil.get(p.id);
+      const feeTotal = inv ? koboToNaira(inv.total_kobo) : 0;
+      const paid = inv ? koboToNaira(inv.paid_kobo) : 0;
+      const owed = outstanding(feeTotal, paid);
+      const status = paid >= feeTotal && feeTotal > 0 ? "Paid" : paid > 0 ? "Part-paid" : "Owing";
+      const className = p.class_id ? (classNameById.get(p.class_id) ?? "—") : "—";
+      return { pupil: p, feeTotal, paid, owed, status, className };
+    });
+  }, [pupilList, invoiceByPupil, classNameById]);
 
   const filtered = useMemo(() => {
-    return rows.filter((p) => {
-      if (classFilter !== "all" && p.className !== classFilter) return false;
-      if (statusFilter !== "all" && statusOf(p) !== statusFilter) return false;
-      if (query.trim() && !p.name.toLowerCase().includes(query.trim().toLowerCase())) return false;
+    return rows.filter((r) => {
+      if (classFilter !== "all" && r.className !== classFilter) return false;
+      if (statusFilter !== "all" && r.status !== statusFilter) return false;
+      if (query.trim() && !pupilName(r.pupil).toLowerCase().includes(query.trim().toLowerCase())) return false;
       return true;
     });
   }, [rows, classFilter, statusFilter, query]);
 
-  const collected = rows.reduce((s, p) => s + p.paid, 0);
-  const outstandingTotal = rows.reduce((s, p) => s + outstanding(p), 0);
-  const fullyPaid = rows.filter((p) => statusOf(p) === "Paid").length;
-  const owing = rows.filter((p) => statusOf(p) === "Owing").length;
+  const collected = rows.reduce((s, r) => s + r.paid, 0);
+  const outstandingTotal = rows.reduce((s, r) => s + r.owed, 0);
+  const fullyPaid = rows.filter((r) => r.status === "Paid").length;
+  const owing = rows.filter((r) => r.status === "Owing").length;
 
-  const chartData = CLASSES.map((c) => ({
-    className: c.replace("Primary ", "P").replace("JSS", "J").replace("SS", "S"),
-    collected: rows.filter((p) => p.className === c).reduce((s, p) => s + p.paid, 0),
-  })).filter((d) => d.collected > 0 || hasData);
+  const chartData = classList.map((c) => ({
+    className: c.name.replace("Primary ", "P").replace("JSS", "J").replace("SS", "S"),
+    collected: rows.filter((r) => r.className === c.name).reduce((s, r) => s + r.paid, 0),
+  })).filter((d) => d.collected > 0);
 
   return (
     <div>
       <PageHeader
         title="Payment Reports"
-        description={`Collections and outstanding balances for ${CURRENT_TERM}.`}
+        description="Collections and outstanding balances for this term."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => toast("Export is coming with the data layer")}
-            >
-              <Download /> Export CSV
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => toast("Export is coming with the data layer")}
-            >
-              <Printer /> Print
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setHasData((v) => !v)}>
-              {hasData ? "Clear data" : "Restore data"}
-            </Button>
+            <Button variant="outline" size="sm" onClick={() => toast("Export coming soon.")}><Download /> Export CSV</Button>
+            <Button variant="outline" size="sm" onClick={() => toast("Print coming soon.")}><Printer /> Print</Button>
           </div>
         }
       />
@@ -109,20 +109,17 @@ function FinanceReports() {
 
       <div className="mt-6">
         <SectionCard title="Collections by class">
-          {rows.length === 0 ? (
-            <EmptyState icon={FileBarChart} title="No data to chart" description="Restore data to see collections by class." />
+          {loading ? (
+            <p className="py-6 text-sm text-muted-foreground">Loading…</p>
+          ) : chartData.length === 0 ? (
+            <EmptyState icon={FileBarChart} title="No data to chart" description="Collections will appear here once payments are recorded." />
           ) : (
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                   <XAxis dataKey="className" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v) => `₦${(v / 1000).toFixed(0)}k`}
-                  />
+                  <YAxis fontSize={12} tickLine={false} axisLine={false} tickFormatter={(v) => `₦${(v / 1000).toFixed(0)}k`} />
                   <Tooltip formatter={(v: number) => [`₦${v.toLocaleString("en-NG")}`, "Collected"]} />
                   <Bar dataKey="collected" fill="var(--gold)" radius={[6, 6, 0, 0]} />
                 </BarChart>
@@ -139,22 +136,14 @@ function FinanceReports() {
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Select value={classFilter} onValueChange={setClassFilter}>
-                <SelectTrigger className="w-[140px]">
-                  <SelectValue placeholder="Class" />
-                </SelectTrigger>
+                <SelectTrigger className="w-[140px]"><SelectValue placeholder="Class" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All classes</SelectItem>
-                  {CLASSES.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {c}
-                    </SelectItem>
-                  ))}
+                  {classList.map((c) => (<SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>))}
                 </SelectContent>
               </Select>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[140px]">
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
+                <SelectTrigger className="w-[140px]"><SelectValue placeholder="Status" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All statuses</SelectItem>
                   <SelectItem value="Paid">Paid</SelectItem>
@@ -164,30 +153,15 @@ function FinanceReports() {
               </Select>
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search name"
-                  className="w-[160px] pl-8"
-                />
+                <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name" className="w-[160px] pl-8" />
               </div>
             </div>
           }
         >
-          {rows.length === 0 ? (
-            <EmptyState
-              icon={FileBarChart}
-              title="No payment records"
-              description="Data has been cleared. Restore it to see the report."
-              actionLabel="Restore data"
-              onAction={() => setHasData(true)}
-            />
+          {loading ? (
+            <p className="py-6 text-sm text-muted-foreground">Loading…</p>
           ) : filtered.length === 0 ? (
-            <EmptyState
-              icon={Search}
-              title="No pupils match your filters"
-              description="Try a different class, status, or search term."
-            />
+            <EmptyState icon={Search} title="No pupils match your filters" description="Try a different class, status, or search term." />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -200,22 +174,20 @@ function FinanceReports() {
                     <th className="py-2 pr-4 text-right">Paid</th>
                     <th className="py-2 pr-4 text-right">Outstanding</th>
                     <th className="py-2 pr-4">Status</th>
-                    <th className="py-2 pr-4">Last payment</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((p) => (
-                    <tr key={p.id} className="border-b border-hairline last:border-0">
-                      <td className="py-2.5 pr-4">{p.name}</td>
-                      <td className="numeric py-2.5 pr-4">{p.studentId}</td>
-                      <td className="py-2.5 pr-4">{p.className}</td>
-                      <td className="py-2.5 pr-4 text-right"><Money value={p.feeTotal} /></td>
-                      <td className="py-2.5 pr-4 text-right"><Money value={p.paid} /></td>
-                      <td className="py-2.5 pr-4 text-right"><Money value={outstanding(p)} /></td>
+                  {filtered.map((r) => (
+                    <tr key={r.pupil.id} className="border-b border-hairline last:border-0">
+                      <td className="py-2.5 pr-4">{pupilName(r.pupil)}</td>
+                      <td className="numeric py-2.5 pr-4">{r.pupil.admission_no ?? "—"}</td>
+                      <td className="py-2.5 pr-4">{r.className}</td>
+                      <td className="py-2.5 pr-4 text-right"><Money value={r.feeTotal} /></td>
+                      <td className="py-2.5 pr-4 text-right"><Money value={r.paid} /></td>
+                      <td className="py-2.5 pr-4 text-right"><Money value={r.owed} /></td>
                       <td className="py-2.5 pr-4">
-                        <Pill tone={STATUS_TONE[statusOf(p)]}>{statusOf(p)}</Pill>
+                        <Pill tone={r.status === "Paid" ? "emerald" : r.status === "Part-paid" ? "gold" : "danger"}>{r.status}</Pill>
                       </td>
-                      <td className="numeric py-2.5 pr-4">{p.lastPaymentDate ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>

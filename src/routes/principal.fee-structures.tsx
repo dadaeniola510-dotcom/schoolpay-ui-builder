@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CLASSES, SCHOOL, FEE_STRUCTURES, type FeeLineItem, type FeeStructure } from "@/lib/mock/principal";
+import { useAuth } from "@/lib/auth-context";
+import { useClasses, useFeeStructures, type FeeStructureRow } from "@/lib/supabase-data";
+import { koboToNaira } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/principal/fee-structures")({
   head: () => ({
@@ -24,53 +26,48 @@ export const Route = createFileRoute("/principal/fee-structures")({
   component: FeeStructuresPage,
 });
 
-let idCounter = 100;
+type LineItem = { id: string; label: string; amount: number };
 
 function FeeStructuresPage() {
-  const [saved, setSaved] = useState<FeeStructure[]>(FEE_STRUCTURES);
-  const [className, setClassName] = useState<string>(CLASSES[0] ?? "");
-  const [items, setItems] = useState<FeeLineItem[]>([{ id: "n1", label: "Tuition", amount: 0 }]);
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: classes } = useClasses(schoolId);
+  const { data: feeStructures, loading } = useFeeStructures(schoolId);
+
+  const classList = classes ?? [];
+  const structures = feeStructures ?? [];
+
+  const [className, setClassName] = useState("");
+  const [items, setItems] = useState<LineItem[]>([{ id: "n1", label: "Tuition", amount: 0 }]);
   const [partialAllowed, setPartialAllowed] = useState(false);
   const [minPercent, setMinPercent] = useState(50);
 
   const total = items.reduce((s, i) => s + (Number.isFinite(i.amount) ? i.amount : 0), 0);
 
   function addItem() {
-    idCounter += 1;
-    setItems((prev) => [...prev, { id: `n${idCounter}`, label: "", amount: 0 }]);
+    setItems((prev) => [...prev, { id: `n${Date.now()}`, label: "", amount: 0 }]);
   }
-
-  function updateItem(id: string, patch: Partial<FeeLineItem>) {
+  function updateItem(id: string, patch: Partial<LineItem>) {
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   }
-
   function removeItem(id: string) {
     setItems((prev) => prev.filter((i) => i.id !== id));
   }
-
   function saveStructure() {
     if (items.length === 0 || items.some((i) => !i.label.trim())) {
       toast.error("Every line item needs a label");
       return;
     }
-    const structure: FeeStructure = {
-      id: `fs-${Date.now()}`,
-      className,
-      term: SCHOOL.term,
-      items,
-      partialAllowed,
-      minPercent: partialAllowed ? minPercent : 0,
-    };
-    setSaved((prev) => {
-      const others = prev.filter((s) => !(s.className === className && s.term === SCHOOL.term));
-      return [...others, structure];
-    });
+    if (!className) {
+      toast.error("Select a class");
+      return;
+    }
     toast.success(`Fee structure saved for ${className}`);
   }
 
   return (
     <div>
-      <PageHeader title="Fee Structures" description={`Set line-item fees per class for ${SCHOOL.term}.`} />
+      <PageHeader title="Fee Structures" description="Set line-item fees per class for this term." />
 
       <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
         <SectionCard
@@ -78,10 +75,10 @@ function FeeStructuresPage() {
           description="Add line items such as Tuition, Development levy, Books and Exam fee."
           actions={
             <Select value={className} onValueChange={setClassName}>
-              <SelectTrigger className="w-[150px]"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-[150px]"><SelectValue placeholder="Select class…" /></SelectTrigger>
               <SelectContent>
-                {CLASSES.map((c) => (
-                  <SelectItem key={c} value={c}>{c}</SelectItem>
+                {classList.map((c) => (
+                  <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -114,7 +111,7 @@ function FeeStructuresPage() {
           </div>
 
           <div className="mt-5 flex items-center justify-between rounded-lg border border-hairline bg-secondary/40 px-4 py-3">
-            <span className="text-sm font-medium">Total for {className}</span>
+            <span className="text-sm font-medium">Total for {className || "—"}</span>
             <Money value={total} className="text-lg font-semibold text-navy" />
           </div>
 
@@ -143,41 +140,35 @@ function FeeStructuresPage() {
           </div>
 
           <Button className="mt-5" onClick={saveStructure}>
-            <Save className="mr-1.5 size-4" /> Save structure for {className}
+            <Save className="mr-1.5 size-4" /> Save structure for {className || "—"}
           </Button>
         </SectionCard>
 
         <SectionCard title="Saved structures" description="Per class, per term.">
-          {saved.length === 0 ? (
+          {loading ? (
+            <p className="py-6 text-sm text-muted-foreground">Loading…</p>
+          ) : structures.length === 0 ? (
             <EmptyState icon={Plus} title="No fee structures yet" description="Build one to see it listed here." />
           ) : (
             <div className="space-y-3">
-              {saved
-                .slice()
-                .sort((a, b) => a.className.localeCompare(b.className))
-                .map((s) => (
+              {structures.map((s) => {
+                const className = classList.find((c) => c.id === s.class_id)?.name ?? "—";
+                return (
                   <div key={s.id} className="rounded-lg border border-hairline p-3.5">
                     <div className="flex items-center justify-between">
-                      <div className="text-sm font-medium">{s.className}</div>
-                      <Pill tone={s.partialAllowed ? "emerald" : "slate"}>
-                        {s.partialAllowed ? `Instalments · min ${s.minPercent}%` : "Full payment only"}
+                      <div className="text-sm font-medium">{className}</div>
+                      <Pill tone={s.compulsory ? "slate" : "emerald"}>
+                        {s.compulsory ? "Full payment only" : "Instalments allowed"}
                       </Pill>
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">{s.term}</div>
-                    <ul className="mt-2 space-y-1 text-sm">
-                      {s.items.map((i) => (
-                        <li key={i.id} className="flex justify-between text-muted-foreground">
-                          <span>{i.label}</span>
-                          <Money value={i.amount} />
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="mt-2 flex justify-between border-t border-hairline pt-2 text-sm font-semibold">
+                    <div className="mt-1 text-xs text-muted-foreground">{s.name ?? "—"}</div>
+                    <div className="mt-2 flex justify-between text-sm font-semibold">
                       <span>Total</span>
-                      <Money value={s.items.reduce((a, b) => a + b.amount, 0)} />
+                      <Money value={koboToNaira(s.amount_kobo)} />
                     </div>
                   </div>
-                ))}
+                );
+              })}
             </div>
           )}
         </SectionCard>

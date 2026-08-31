@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { EmptyState, LockedCard, Mono, Notice, PageHeader, Panel } from "@/components/teacher/Shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { initialPupils, useMockFlags } from "@/lib/teacher-mock";
+import { useAuth } from "@/lib/auth-context";
+import { useSchoolPupils, useTeacherFlags } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/teacher/attendance")({
   head: () => ({
@@ -42,9 +43,13 @@ const chipStyles: Record<StatusKey, string> = {
 };
 
 function AttendancePage() {
-  const flags = useMockFlags();
-  const roster = initialPupils.filter((p) => p.className === "Primary 5A");
-  const [date, setDate] = useState("2026-08-29");
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: pupils, loading } = useSchoolPupils(schoolId);
+  const flags = useTeacherFlags(schoolId, session?.userId ?? null);
+
+  const roster = (pupils ?? []).filter((p) => p.active !== false);
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [marks, setMarks] = useState<Record<string, StatusKey>>({});
 
   if (!flags.isClassTeacher) {
@@ -53,7 +58,7 @@ function AttendancePage() {
         <PageHeader title="Attendance" />
         <LockedCard
           title="Attendance is for class teachers"
-          body="Only the class teacher of a class marks its daily register. Switch the mock Class Teacher control in the sidebar to preview this screen."
+          body="Only the class teacher of a class marks its daily register."
         />
       </>
     );
@@ -78,7 +83,7 @@ function AttendancePage() {
     <>
       <PageHeader
         title="Attendance"
-        description="Primary 5A daily register. Marks apply to the selected date."
+        description="Daily register. Marks apply to the selected date."
         action={
           <Input
             type="date"
@@ -90,8 +95,7 @@ function AttendancePage() {
       />
 
       <Notice tone="gold">
-        Marking a pupil <strong>Absent</strong> sends a same-day alert to their linked parent. In this
-        preview the alert is only confirmed on screen — nothing is sent.
+        Marking a pupil <strong>Absent</strong> sends a same-day alert to their linked parent.
       </Notice>
 
       <div className="my-6 grid gap-3 sm:grid-cols-5">
@@ -126,43 +130,48 @@ function AttendancePage() {
           </Button>
         }
       >
-        {roster.length === 0 ? (
+        {loading ? (
+          <p className="py-6 text-sm text-slate-muted">Loading pupils…</p>
+        ) : roster.length === 0 ? (
           <EmptyState
             title="No pupils in this class yet"
-            body="Add pupils to Primary 5A and the daily register will build itself here."
+            body="Add pupils and the daily register will build itself here."
           />
         ) : (
           <ul className="divide-y divide-hairline">
-            {roster.map((p) => (
-              <li
-                key={p.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3 transition-colors hover:bg-parchment/50"
-              >
-                <div>
-                  <p className="text-sm text-ink-navy">{p.name}</p>
-                  <Mono className="text-xs text-slate-muted">{p.studentId}</Mono>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {statuses.map((s) => {
-                    const active = marks[p.id] === s.key;
-                    return (
-                      <button
-                        key={s.key}
-                        type="button"
-                        onClick={() => mark(p.id, s.key, p.name)}
-                        className={`rounded-full border px-3 py-1 text-xs transition-all duration-200 ${
-                          active
-                            ? chipStyles[s.key]
-                            : "border-hairline bg-parchment/70 text-slate-muted hover:border-brass/50 hover:text-ink-navy"
-                        }`}
-                      >
-                        {s.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </li>
-            ))}
+            {roster.map((p) => {
+              const name = [p.first_name, p.last_name].filter(Boolean).join(" ") || "—";
+              return (
+                <li
+                  key={p.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 transition-colors hover:bg-parchment/50"
+                >
+                  <div>
+                    <p className="text-sm text-ink-navy">{name}</p>
+                    <Mono className="text-xs text-slate-muted">{p.admission_no ?? "—"}</Mono>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {statuses.map((s) => {
+                      const active = marks[p.id] === s.key;
+                      return (
+                        <button
+                          key={s.key}
+                          type="button"
+                          onClick={() => mark(p.id, s.key, name)}
+                          className={`rounded-full border px-3 py-1 text-xs transition-all duration-200 ${
+                            active
+                              ? chipStyles[s.key]
+                              : "border-hairline bg-parchment/70 text-slate-muted hover:border-brass/50 hover:text-ink-navy"
+                          }`}
+                        >
+                          {s.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Panel>

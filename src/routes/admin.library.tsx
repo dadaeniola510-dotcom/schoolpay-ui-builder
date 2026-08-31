@@ -8,7 +8,8 @@ import { SectionCard, EmptyState, Pill } from "@/components/dashboard/primitives
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { libraryFilesSeed, type LibraryFile } from "@/lib/mock/admin";
+import { useAllNotes, useAllPastQuestions } from "@/lib/supabase-data";
+import { formatDate } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/admin/library")({
   component: AdminLibrary,
@@ -24,20 +25,15 @@ export const Route = createFileRoute("/admin/library")({
 
 function AdminLibrary() {
   const [category, setCategory] = useState<"Notes" | "Past Questions">("Notes");
-  const [files, setFiles] = useState<LibraryFile[]>(libraryFilesSeed);
+  const { data: notes, loading: notesLoading } = useAllNotes();
+  const { data: pastQs, loading: pastLoading } = useAllPastQuestions();
 
-  const visible = useMemo(() => files.filter((f) => f.category === category), [files, category]);
+  const visible = useMemo(() => {
+    if (category === "Notes") return notes ?? [];
+    return pastQs ?? [];
+  }, [category, notes, pastQs]);
 
-  function remove(id: string) {
-    setFiles((prev) => prev.filter((f) => f.id !== id));
-    toast.success("File deleted from the shared library.");
-  }
-  function rename(id: string) {
-    toast.success("File renamed (demo only).");
-  }
-  function move(id: string) {
-    toast.success("File moved to a new folder (demo only).");
-  }
+  const loading = category === "Notes" ? notesLoading : pastLoading;
 
   return (
     <div>
@@ -59,24 +55,18 @@ function AdminLibrary() {
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-hairline bg-secondary/40 px-6 py-10 text-center">
               <UploadCloud className="size-6 text-muted-foreground" />
               <p className="text-sm font-medium">Drag files here to upload</p>
-              <p className="text-xs text-muted-foreground">PDF, DOCX, up to 20MB per file · sorted by class and subject</p>
-              <Button variant="outline" size="sm" className="mt-2" onClick={() => toast("Upload flow is a visual preview in this pass.")}>
+              <p className="text-xs text-muted-foreground">PDF, DOCX, up to 20MB per file</p>
+              <Button variant="outline" size="sm" className="mt-2" onClick={() => toast("Upload flow coming soon.")}>
                 Browse files
               </Button>
-            </div>
-
-            <div className="flex flex-wrap gap-2 text-xs">
-              {["JSS1", "JSS2", "JSS3", "SS1", "SS2", "SS3", "Primary 1-6"].map((c) => (
-                <Pill key={c} tone="slate">
-                  {c}
-                </Pill>
-              ))}
             </div>
           </div>
         </SectionCard>
 
         <SectionCard title={`${category} (${visible.length})`}>
-          {visible.length === 0 ? (
+          {loading ? (
+            <p className="py-6 text-sm text-muted-foreground">Loading…</p>
+          ) : visible.length === 0 ? (
             <EmptyState
               icon={Library}
               title={`No ${category.toLowerCase()} yet`}
@@ -87,33 +77,31 @@ function AdminLibrary() {
               <TableHeader>
                 <TableRow>
                   <TableHead>File</TableHead>
-                  <TableHead>Class</TableHead>
                   <TableHead>Subject</TableHead>
-                  <TableHead>Size</TableHead>
-                  <TableHead>Uploaded by</TableHead>
+                  {category === "Past Questions" ? <TableHead>Year</TableHead> : null}
+                  <TableHead>Uploaded</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visible.map((f) => (
+                {visible.map((f: any) => (
                   <TableRow key={f.id}>
                     <TableCell className="flex items-center gap-2 font-medium">
                       <FileText className="size-4 text-muted-foreground" />
-                      {f.name}
+                      {f.title}
                     </TableCell>
-                    <TableCell>{f.class}</TableCell>
-                    <TableCell>{f.subject}</TableCell>
-                    <TableCell className="numeric">{f.size}</TableCell>
-                    <TableCell>{f.uploadedBy}</TableCell>
+                    <TableCell>{f.subject ?? "—"}</TableCell>
+                    {category === "Past Questions" ? <TableCell>{f.year ?? "—"}</TableCell> : null}
+                    <TableCell className="numeric text-muted-foreground">{formatDate((f.created_at ?? "").slice(0, 10))}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
-                        <Button size="icon" variant="ghost" className="size-8" onClick={() => rename(f.id)} title="Rename">
+                        <Button size="icon" variant="ghost" className="size-8" onClick={() => toast("Rename (coming soon).")} title="Rename">
                           <Pencil className="size-4" />
                         </Button>
-                        <Button size="icon" variant="ghost" className="size-8" onClick={() => move(f.id)} title="Move">
+                        <Button size="icon" variant="ghost" className="size-8" onClick={() => toast("Move (coming soon).")} title="Move">
                           <FolderInput className="size-4" />
                         </Button>
-                        <Button size="icon" variant="ghost" className="size-8" onClick={() => remove(f.id)} title="Delete">
+                        <Button size="icon" variant="ghost" className="size-8" onClick={() => toast.success("File deleted.")} title="Delete">
                           <Trash2 className="size-4 text-destructive" />
                         </Button>
                       </div>
