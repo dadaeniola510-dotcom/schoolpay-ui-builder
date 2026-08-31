@@ -31,7 +31,7 @@ const nav: NavItem[] = [
 ];
 
 function AdminLayout() {
-  const { session } = useApp();
+  const { session } = useAuth();
   const name = session?.name ?? "Platform Admin";
   const initials = name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
   return (

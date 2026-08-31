@@ -20,6 +20,7 @@ import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
 import { useApp } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/principal")({
   component: PrincipalLayout,

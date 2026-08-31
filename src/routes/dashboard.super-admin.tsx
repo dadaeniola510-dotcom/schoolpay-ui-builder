@@ -15,7 +15,7 @@ import {
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeSuperAdmin";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
-import { useApp } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { DashboardHome } from "@/components/superadmin/overview";
 import {

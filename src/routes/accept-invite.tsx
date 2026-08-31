@@ -4,7 +4,8 @@ import { useState } from "react";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
 import { PublicShell } from "@/components/layout/PublicShell";
 import { Button } from "@/components/ui/button";
-import { roleDashboard, useApp } from "@/lib/app-state";
+import { roleDashboard, useApp, type Role } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/accept-invite")({
   head: () => ({
@@ -19,9 +20,16 @@ export const Route = createFileRoute("/accept-invite")({
   component: AcceptInvitePage,
 });
 
+/** Maps the in-memory invite role to our internal Role type. */
+function inviteRoleToRole(r: string): Role {
+  if (r === "finance_staff") return "finance_staff";
+  return r as Role;
+}
+
 function AcceptInvitePage() {
   const navigate = useNavigate();
-  const { findInvite, acceptInvite, inviteLinkFor } = useApp();
+  const { findInvite, inviteLinkFor } = useApp();
+  const { signUpWithInvite } = useAuth();
   const search = useSearch({ strict: false }) as { code?: string };
 
   const [code, setCode] = useState(search.code ?? "");
@@ -31,6 +39,7 @@ function AcceptInvitePage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const lookup = code.trim().toUpperCase();
   const invite = submitted || lookup ? findInvite(lookup) ?? null : null;
@@ -60,7 +69,7 @@ function AcceptInvitePage() {
     setSubmitted(true);
   }
 
-  function handleAccept(e: React.FormEvent) {
+  async function handleAccept(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (!name.trim()) return setError("Enter your full name.");
@@ -69,7 +78,18 @@ function AcceptInvitePage() {
     if (password.length < 8) return setError("Use at least 8 characters.");
     if (password !== confirm) return setError("Passwords do not match.");
 
-    const res = acceptInvite(lookup, name.trim(), email.trim(), password);
+    if (!invite) return setError("Invite not found.");
+
+    setBusy(true);
+    const role = inviteRoleToRole(invite.role);
+    const res = await signUpWithInvite(
+      name.trim(),
+      email.trim(),
+      password,
+      role,
+      invite.schoolId,
+    );
+    setBusy(false);
     if (!res.ok) return setError(res.error);
     navigate({ to: roleDashboard(res.role) });
   }
@@ -183,8 +203,8 @@ function AcceptInvitePage() {
             />
 
             {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}
-            <Button type="submit" className="mt-7 w-full">
-              Create account & continue
+            <Button type="submit" className="mt-7 w-full" disabled={busy}>
+              {busy ? "Creating account…" : "Create account & continue"}
             </Button>
           </form>
         ) : (
@@ -202,13 +222,6 @@ function AcceptInvitePage() {
             </Button>
           </div>
         )}
-
-        <p className="mt-8 text-sm text-muted-foreground">
-          Already have an account?{" "}
-          <a href="/login" className="font-medium text-foreground underline">
-            Sign in
-          </a>
-        </p>
       </section>
     </PublicShell>
   );

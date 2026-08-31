@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { roleDashboard, useApp } from "@/lib/app-state";
+import { roleDashboard } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/staff-login")({
   head: () => ({
@@ -24,15 +25,18 @@ export const Route = createFileRoute("/staff-login")({
 
 function StaffLogin() {
   const navigate = useNavigate();
-  const { signInStaff } = useApp();
+  const { signInStaff } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const res = signInStaff(email, password);
+    setBusy(true);
+    const res = await signInStaff(email, password);
+    setBusy(false);
     if (!res.ok) return setError(res.error);
     navigate({ to: roleDashboard(res.role) });
   }
@@ -57,6 +61,7 @@ function StaffLogin() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@schoolpay.ng"
+              disabled={busy}
             />
           </div>
           <div className="space-y-2">
@@ -69,17 +74,14 @@ function StaffLogin() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
             />
           </div>
           {error ? <p className="text-xs text-destructive">{error}</p> : null}
-          <Button type="submit" className="w-full bg-ink-navy text-primary-foreground hover:bg-ink-navy/90">
-            Sign In
+          <Button type="submit" className="w-full bg-ink-navy text-primary-foreground hover:bg-ink-navy/90" disabled={busy}>
+            {busy ? "Signing in…" : "Sign In"}
           </Button>
         </form>
-
-        <p className="mt-5 text-center text-[11px] text-slate">
-          Demo staff: admin@schoolpay.ng / schoolpay
-        </p>
       </div>
     </div>
   );

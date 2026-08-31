@@ -18,7 +18,8 @@ export const Route = createFileRoute("/dashboard/owner")({
 });
 
 function OwnerLayout() {
-  const { session, currentSchool } = useApp();
+  const { session } = useAuth();
+  const { currentSchool } = useApp();
   const school = currentSchool();
   return (
     <RoleGuard allowed={["owner"]} loginPath="/login">

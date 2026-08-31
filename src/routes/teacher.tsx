@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { teacher, useMockFlags, setMockFlags } from "@/lib/teacher-mock";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { useApp } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/teacher")({
   head: () => ({

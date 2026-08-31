@@ -21,14 +21,15 @@ export const Route = createFileRoute("/parent-signup")({
 
 function ParentSignUpPage() {
   const navigate = useNavigate();
-  const { signUpParent } = useApp();
+  const { signUpParent } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (!name.trim()) return setError("Enter your full name.");
@@ -37,7 +38,9 @@ function ParentSignUpPage() {
     if (password.length < 8) return setError("Use at least 8 characters.");
     if (password !== confirm) return setError("Passwords do not match.");
 
-    const res = signUpParent(name.trim(), email.trim(), password);
+    setBusy(true);
+    const res = await signUpParent(name.trim(), email.trim(), password);
+    setBusy(false);
     if (!res.ok) return setError(res.error);
     navigate({ to: "/parent" });
   }
