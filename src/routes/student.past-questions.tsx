@@ -267,7 +267,7 @@ function PastQuestionsPage() {
           >
             {t.label}
           </button>
-        )}
+        ))}
       </div>
 
       <div className="mb-6 flex flex-wrap gap-3">
