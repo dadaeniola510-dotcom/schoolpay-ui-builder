@@ -52,6 +52,7 @@ type AuthContextValue = {
     role: Role,
     schoolId: string | null,
   ) => Promise<AuthResult>;
+  completeInviteWithSession: (password: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
 };
 
@@ -207,7 +208,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
         options: { data: { full_name: name } },
       });
-      if (error) return { ok: false, error: error.message };
+      if (error) {
+        if (
+          error.message.includes("already been registered") ||
+          error.message.includes("already exists") ||
+          error.message.includes("User already registered")
+        ) {
+          return {
+            ok: false,
+            error:
+              "An account with this email already exists. If you received an invite email, click the link in it to set your password.",
+          };
+        }
+        return { ok: false, error: error.message };
+      }
 
       const user = data.user;
       if (!user) return { ok: false, error: "Sign-up failed." };
@@ -233,6 +247,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const completeInviteWithSession = useCallback(
+    async (password: string): Promise<AuthResult> => {
+      const sb = getSupabase();
+      if (!sb) return { ok: false, error: "Authentication is not configured." };
+
+      const { data: userData } = await sb.auth.getUser();
+      const user = userData.user;
+      if (!user)
+        return { ok: false, error: "No active session. Please use the link from your invite email." };
+
+      const meta = user.user_metadata ?? {};
+      const role: Role = meta["role"] === "principal" ? "principal" : "parent";
+      const schoolId: string | null = meta["school_id"] ?? null;
+      const name: string = meta["full_name"] ?? user.email ?? "";
+
+      // Set the user's password
+      const { error: updateError } = await sb.auth.updateUser({
+        password,
+        data: { full_name: name },
+      });
+      if (updateError) return { ok: false, error: updateError.message };
+
+      // Insert user_roles row (service-role not available here, so RLS may block)
+      const dbRole = role === "finance_staff" ? "finance" : role;
+      await sb.from("user_roles").insert({ user_id: user.id, role: dbRole, school_id: schoolId });
+
+      // Update profile with name + school_id
+      await sb.from("profiles").update({ full_name: name, school_id: schoolId }).eq("id", user.id);
+
+      const resolved = await resolveSession(user.id, user.email ?? "");
+      if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
+        const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
+        setSession(fallback);
+        return { ok: true, role };
+      }
+      setSession(resolved);
+      if (!resolved) return { ok: false, error: "Could not resolve your account." };
+      return { ok: true, role: resolved.role };
+    },
+    [],
+  );
+
   const signOut = useCallback(async () => {
     const sb = getSupabase();
     if (sb) await sb.auth.signOut();
@@ -240,7 +296,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ session, loading, signIn, signInStaff, signUpParent, signUpWithInvite, signOut }}>
+    <Ctx.Provider value={{ session, loading, signIn, signInStaff, signUpParent, signUpWithInvite, completeInviteWithSession, signOut }}>
       {children}
     </Ctx.Provider>
   );

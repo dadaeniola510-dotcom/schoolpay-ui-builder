@@ -26,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
+import { sendPrincipalInviteServer } from "@/lib/invite.server";
 import {
   generateInviteCode,
   inviteLinkFor,
@@ -60,6 +61,7 @@ function OwnerIndex() {
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
   const teachers = (staff ?? []).filter((s) => s.role === "teacher").length;
   const collectedKobo = (payments ?? [])
@@ -70,11 +72,40 @@ function OwnerIndex() {
 
   const loading = pupils === null && staff === null;
 
-  function replacePrincipal() {
+  async function replacePrincipal() {
     if (!schoolId) return;
+    if (!newName.trim()) {
+      toast.error("Enter the new principal's full name.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail.trim())) {
+      toast.error("Enter a valid email for the new principal.");
+      return;
+    }
+
+    setSending(true);
     const code = generateInviteCode("principal");
+    const link = inviteLinkFor(code, schoolId);
     setInviteCode(code);
-    toast.success("Principal invite generated — share the link with the new principal.");
+
+    try {
+      const result = await sendPrincipalInviteServer({
+        data: {
+          principalName: newName.trim(),
+          principalEmail: newEmail.trim(),
+          schoolId,
+          inviteLink: link,
+        },
+      });
+      if (result.ok) {
+        toast.success("Invite email sent to " + newEmail.trim() + ". Share the link below as a backup.");
+      } else {
+        toast.error(result.error);
+      }
+    } catch (err: any) {
+      toast.error(err?.message ?? "Failed to send invite email. The invite link below still works.");
+    }
+    setSending(false);
   }
 
   return (
@@ -182,8 +213,10 @@ function OwnerIndex() {
                       ) : null}
                     </div>
                     <DialogFooter>
-                      <Button variant="outline" onClick={() => { setReplaceOpen(false); setInviteCode(null); }}>Close</Button>
-                      <Button variant="destructive" onClick={replacePrincipal}>Generate invite</Button>
+                      <Button variant="outline" onClick={() => { setReplaceOpen(false); setInviteCode(null); }} disabled={sending}>Close</Button>
+                      <Button variant="destructive" onClick={replacePrincipal} disabled={sending}>
+                        {sending ? "Sending invite…" : "Generate invite"}
+                      </Button>
                     </DialogFooter>
                   </DialogContent>
                 </Dialog>

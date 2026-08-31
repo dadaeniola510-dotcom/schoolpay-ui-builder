@@ -774,7 +774,9 @@ export function roleFromInviteCode(code: string): Role | null {
 
 export function inviteLinkFor(code: string, schoolId: string): string {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  return `${origin}/accept-invite?code=${encodeURIComponent(code)}&school=${encodeURIComponent(schoolId)}`;
+  // Use "invite" (not "code") to avoid clashing with Supabase's PKCE auth
+  // "code" param that gets appended to the redirect URL by inviteUserByEmail.
+  return `${origin}/accept-invite?invite=${encodeURIComponent(code)}&school=${encodeURIComponent(schoolId)}`;
 }
 
 /**
