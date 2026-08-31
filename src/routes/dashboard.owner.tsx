@@ -5,7 +5,8 @@ import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardSh
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
-import { useApp } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
+import { useSchool } from "@/lib/supabase-data";
 
 const nav: NavItem[] = [
   { label: "Overview", to: "/dashboard/owner", icon: LayoutDashboard },
@@ -19,8 +20,7 @@ export const Route = createFileRoute("/dashboard/owner")({
 
 function OwnerLayout() {
   const { session } = useAuth();
-  const { currentSchool } = useApp();
-  const school = currentSchool();
+  const { data: school } = useSchool(session?.schoolId ?? null);
   return (
     <RoleGuard allowed={["owner"]} loginPath="/login">
       <DashboardShell

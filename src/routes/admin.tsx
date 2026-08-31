@@ -12,7 +12,7 @@ import {
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
-import { useApp } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
 import { Toaster } from "@/components/ui/sonner";
 
 export const Route = createFileRoute("/admin")({
@@ -24,6 +24,7 @@ const nav: NavItem[] = [
   { label: "Approvals", to: "/admin/approvals", icon: ClipboardCheck },
   { label: "Schools", to: "/admin/schools", icon: Building2 },
   { label: "Subscriptions", to: "/admin/subscriptions", icon: Wallet },
+  { label: "Payment Settings", to: "/admin/payment-settings", icon: Wallet },
   { label: "Audit Log", to: "/admin/audit", icon: ScrollText },
   { label: "Shared Library", to: "/admin/library", icon: Library },
   { label: "Homepage Template", to: "/admin/homepage-template", icon: LayoutTemplate },

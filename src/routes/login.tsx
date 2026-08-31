@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
 import { PublicShell } from "@/components/layout/PublicShell";
-import { roleDashboard, useApp } from "@/lib/app-state";
+import { roleDashboard } from "@/lib/app-state";
 
 export const Route = createFileRoute("/login")({
   head: () => ({

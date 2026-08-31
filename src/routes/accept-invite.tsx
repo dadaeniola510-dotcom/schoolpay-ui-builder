@@ -4,8 +4,9 @@ import { useState } from "react";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
 import { PublicShell } from "@/components/layout/PublicShell";
 import { Button } from "@/components/ui/button";
-import { roleDashboard, useApp, type Role } from "@/lib/app-state";
+import { roleDashboard, type Role } from "@/lib/app-state";
 import { useAuth } from "@/lib/auth-context";
+import { roleFromInviteCode, useSchool } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/accept-invite")({
   head: () => ({
@@ -20,17 +21,17 @@ export const Route = createFileRoute("/accept-invite")({
   component: AcceptInvitePage,
 });
 
-/** Maps the in-memory invite role to our internal Role type. */
-function inviteRoleToRole(r: string): Role {
-  if (r === "finance_staff") return "finance_staff";
-  return r as Role;
+function roleLabel(r: Role): string {
+  if (r === "principal") return "Principal";
+  if (r === "teacher") return "Teacher";
+  if (r === "finance_staff") return "Finance Staff";
+  return r;
 }
 
 function AcceptInvitePage() {
   const navigate = useNavigate();
-  const { findInvite, inviteLinkFor } = useApp();
   const { signUpWithInvite } = useAuth();
-  const search = useSearch({ strict: false }) as { code?: string };
+  const search = useSearch({ strict: false }) as { code?: string; school?: string };
 
   const [code, setCode] = useState(search.code ?? "");
   const [submitted, setSubmitted] = useState(false);
@@ -42,7 +43,10 @@ function AcceptInvitePage() {
   const [busy, setBusy] = useState(false);
 
   const lookup = code.trim().toUpperCase();
-  const invite = submitted || lookup ? findInvite(lookup) ?? null : null;
+  const role = roleFromInviteCode(lookup);
+  const schoolId = search.school ?? null;
+  const { data: school } = useSchool(schoolId);
+  const schoolName = school?.name ?? "Your school";
 
   function handleLookup() {
     setError(null);
@@ -50,20 +54,15 @@ function AcceptInvitePage() {
       setError("Enter your invite code.");
       return;
     }
-    const inv = findInvite(lookup);
-    if (!inv) {
-      setError("Invalid invite code. Check the code and try again.");
-      setSubmitted(true);
+    const r = roleFromInviteCode(lookup);
+    if (!r) {
+      setError("Invalid invite code. Teacher codes start with TCH, finance with FIN, principal with PRN.");
+      setSubmitted(false);
       return;
     }
-    if (inv.status === "used") {
-      setError("This invite code has already been used.");
-      setSubmitted(true);
-      return;
-    }
-    if (inv.status === "revoked") {
-      setError("This invite code has been revoked.");
-      setSubmitted(true);
+    if (!schoolId) {
+      setError("This invite link is missing a school. Ask your school for a fresh invite link.");
+      setSubmitted(false);
       return;
     }
     setSubmitted(true);
@@ -77,17 +76,15 @@ function AcceptInvitePage() {
       return setError("Enter a valid email address.");
     if (password.length < 8) return setError("Use at least 8 characters.");
     if (password !== confirm) return setError("Passwords do not match.");
-
-    if (!invite) return setError("Invite not found.");
+    if (!role || !schoolId) return setError("Invalid invite. Ask for a fresh invite link.");
 
     setBusy(true);
-    const role = inviteRoleToRole(invite.role);
     const res = await signUpWithInvite(
       name.trim(),
       email.trim(),
       password,
       role,
-      invite.schoolId,
+      schoolId,
     );
     setBusy(false);
     if (!res.ok) return setError(res.error);
@@ -105,7 +102,7 @@ function AcceptInvitePage() {
           Enter the invite code your school gave you to create your account.
         </p>
 
-        {!submitted && !invite ? (
+        {!submitted || !role || !schoolId ? (
           <form
             className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft"
             onSubmit={(e) => {
@@ -131,25 +128,16 @@ function AcceptInvitePage() {
               Have a link with the code? It fills in automatically.
             </p>
           </form>
-        ) : invite ? (
+        ) : (
           <form
             className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft"
             onSubmit={handleAccept}
           >
             <div className="rounded-xl border border-border bg-secondary/40 px-4 py-3 text-sm">
-              <p className="font-medium text-foreground">
-                {invite.schoolName || "Your school"}
-              </p>
+              <p className="font-medium text-foreground">{schoolName}</p>
               <p className="mt-1 text-xs text-muted-foreground">
                 You're joining as{" "}
-                <span className="font-medium text-foreground">
-                  {invite.role === "principal"
-                    ? "Principal"
-                    : invite.role === "teacher"
-                      ? "Teacher"
-                      : "Finance Staff"}
-                </span>
-                {invite.inviteeName ? ` — invited for ${invite.inviteeName}` : ""}.
+                <span className="font-medium text-foreground">{roleLabel(role)}</span>.
               </p>
             </div>
 
@@ -160,7 +148,6 @@ function AcceptInvitePage() {
               id="ai-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              defaultValue={invite.inviteeName ?? ""}
               placeholder="Your full name"
               className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
             />
@@ -173,7 +160,6 @@ function AcceptInvitePage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              defaultValue={invite.inviteeEmail ?? ""}
               placeholder="you@school.edu.ng"
               className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
             />
@@ -207,20 +193,6 @@ function AcceptInvitePage() {
               {busy ? "Creating account…" : "Create account & continue"}
             </Button>
           </form>
-        ) : (
-          <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft">
-            <p className="text-sm text-destructive">{error ?? "Invite not found."}</p>
-            <Button
-              variant="outline"
-              className="mt-4"
-              onClick={() => {
-                setSubmitted(false);
-                setError(null);
-              }}
-            >
-              Try a different code
-            </Button>
-          </div>
         )}
       </section>
     </PublicShell>

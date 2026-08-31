@@ -27,6 +27,7 @@ import { Route as AdminApprovalsRouteImport } from './routes/admin.approvals'
 import { Route as AdminAuditRouteImport } from './routes/admin.audit'
 import { Route as AdminHomepageTemplateRouteImport } from './routes/admin.homepage-template'
 import { Route as AdminLibraryRouteImport } from './routes/admin.library'
+import { Route as AdminPaymentSettingsRouteImport } from './routes/admin.payment-settings'
 import { Route as AdminSchoolsRouteImport } from './routes/admin.schools'
 import { Route as AdminStaffRouteImport } from './routes/admin.staff'
 import { Route as AdminSubscriptionsRouteImport } from './routes/admin.subscriptions'
@@ -53,6 +54,7 @@ import { Route as PrincipalRemindersRouteImport } from './routes/principal.remin
 import { Route as PrincipalReportCardSettingsRouteImport } from './routes/principal.report-card-settings'
 import { Route as PrincipalReportCardsRouteImport } from './routes/principal.report-cards'
 import { Route as PrincipalSettingsRouteImport } from './routes/principal.settings'
+import { Route as PrincipalSubscriptionPaymentRouteImport } from './routes/principal.subscription-payment'
 import { Route as PrincipalTeachersRouteImport } from './routes/principal.teachers'
 import { Route as StudentIndexRouteImport } from './routes/student.index'
 import { Route as StudentAiAssistantRouteImport } from './routes/student.ai-assistant'
@@ -161,6 +163,11 @@ const AdminHomepageTemplateRoute = AdminHomepageTemplateRouteImport.update({
 const AdminLibraryRoute = AdminLibraryRouteImport.update({
   id: '/library',
   path: '/library',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPaymentSettingsRoute = AdminPaymentSettingsRouteImport.update({
+  id: '/payment-settings',
+  path: '/payment-settings',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminSchoolsRoute = AdminSchoolsRouteImport.update({
@@ -294,6 +301,12 @@ const PrincipalSettingsRoute = PrincipalSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalSubscriptionPaymentRoute =
+  PrincipalSubscriptionPaymentRouteImport.update({
+    id: '/subscription-payment',
+    path: '/subscription-payment',
+    getParentRoute: () => PrincipalRoute,
+  } as any)
 const PrincipalTeachersRoute = PrincipalTeachersRouteImport.update({
   id: '/teachers',
   path: '/teachers',
@@ -408,6 +421,7 @@ export interface FileRoutesByFullPath {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/homepage-template': typeof AdminHomepageTemplateRoute
   '/admin/library': typeof AdminLibraryRoute
+  '/admin/payment-settings': typeof AdminPaymentSettingsRoute
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
@@ -431,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
   '/principal/report-cards': typeof PrincipalReportCardsRoute
   '/principal/settings': typeof PrincipalSettingsRoute
+  '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
@@ -467,6 +482,7 @@ export interface FileRoutesByTo {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/homepage-template': typeof AdminHomepageTemplateRoute
   '/admin/library': typeof AdminLibraryRoute
+  '/admin/payment-settings': typeof AdminPaymentSettingsRoute
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
@@ -489,6 +505,7 @@ export interface FileRoutesByTo {
   '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
   '/principal/report-cards': typeof PrincipalReportCardsRoute
   '/principal/settings': typeof PrincipalSettingsRoute
+  '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
@@ -532,6 +549,7 @@ export interface FileRoutesById {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/homepage-template': typeof AdminHomepageTemplateRoute
   '/admin/library': typeof AdminLibraryRoute
+  '/admin/payment-settings': typeof AdminPaymentSettingsRoute
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
@@ -555,6 +573,7 @@ export interface FileRoutesById {
   '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
   '/principal/report-cards': typeof PrincipalReportCardsRoute
   '/principal/settings': typeof PrincipalSettingsRoute
+  '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
@@ -599,6 +618,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/homepage-template'
     | '/admin/library'
+    | '/admin/payment-settings'
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
@@ -622,6 +642,7 @@ export interface FileRouteTypes {
     | '/principal/report-card-settings'
     | '/principal/report-cards'
     | '/principal/settings'
+    | '/principal/subscription-payment'
     | '/principal/teachers'
     | '/student/ai-assistant'
     | '/student/assignments'
@@ -658,6 +679,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/homepage-template'
     | '/admin/library'
+    | '/admin/payment-settings'
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
@@ -680,6 +702,7 @@ export interface FileRouteTypes {
     | '/principal/report-card-settings'
     | '/principal/report-cards'
     | '/principal/settings'
+    | '/principal/subscription-payment'
     | '/principal/teachers'
     | '/student/ai-assistant'
     | '/student/assignments'
@@ -722,6 +745,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/homepage-template'
     | '/admin/library'
+    | '/admin/payment-settings'
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
@@ -745,6 +769,7 @@ export interface FileRouteTypes {
     | '/principal/report-card-settings'
     | '/principal/report-cards'
     | '/principal/settings'
+    | '/principal/subscription-payment'
     | '/principal/teachers'
     | '/student/ai-assistant'
     | '/student/assignments'
@@ -914,6 +939,13 @@ declare module '@tanstack/react-router' {
       path: '/library'
       fullPath: '/admin/library'
       preLoaderRoute: typeof AdminLibraryRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/payment-settings': {
+      id: '/admin/payment-settings'
+      path: '/payment-settings'
+      fullPath: '/admin/payment-settings'
+      preLoaderRoute: typeof AdminPaymentSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/schools': {
@@ -1098,6 +1130,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalSettingsRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/principal/subscription-payment': {
+      id: '/principal/subscription-payment'
+      path: '/subscription-payment'
+      fullPath: '/principal/subscription-payment'
+      preLoaderRoute: typeof PrincipalSubscriptionPaymentRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
     '/principal/teachers': {
       id: '/principal/teachers'
       path: '/teachers'
@@ -1239,6 +1278,7 @@ interface AdminRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
   AdminHomepageTemplateRoute: typeof AdminHomepageTemplateRoute
   AdminLibraryRoute: typeof AdminLibraryRoute
+  AdminPaymentSettingsRoute: typeof AdminPaymentSettingsRoute
   AdminSchoolsRoute: typeof AdminSchoolsRoute
   AdminStaffRoute: typeof AdminStaffRoute
   AdminSubscriptionsRoute: typeof AdminSubscriptionsRoute
@@ -1250,6 +1290,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAuditRoute: AdminAuditRoute,
   AdminHomepageTemplateRoute: AdminHomepageTemplateRoute,
   AdminLibraryRoute: AdminLibraryRoute,
+  AdminPaymentSettingsRoute: AdminPaymentSettingsRoute,
   AdminSchoolsRoute: AdminSchoolsRoute,
   AdminStaffRoute: AdminStaffRoute,
   AdminSubscriptionsRoute: AdminSubscriptionsRoute,
@@ -1306,6 +1347,7 @@ interface PrincipalRouteChildren {
   PrincipalReportCardSettingsRoute: typeof PrincipalReportCardSettingsRoute
   PrincipalReportCardsRoute: typeof PrincipalReportCardsRoute
   PrincipalSettingsRoute: typeof PrincipalSettingsRoute
+  PrincipalSubscriptionPaymentRoute: typeof PrincipalSubscriptionPaymentRoute
   PrincipalTeachersRoute: typeof PrincipalTeachersRoute
   PrincipalIndexRoute: typeof PrincipalIndexRoute
 }
@@ -1322,6 +1364,7 @@ const PrincipalRouteChildren: PrincipalRouteChildren = {
   PrincipalReportCardSettingsRoute: PrincipalReportCardSettingsRoute,
   PrincipalReportCardsRoute: PrincipalReportCardsRoute,
   PrincipalSettingsRoute: PrincipalSettingsRoute,
+  PrincipalSubscriptionPaymentRoute: PrincipalSubscriptionPaymentRoute,
   PrincipalTeachersRoute: PrincipalTeachersRoute,
   PrincipalIndexRoute: PrincipalIndexRoute,
 }

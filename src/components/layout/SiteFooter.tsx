@@ -91,9 +91,9 @@ export function SiteFooter() {
           <p className="numeric text-xs text-muted-foreground">
             &copy; {new Date().getFullYear()} SchoolPay Lite · Avenix Labs
           </p>
-          <a href="#" className="text-xs text-muted-foreground transition-colors hover:text-foreground">
+          <Link to="/staff-login" className="text-xs text-muted-foreground transition-colors hover:text-foreground">
             Staff login
-          </a>
+          </Link>
         </div>
       </div>
     </footer>

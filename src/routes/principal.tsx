@@ -19,8 +19,8 @@ import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardSh
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
-import { useApp } from "@/lib/app-state";
 import { useAuth } from "@/lib/auth-context";
+import { useSchool } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/principal")({
   component: PrincipalLayout,
@@ -39,12 +39,13 @@ const nav: NavItem[] = [
   { label: "School Calendar", to: "/principal/calendar", icon: CalendarDays },
   { label: "Pupils & Payments", to: "/principal/pupils", icon: GraduationCap },
   { label: "Report Cards", to: "/principal/report-cards", icon: ClipboardList },
+  { label: "Subscription & Payment", to: "/principal/subscription-payment", icon: Wallet },
   { label: "Account Settings", to: "/principal/settings", icon: Settings },
 ];
 
 function PrincipalLayout() {
-  const { session, currentSchool } = useApp();
-  const school = currentSchool();
+  const { session } = useAuth();
+  const { data: school } = useSchool(session?.schoolId ?? null);
   return (
     <RoleGuard allowed={["principal"]} loginPath="/login">
       <DashboardShell

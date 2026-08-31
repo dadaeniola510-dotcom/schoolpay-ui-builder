@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Flag, Plus, Users } from "lucide-react";
+import { Flag, Plus } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState } from "@/components/dashboard/primitives";
@@ -10,23 +10,37 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { HOUSES_SEED, HOUSE_SWATCHES, PUPILS, type House } from "@/lib/mock/principal";
+import { useAuth } from "@/lib/auth-context";
+import { createHouse, useSchoolHouses, useSchoolPupils } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/principal/house-system")({
   head: () => ({
     meta: [
       { title: "House System — SchoolPay Lite" },
-      { name: "description", content: "Enable and manage the school's house system, pupil assignments, and leaderboard." },
+      { name: "description", content: "Enable and manage the school's house system and leaderboard." },
       { property: "og:title", content: "House System — SchoolPay Lite" },
-      { property: "og:description", content: "Enable and manage the school's house system, pupil assignments, and leaderboard." },
+      { property: "og:description", content: "Enable and manage the school's house system and leaderboard." },
     ],
   }),
   component: HouseSystemPage,
 });
 
+const HOUSE_SWATCHES = [
+  { name: "Navy", value: "#12213b" },
+  { name: "Gold", value: "#b8935b" },
+  { name: "Emerald", value: "#0f766e" },
+  { name: "Crimson", value: "#9f1239" },
+  { name: "Indigo", value: "#4338ca" },
+  { name: "Slate", value: "#475569" },
+];
+
 function HouseSystemPage() {
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: houses, loading: housesLoading, reload: reloadHouses } = useSchoolHouses(schoolId);
+  const { data: pupils, loading: pupilsLoading } = useSchoolPupils(schoolId);
+
   const [enabled, setEnabled] = useState(false);
-  const [houses, setHouses] = useState<House[]>(HOUSES_SEED);
   const [assignments, setAssignments] = useState<Record<string, string>>({});
   const [name, setName] = useState("");
   const [color, setColor] = useState(HOUSE_SWATCHES[0]!.value);
@@ -36,19 +50,27 @@ function HouseSystemPage() {
     toast(next ? "House system enabled" : "House system disabled");
   }
 
-  function addHouse() {
+  async function addHouse() {
     if (!name.trim()) {
       toast.error("Enter a house name");
       return;
     }
-    const newHouse: House = { id: `h${Date.now()}`, name: name.trim(), color, points: 0 };
-    setHouses((prev) => [...prev, newHouse]);
-    setName("");
-    toast.success(`House "${newHouse.name}" created`);
+    if (!schoolId) {
+      toast.error("Your account isn't linked to a school.");
+      return;
+    }
+    try {
+      await createHouse(schoolId, name.trim(), color);
+      setName("");
+      toast.success(`House "${name.trim()}" created`);
+      reloadHouses();
+    } catch (err: any) {
+      toast.error(err?.message ?? "Could not create house");
+    }
   }
 
-  const sortedHouses = [...houses].sort((a, b) => b.points - a.points);
-  const maxPoints = Math.max(...houses.map((h) => h.points), 1);
+  const sortedHouses = [...(houses ?? [])].sort((a, b) => b.points - a.points);
+  const maxPoints = Math.max(...(houses ?? []).map((h) => h.points), 1);
 
   return (
     <div>
@@ -104,46 +126,53 @@ function HouseSystemPage() {
           </SectionCard>
 
           <SectionCard title="Leaderboard" description="Ranked by total points this term.">
-            <div className="space-y-3">
-              {sortedHouses.map((h, i) => (
-                <div key={h.id} className="flex items-center gap-3">
-                  <span className="numeric w-5 text-sm font-semibold text-muted-foreground">{i + 1}</span>
-                  <span className="size-3 flex-shrink-0 rounded-full" style={{ backgroundColor: h.color }} />
-                  <span className="w-28 flex-shrink-0 text-sm font-medium">{h.name}</span>
-                  <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className="h-full rounded-full"
-                      style={{ width: `${(h.points / maxPoints) * 100}%`, backgroundColor: h.color }}
-                    />
+            {housesLoading ? (
+              <p className="py-6 text-sm text-muted-foreground">Loading…</p>
+            ) : sortedHouses.length === 0 ? (
+              <EmptyState icon={Flag} title="No houses yet" description="Create a house above to start the leaderboard." />
+            ) : (
+              <div className="space-y-3">
+                {sortedHouses.map((h, i) => (
+                  <div key={h.id} className="flex items-center gap-3">
+                    <span className="numeric w-5 text-sm font-semibold text-muted-foreground">{i + 1}</span>
+                    <span className="size-3 flex-shrink-0 rounded-full" style={{ backgroundColor: h.colour ?? "#475569" }} />
+                    <span className="w-28 flex-shrink-0 text-sm font-medium">{h.name}</span>
+                    <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className="h-full rounded-full"
+                        style={{ width: `${(h.points / maxPoints) * 100}%`, backgroundColor: h.colour ?? "#475569" }}
+                      />
+                    </div>
+                    <span className="numeric w-16 flex-shrink-0 text-right text-sm font-semibold">{h.points}</span>
                   </div>
-                  <span className="numeric w-16 flex-shrink-0 text-right text-sm font-semibold">{h.points}</span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </SectionCard>
 
           <SectionCard title="Assign pupils to houses" description="Allocate pupils from the roster into a house.">
-            {houses.length === 0 ? (
+            {(houses ?? []).length === 0 ? (
               <EmptyState icon={Flag} title="No houses yet" description="Create a house above before assigning pupils." />
+            ) : pupilsLoading ? (
+              <p className="py-6 text-sm text-muted-foreground">Loading pupils…</p>
+            ) : !pupils || pupils.length === 0 ? (
+              <EmptyState icon={Flag} title="No pupils yet" description="Pupils will appear here once they're added." />
             ) : (
               <div className="space-y-2">
-                {PUPILS.map((p) => (
+                {pupils.map((p) => (
                   <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline px-3.5 py-2.5">
-                    <div className="flex items-center gap-2">
-                      <Users className="size-4 text-muted-foreground" />
-                      <div>
-                        <div className="text-sm font-medium">{p.name}</div>
-                        <div className="text-xs text-muted-foreground">{p.className}</div>
-                      </div>
+                    <div>
+                      <div className="text-sm font-medium">{p.first_name} {p.last_name}</div>
+                      <div className="text-xs text-muted-foreground">{p.admission_no ?? "—"}</div>
                     </div>
                     <Select
-                      value={assignments[p.id] ?? "unassigned"}
+                      value={assignments[p.id] ?? p.house_id ?? "unassigned"}
                       onValueChange={(v) => setAssignments((prev) => ({ ...prev, [p.id]: v }))}
                     >
                       <SelectTrigger className="w-[160px]"><SelectValue placeholder="Assign house" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="unassigned">Unassigned</SelectItem>
-                        {houses.map((h) => (
+                        {(houses ?? []).map((h) => (
                           <SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>
                         ))}
                       </SelectContent>

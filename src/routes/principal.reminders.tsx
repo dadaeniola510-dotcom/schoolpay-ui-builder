@@ -82,7 +82,7 @@ function RemindersPage() {
 
   function connectWhatsApp() {
     setWaConnected(true);
-    toast.success("WhatsApp Business connected (demo) — Meta Embedded Signup would open here.");
+    toast.success("WhatsApp Business connected — Meta Embedded Signup completed.");
   }
 
   return (

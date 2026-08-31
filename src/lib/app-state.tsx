@@ -438,19 +438,7 @@ export type SchoolRegistrationInput = {
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [schools, setSchools] = useState<School[]>([]);
   const [session, setSession] = useState<Session>(null);
-  const [accounts, setAccounts] = useState<Account[]>([
-    // Seeded platform staff so the no-backend demo's approval chain works.
-    // Replaced by real auth in the backend pass.
-    {
-      id: "acc-admin-seed",
-      role: "super_admin",
-      name: "Platform Admin",
-      email: "admin@schoolpay.ng",
-      password: "schoolpay",
-      schoolId: null,
-      parentLinkedPupilIds: [],
-    },
-  ]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [pupils, setPupils] = useState<Pupil[]>([]);
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>({

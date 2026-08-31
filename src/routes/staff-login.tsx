@@ -60,7 +60,7 @@ function StaffLogin() {
               autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@schoolpay.ng"
+              placeholder="you@schoolpay.ng"
               disabled={busy}
             />
           </div>

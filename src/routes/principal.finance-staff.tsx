@@ -1,120 +1,94 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Copy, RefreshCw, Check, X, ShieldOff, Wallet } from "lucide-react";
+import { Copy, RefreshCw, Check, Wallet, Mail } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, DataToggleNote } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ACTIVE_FINANCE_STAFF, PENDING_FINANCE_STAFF, type FinanceStaff, type PendingTeacher } from "@/lib/mock/principal";
+import { useAuth } from "@/lib/auth-context";
+import { generateInviteCode, inviteLinkFor, useSchoolStaff } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/principal/finance-staff")({
   head: () => ({
     meta: [
       { title: "Finance Staff — SchoolPay Lite" },
-      { name: "description", content: "Invite, approve and manage finance staff accounts." },
+      { name: "description", content: "Invite and manage finance staff accounts." },
       { property: "og:title", content: "Finance Staff — SchoolPay Lite" },
-      { property: "og:description", content: "Invite, approve and manage finance staff accounts." },
+      { property: "og:description", content: "Invite and manage finance staff accounts." },
     ],
   }),
   component: FinanceStaffPage,
 });
 
 function FinanceStaffPage() {
-  const [inviteCode, setInviteCode] = useState("FIN-7Q2M-91RT");
-  const [pending, setPending] = useState<PendingTeacher[]>(PENDING_FINANCE_STAFF);
-  const [staff, setStaff] = useState<FinanceStaff[]>(ACTIVE_FINANCE_STAFF);
-  const [hasData, setHasData] = useState(true);
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: staff, loading } = useSchoolStaff(schoolId, "finance_staff");
+
+  const [inviteCode, setInviteCode] = useState(() => generateInviteCode("finance_staff"));
+  const link = schoolId ? inviteLinkFor(inviteCode, schoolId) : "";
 
   function regenerate() {
-    setInviteCode(
-      `FIN-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random()
-        .toString(36)
-        .slice(2, 6)
-        .toUpperCase()}`,
-    );
+    setInviteCode(generateInviteCode("finance_staff"));
     toast.success("New invite code generated");
   }
 
   function copyCode() {
-    navigator.clipboard?.writeText(inviteCode).catch(() => {});
-    toast.success("Invite code copied");
-  }
-
-  function approve(t: PendingTeacher) {
-    setPending((p) => p.filter((x) => x.id !== t.id));
-    setStaff((list) => [
-      ...list,
-      { id: t.id, name: t.name, email: t.email, staffId: `STF-${Math.floor(Math.random() * 9000 + 1000)}` },
-    ]);
-    toast.success(`${t.name} approved as finance staff`);
-  }
-
-  function decline(t: PendingTeacher) {
-    setPending((p) => p.filter((x) => x.id !== t.id));
-    toast("Request declined", { description: t.name });
-  }
-
-  function revoke(s: FinanceStaff) {
-    setStaff((list) => list.filter((x) => x.id !== s.id));
-    toast(`Access revoked for ${s.name}`);
+    navigator.clipboard?.writeText(link || inviteCode).catch(() => {});
+    toast.success("Invite link copied");
   }
 
   return (
     <div>
       <PageHeader title="Finance Staff" description="Manage the bursary team who record payments on your behalf." />
-      <div className="mb-6">
-        <Button variant="outline" size="sm" onClick={() => setHasData((v) => !v)}>
-          {hasData ? "Clear data (preview empty state)" : "Restore data"}
-        </Button>
-      </div>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
-        <SectionCard title="Finance staff invite code" description="Share this code so bursary staff can request access.">
+        <SectionCard
+          title="Finance staff invite"
+          description="Share this link so bursary staff can create an account."
+        >
           <div className="flex items-center gap-2">
-            <div className="numeric flex-1 rounded-lg border border-hairline bg-secondary/40 px-3 py-2.5 text-base font-medium tracking-wider">
+            <div className="numeric flex-1 truncate rounded-lg border border-hairline bg-secondary/40 px-3 py-2.5 text-base font-medium tracking-wider">
               {inviteCode}
             </div>
-            <Button variant="outline" size="icon" onClick={copyCode} aria-label="Copy code">
+            <Button variant="outline" size="icon" onClick={copyCode} aria-label="Copy link">
               <Copy className="size-4" />
             </Button>
             <Button variant="outline" size="icon" onClick={regenerate} aria-label="Regenerate code">
               <RefreshCw className="size-4" />
             </Button>
           </div>
-          <DataToggleNote>Finance staff can record payments and issue receipts, but cannot change fee structures.</DataToggleNote>
+          {link ? <p className="mt-2 break-all text-xs text-muted-foreground">{link}</p> : null}
+          <DataToggleNote>
+            Finance staff can record payments and issue receipts, but cannot change fee structures.
+          </DataToggleNote>
         </SectionCard>
 
-        <SectionCard title="Pending approvals">
-          {!hasData || pending.length === 0 ? (
-            <EmptyState icon={Check} title="No pending requests" description="Sign-ups using your invite code will appear here." />
-          ) : (
-            <div className="space-y-2.5">
-              {pending.map((t) => (
-                <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-hairline px-3.5 py-3">
-                  <div>
-                    <div className="text-sm font-medium">{t.name}</div>
-                    <div className="text-xs text-muted-foreground">{t.email} · requested {t.requestedAt}</div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button size="sm" onClick={() => approve(t)}>
-                      <Check className="mr-1 size-3.5" /> Approve
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => decline(t)}>
-                      <X className="mr-1 size-3.5" /> Decline
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+        <SectionCard title="How it works" description="The finance staff invite lifecycle.">
+          <ol className="space-y-3 text-sm text-muted-foreground">
+            <li className="flex gap-2">
+              <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold-foreground">1</span>
+              Copy the invite link and send it to your bursary officer.
+            </li>
+            <li className="flex gap-2">
+              <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold-foreground">2</span>
+              They set a password and their account is created with the Finance Staff role.
+            </li>
+            <li className="flex gap-2">
+              <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold-foreground">3</span>
+              They appear below and can access the Finance dashboard.
+            </li>
+          </ol>
         </SectionCard>
       </div>
 
       <div className="mt-6">
         <SectionCard title="Active finance staff">
-          {!hasData || staff.length === 0 ? (
+          {loading ? (
+            <div className="py-6 text-sm text-muted-foreground">Loading…</div>
+          ) : !staff || staff.length === 0 ? (
             <EmptyState icon={Wallet} title="No finance staff yet" description="Approved finance staff will be listed here." />
           ) : (
             <Table>
@@ -122,21 +96,23 @@ function FinanceStaffPage() {
                 <TableRow>
                   <TableHead>Name</TableHead>
                   <TableHead>Email</TableHead>
-                  <TableHead>Staff ID</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+                  <TableHead>Phone</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {staff.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell className="text-muted-foreground">{s.email}</TableCell>
-                    <TableCell className="numeric">{s.staffId}</TableCell>
-                    <TableCell className="text-right">
-                      <Button size="sm" variant="outline" onClick={() => revoke(s)}>
-                        <ShieldOff className="mr-1 size-3.5" /> Revoke
-                      </Button>
+                  <TableRow key={s.userId}>
+                    <TableCell className="font-medium">{s.fullName ?? "—"}</TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {s.email ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Mail className="size-3" /> {s.email}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
                     </TableCell>
+                    <TableCell className="text-muted-foreground">{s.phone ?? "—"}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

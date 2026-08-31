@@ -13,13 +13,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  generateLinkCode,
-  generateStudentId,
-  initialPupils,
-  useMockFlags,
-  type Pupil,
-} from "@/lib/teacher-mock";
+import { useAuth } from "@/lib/auth-context";
+import { useAsync } from "@/lib/supabase-data";
+import { getSupabase } from "@/lib/supabase";
 
 export const Route = createFileRoute("/teacher/pupils")({
   head: () => ({
@@ -39,129 +35,175 @@ export const Route = createFileRoute("/teacher/pupils")({
   component: PupilsPage,
 });
 
-const classes = ["Primary 5A", "Primary 5B", "Primary 6A"];
+type PupilView = {
+  id: string;
+  admission_no: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  class_name: string | null;
+  house_name: string | null;
+  parent_id: string | null;
+};
 
 function PupilsPage() {
-  const flags = useMockFlags();
-  const [pupils, setPupils] = useState<Pupil[]>(initialPupils);
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+
+  const { data: pupils, loading, reload } = useAsync<PupilView[]>(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("pupils")
+      .select("id, admission_no, first_name, last_name, parent_id, classes(name), houses(name)")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((row: any) => ({
+      id: row.id,
+      admission_no: row.admission_no,
+      first_name: row.first_name,
+      last_name: row.last_name,
+      class_name: row.classes?.name ?? null,
+      house_name: row.houses?.name ?? null,
+      parent_id: row.parent_id,
+    }));
+  }, [schoolId]);
+
   const [filter, setFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
-  const [newName, setNewName] = useState("");
-  const [newClass, setNewClass] = useState("Primary 5A");
-  const [created, setCreated] = useState<Pupil | null>(null);
+  const [newFirst, setNewFirst] = useState("");
+  const [newLast, setNewLast] = useState("");
+  const [newClass, setNewClass] = useState("");
+  const [created, setCreated] = useState<PupilView | null>(null);
+
+  const classOptions = useMemo(() => {
+    const set = new Set<string>();
+    (pupils ?? []).forEach((p) => p.class_name && set.add(p.class_name));
+    return Array.from(set).sort();
+  }, [pupils]);
 
   const visible = useMemo(
     () =>
-      pupils.filter(
+      (pupils ?? []).filter(
         (p) =>
-          (filter === "all" || p.className === filter) &&
-          p.name.toLowerCase().includes(query.trim().toLowerCase()),
+          (filter === "all" || p.class_name === filter) &&
+          `${p.first_name ?? ""} ${p.last_name ?? ""}`
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
       ),
     [pupils, filter, query],
   );
 
-  function addPupil() {
-    if (!newName.trim()) {
-      toast.error("Enter the pupil's full name first.");
+  async function addPupil() {
+    if (!newFirst.trim()) {
+      toast.error("Enter the pupil's first name.");
       return;
     }
-    const pupil: Pupil = {
-      id: `p${Date.now()}`,
-      studentId: generateStudentId(),
-      name: newName.trim(),
-      className: newClass,
-      house: "Unassigned",
-      guardian: "Not linked yet",
-      linkCode: generateLinkCode(),
-      hasStudentLogin: false,
+    const sb = getSupabase();
+    if (!sb || !schoolId) {
+      toast.error("Database not configured.");
+      return;
+    }
+    const admissionNo = `SPL/${new Date().getFullYear().toString().slice(2)}/${Math.floor(
+      1000 + Math.random() * 8999,
+    )}`;
+    const { data, error } = await sb
+      .from("pupils")
+      .insert({
+        school_id: schoolId,
+        first_name: newFirst.trim(),
+        last_name: newLast.trim(),
+        admission_no: admissionNo,
+        active: true,
+      })
+      .select("id, admission_no, first_name, last_name, parent_id")
+      .single();
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    const pupil: PupilView = {
+      id: data.id,
+      admission_no: data.admission_no,
+      first_name: data.first_name,
+      last_name: data.last_name,
+      class_name: newClass || null,
+      house_name: null,
+      parent_id: data.parent_id,
     };
-    setPupils((prev) => [pupil, ...prev]);
     setCreated(pupil);
-    setNewName("");
-    toast.success("Pupil added", {
-      description: `${pupil.name} · ${pupil.studentId}`,
-    });
+    setNewFirst("");
+    setNewLast("");
+    toast.success("Pupil added", { description: `${pupil.first_name} · ${pupil.admission_no}` });
+    reload();
   }
 
   return (
     <>
       <PageHeader
         title="Pupils"
-        description="Pupils in the classes you teach. Records here are read-only unless you are the class teacher."
+        description="Pupils in your school. Records here update in real time from the database."
       />
 
-      {flags.isClassTeacher ? (
-        <Panel
-          title="Add a pupil"
-          hint="A Student ID and a parent linking code are generated automatically."
-          className="mb-6"
-        >
-          <div className="grid gap-4 sm:grid-cols-[1fr_200px_auto] sm:items-end">
-            <div>
-              <Label htmlFor="pupil-name" className="text-xs text-slate-muted">
-                Pupil full name
-              </Label>
-              <Input
-                id="pupil-name"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. Chinaza Okeke"
-                className="mt-2 bg-parchment/60"
-              />
-            </div>
-            <div>
-              <Label className="text-xs text-slate-muted">Class</Label>
-              <Select value={newClass} onValueChange={setNewClass}>
-                <SelectTrigger className="mt-2 bg-parchment/60">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {classes.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {c}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <Button onClick={addPupil} className="bg-ink-navy hover:bg-ink-navy-soft">
-              Add pupil
-            </Button>
+      <Panel
+        title="Add a pupil"
+        hint="A Student ID is generated automatically; parents link using it."
+        className="mb-6"
+      >
+        <div className="grid gap-4 sm:grid-cols-[1fr_1fr_200px_auto] sm:items-end">
+          <div>
+            <Label htmlFor="pupil-first" className="text-xs text-slate-muted">
+              First name
+            </Label>
+            <Input
+              id="pupil-first"
+              value={newFirst}
+              onChange={(e) => setNewFirst(e.target.value)}
+              placeholder="e.g. Chinaza"
+              className="mt-2 bg-parchment/60"
+            />
           </div>
+          <div>
+            <Label htmlFor="pupil-last" className="text-xs text-slate-muted">
+              Last name
+            </Label>
+            <Input
+              id="pupil-last"
+              value={newLast}
+              onChange={(e) => setNewLast(e.target.value)}
+              placeholder="e.g. Okeke"
+              className="mt-2 bg-parchment/60"
+            />
+          </div>
+          <div>
+            <Label className="text-xs text-slate-muted">Class (optional)</Label>
+            <Input
+              value={newClass}
+              onChange={(e) => setNewClass(e.target.value)}
+              placeholder="e.g. Primary 5A"
+              className="mt-2 bg-parchment/60"
+            />
+          </div>
+          <Button onClick={addPupil} className="bg-ink-navy hover:bg-ink-navy-soft">
+            Add pupil
+          </Button>
+        </div>
 
-          {created ? (
-            <div className="mt-5 rounded-xl border border-brass/35 bg-brass/10 p-5">
-              <p className="font-display text-base text-ink-navy">{created.name} added</p>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <p className="text-xs text-slate-muted">Student ID</p>
-                  <Mono className="text-base text-ink-navy">{created.studentId}</Mono>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-muted">Parent linking code</p>
-                  <Mono className="text-base text-ink-navy">{created.linkCode}</Mono>
-                </div>
-              </div>
-              <p className="mt-4 text-xs text-slate-muted">
-                Give the linking code to the parent — they enter it once to connect to this pupil.
-              </p>
-              <div className="mt-4">
-                <Button disabled variant="outline" size="sm">
-                  Create student login
-                </Button>
-                <span className="ml-3 text-xs text-slate-muted">
-                  Handled in the Student Portal build.
-                </span>
-              </div>
+        {created ? (
+          <div className="mt-5 rounded-xl border border-brass/35 bg-brass/10 p-5">
+            <p className="font-display text-base text-ink-navy">
+              {created.first_name} {created.last_name} added
+            </p>
+            <div className="mt-4">
+              <p className="text-xs text-slate-muted">Student ID (parent linking code)</p>
+              <Mono className="text-base text-ink-navy">{created.admission_no}</Mono>
             </div>
-          ) : null}
-        </Panel>
-      ) : (
-        <Notice tone="gold">
-          You are viewing pupils as a subject teacher. Adding pupils and creating student logins is
-          reserved for the class teacher of each class.
-        </Notice>
-      )}
+            <p className="mt-4 text-xs text-slate-muted">
+              Give this Student ID to the parent — they enter it once to connect to this pupil.
+            </p>
+          </div>
+        ) : null}
+      </Panel>
 
       <Panel
         title="Pupil register"
@@ -181,7 +223,7 @@ function PupilsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All classes</SelectItem>
-                {classes.map((c) => (
+                {classOptions.map((c) => (
                   <SelectItem key={c} value={c}>
                     {c}
                   </SelectItem>
@@ -191,10 +233,12 @@ function PupilsPage() {
           </div>
         }
       >
-        {visible.length === 0 ? (
+        {loading ? (
+          <p className="py-6 text-sm text-slate-muted">Loading pupils…</p>
+        ) : visible.length === 0 ? (
           <EmptyState
-            title="No pupils match this view"
-            body="Try clearing the search or switching class. New pupils you add appear here immediately."
+            title="No pupils yet"
+            body="Add a pupil above. They'll appear here immediately and across every dashboard."
           />
         ) : (
           <div className="overflow-x-auto">
@@ -206,31 +250,21 @@ function PupilsPage() {
                   <th className="pb-3 pr-4 font-medium">Class</th>
                   <th className="pb-3 pr-4 font-medium">House</th>
                   <th className="pb-3 pr-4 font-medium">Guardian</th>
-                  <th className="pb-3 pr-4 font-medium">Link code</th>
-                  <th className="pb-3 font-medium">Student login</th>
                 </tr>
               </thead>
               <tbody>
                 {visible.map((p) => (
                   <tr key={p.id} className="transition-colors hover:bg-parchment/60">
-                    <td className="py-3 pr-4 text-ink-navy">{p.name}</td>
-                    <td className="py-3 pr-4">
-                      <Mono className="text-ink-navy">{p.studentId}</Mono>
+                    <td className="py-3 pr-4 text-ink-navy">
+                      {p.first_name} {p.last_name}
                     </td>
-                    <td className="py-3 pr-4 text-slate-muted">{p.className}</td>
-                    <td className="py-3 pr-4 text-slate-muted">{p.house}</td>
-                    <td className="py-3 pr-4 text-slate-muted">{p.guardian}</td>
                     <td className="py-3 pr-4">
-                      <Mono className="text-slate-muted">{p.linkCode}</Mono>
+                      <Mono className="text-ink-navy">{p.admission_no ?? "—"}</Mono>
                     </td>
-                    <td className="py-3">
-                      {p.hasStudentLogin ? (
-                        <span className="text-xs text-emerald-deep">Active</span>
-                      ) : (
-                        <Button disabled variant="outline" size="sm" className="h-7 text-xs">
-                          Create student login
-                        </Button>
-                      )}
+                    <td className="py-3 pr-4 text-slate-muted">{p.class_name ?? "—"}</td>
+                    <td className="py-3 pr-4 text-slate-muted">{p.house_name ?? "—"}</td>
+                    <td className="py-3 pr-4 text-slate-muted">
+                      {p.parent_id ? "Linked" : "Not linked"}
                     </td>
                   </tr>
                 ))}
@@ -239,6 +273,10 @@ function PupilsPage() {
           </div>
         )}
       </Panel>
+
+      <Notice tone="gold" className="mt-6">
+        Linking codes use each pupil's Student ID. Parents enter it on the Add Child screen.
+      </Notice>
     </>
   );
 }

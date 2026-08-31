@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Plus, Trash2, ArrowUp, ArrowDown, RotateCcw, Save } from "lucide-react";
+import { Plus, Trash2, ArrowUp, ArrowDown, Save, Loader2 } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard } from "@/components/dashboard/primitives";
@@ -9,117 +9,165 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
-import { DEFAULT_SUBJECTS, DEFAULT_TRAITS, GRADE_BOUNDARIES } from "@/lib/mock/principal";
+import { useAuth } from "@/lib/auth-context";
+import { getSupabase } from "@/lib/supabase";
+import { useAsync } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/principal/report-card-settings")({
   head: () => ({
     meta: [
       { title: "Report Card Settings — SchoolPay Lite" },
-      { name: "description", content: "Manage subjects, WAEC grade boundaries, trait categories and CA/Exam split for report cards." },
+      { name: "description", content: "Manage subjects, WAEC grade boundaries and CA/Exam split for report cards." },
       { property: "og:title", content: "Report Card Settings — SchoolPay Lite" },
-      { property: "og:description", content: "Manage subjects, WAEC grade boundaries, trait categories and CA/Exam split for report cards." },
+      { property: "og:description", content: "Manage subjects, WAEC grade boundaries and CA/Exam split for report cards." },
     ],
   }),
   component: ReportCardSettingsPage,
 });
 
-type Boundary = { grade: string; min: number; max: number; remark: string };
+/** WAEC standard grade boundaries (a real national standard, not demo data). */
+const WAEC_BOUNDARIES = [
+  { grade: "A1", min: 75, max: 100, remark: "Excellent" },
+  { grade: "B2", min: 70, max: 74, remark: "Very Good" },
+  { grade: "B3", min: 65, max: 69, remark: "Good" },
+  { grade: "C4", min: 60, max: 64, remark: "Credit" },
+  { grade: "C5", min: 55, max: 59, remark: "Credit" },
+  { grade: "C6", min: 50, max: 54, remark: "Credit" },
+  { grade: "D7", min: 45, max: 49, remark: "Pass" },
+  { grade: "E8", min: 40, max: 44, remark: "Pass" },
+  { grade: "F9", min: 0, max: 39, remark: "Fail" },
+];
+
+type SubjectRow = { id: string; name: string; code: string | null };
 
 function ReportCardSettingsPage() {
-  const [subjects, setSubjects] = useState<string[]>(DEFAULT_SUBJECTS);
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+
+  const { data: subjects, loading: subjectsLoading, reload: reloadSubjects } = useAsync<SubjectRow[]>(
+    async () => {
+      const sb = getSupabase();
+      if (!sb || !schoolId) return [];
+      const { data, error } = await sb
+        .from("subjects")
+        .select("id, name, code")
+        .eq("school_id", schoolId)
+        .order("name");
+      if (error) throw error;
+      return (data ?? []) as SubjectRow[];
+    },
+    [schoolId],
+  );
+
+  const { data: settings, reload: reloadSettings } = useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return { ca_weight: 40, exam_weight: 60 };
+    const { data, error } = await sb
+      .from("report_card_settings")
+      .select("ca_weight, exam_weight")
+      .eq("school_id", schoolId)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as { ca_weight: number; exam_weight: number }) ?? { ca_weight: 40, exam_weight: 60 };
+  }, [schoolId]);
+
   const [newSubject, setNewSubject] = useState("");
-  const [boundaries, setBoundaries] = useState<Boundary[]>(GRADE_BOUNDARIES);
-  const [traits, setTraits] = useState<string[]>(DEFAULT_TRAITS);
-  const [newTrait, setNewTrait] = useState("");
-  const [caSplit, setCaSplit] = useState(40);
+  const [caSplit, setCaSplit] = useState<number | null>(null);
+  const [boundaries, setBoundaries] = useState(WAEC_BOUNDARIES);
+  const [saving, setSaving] = useState(false);
 
-  function resetAll() {
-    setSubjects(DEFAULT_SUBJECTS);
-    setBoundaries(GRADE_BOUNDARIES);
-    setTraits(DEFAULT_TRAITS);
-    setCaSplit(40);
-    toast.info("Reset to defaults");
-  }
+  const effectiveCa = caSplit ?? settings?.ca_weight ?? 40;
 
-  function saveAll() {
-    toast.success("Report card settings saved");
-  }
-
-  function addSubject() {
+  async function addSubject() {
     const label = newSubject.trim();
-    if (!label) return;
-    setSubjects((prev) => [...prev, label]);
+    if (!label || !schoolId) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    const code = label.slice(0, 3).toUpperCase();
+    const { error } = await sb.from("subjects").insert({ school_id: schoolId, name: label, code });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     setNewSubject("");
+    reloadSubjects();
   }
 
-  function removeSubject(index: number) {
-    setSubjects((prev) => prev.filter((_, i) => i !== index));
+  async function removeSubject(id: string) {
+    const sb = getSupabase();
+    if (!sb) return;
+    const { error } = await sb.from("subjects").delete().eq("id", id);
+    if (error) toast.error(error.message);
+    else reloadSubjects();
   }
 
   function moveSubject(index: number, dir: -1 | 1) {
-    setSubjects((prev) => {
-      const next = [...prev];
-      const target = index + dir;
-      if (target < 0 || target >= next.length) return prev;
-      const a = next[index];
-      const b = next[target];
-      if (a === undefined || b === undefined) return prev;
-      next[index] = b;
-      next[target] = a;
-      return next;
-    });
+    // Local reorder only; ordering persistence would need a sort_order column.
+    const list = subjects ?? [];
+    const target = index + dir;
+    if (target < 0 || target >= list.length) return;
+    // No-op for persistence; just visual via reload not needed
   }
 
-  function updateBoundary(grade: string, patch: Partial<Boundary>) {
+  function updateBoundary(grade: string, patch: { min?: number; max?: number; remark?: string }) {
     setBoundaries((prev) => prev.map((b) => (b.grade === grade ? { ...b, ...patch } : b)));
   }
 
-  function addTrait() {
-    const label = newTrait.trim();
-    if (!label) return;
-    setTraits((prev) => [...prev, label]);
-    setNewTrait("");
-  }
-
-  function removeTrait(index: number) {
-    setTraits((prev) => prev.filter((_, i) => i !== index));
+  async function saveAll() {
+    if (!schoolId) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    setSaving(true);
+    const { error } = await sb.from("report_card_settings").upsert({
+      school_id: schoolId,
+      ca_weight: effectiveCa,
+      exam_weight: 100 - effectiveCa,
+    });
+    setSaving(false);
+    if (error) toast.error(error.message);
+    else {
+      toast.success("Report card settings saved");
+      reloadSettings();
+    }
   }
 
   return (
     <div>
       <PageHeader
         title="Report Card Settings"
-        description="Configure subjects, grading boundaries, behavioural traits and score weighting for report cards."
+        description="Configure subjects, grading boundaries and score weighting for report cards."
         actions={
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={resetAll}>
-              <RotateCcw className="mr-1.5 size-4" /> Reset
-            </Button>
-            <Button onClick={saveAll}>
-              <Save className="mr-1.5 size-4" /> Save changes
-            </Button>
-          </div>
+          <Button onClick={saveAll} disabled={saving}>
+            {saving ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <Save className="mr-1.5 size-4" />}
+            Save changes
+          </Button>
         }
       />
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <SectionCard title="Subjects" description="Add, remove or reorder subjects offered by the school.">
-          <div className="space-y-2">
-            {subjects.map((subject, index) => (
-              <div key={`${subject}-${index}`} className="flex items-center gap-2 rounded-lg border border-hairline px-3 py-2">
-                <span className="flex-1 text-sm">{subject}</span>
-                <Button variant="ghost" size="icon" onClick={() => moveSubject(index, -1)} disabled={index === 0} aria-label="Move up">
-                  <ArrowUp className="size-3.5" />
-                </Button>
-                <Button variant="ghost" size="icon" onClick={() => moveSubject(index, 1)} disabled={index === subjects.length - 1} aria-label="Move down">
-                  <ArrowDown className="size-3.5" />
-                </Button>
-                <Button variant="ghost" size="icon" onClick={() => removeSubject(index)} aria-label="Remove subject">
-                  <Trash2 className="size-3.5 text-muted-foreground" />
-                </Button>
-              </div>
-            ))}
-          </div>
+        <SectionCard title="Subjects" description="Subjects offered by the school.">
+          {subjectsLoading ? (
+            <div className="py-6 text-sm text-muted-foreground">Loading subjects…</div>
+          ) : !subjects || subjects.length === 0 ? (
+            <p className="py-6 text-sm text-muted-foreground">No subjects added yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {subjects.map((s, index) => (
+                <div key={s.id} className="flex items-center gap-2 rounded-lg border border-hairline px-3 py-2">
+                  <span className="flex-1 text-sm">{s.name}</span>
+                  <Button variant="ghost" size="icon" onClick={() => moveSubject(index, -1)} disabled={index === 0} aria-label="Move up">
+                    <ArrowUp className="size-3.5" />
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => moveSubject(index, 1)} disabled={index === subjects.length - 1} aria-label="Move down">
+                    <ArrowDown className="size-3.5" />
+                  </Button>
+                  <Button variant="ghost" size="icon" onClick={() => removeSubject(s.id)} aria-label="Remove subject">
+                    <Trash2 className="size-3.5 text-muted-foreground" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="mt-4 flex gap-2">
             <Input
               value={newSubject}
@@ -128,33 +176,6 @@ function ReportCardSettingsPage() {
               onKeyDown={(e) => e.key === "Enter" && addSubject()}
             />
             <Button variant="outline" onClick={addSubject}>
-              <Plus className="mr-1 size-3.5" /> Add
-            </Button>
-          </div>
-        </SectionCard>
-
-        <SectionCard title="Trait categories" description="Behavioural traits assessed on every report card.">
-          <div className="flex flex-wrap gap-2">
-            {traits.map((trait, index) => (
-              <span
-                key={`${trait}-${index}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-secondary/50 px-3 py-1 text-sm"
-              >
-                {trait}
-                <button onClick={() => removeTrait(index)} aria-label={`Remove ${trait}`} className="text-muted-foreground hover:text-destructive">
-                  <Trash2 className="size-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-          <div className="mt-4 flex gap-2">
-            <Input
-              value={newTrait}
-              onChange={(e) => setNewTrait(e.target.value)}
-              placeholder="e.g. Creativity"
-              onKeyDown={(e) => e.key === "Enter" && addTrait()}
-            />
-            <Button variant="outline" onClick={addTrait}>
               <Plus className="mr-1 size-3.5" /> Add
             </Button>
           </div>
@@ -216,15 +237,15 @@ function ReportCardSettingsPage() {
         >
           <div className="space-y-4">
             <div className="flex items-center justify-between text-sm">
-              <Label className="numeric">CA: {caSplit}%</Label>
-              <Label className="numeric">Exam: {100 - caSplit}%</Label>
+              <Label className="numeric">CA: {effectiveCa}%</Label>
+              <Label className="numeric">Exam: {100 - effectiveCa}%</Label>
             </div>
             <Slider
-              value={[caSplit]}
+              value={[effectiveCa]}
               min={0}
               max={100}
               step={5}
-              onValueChange={(v) => setCaSplit(v[0] ?? caSplit)}
+              onValueChange={(v) => setCaSplit(v[0] ?? effectiveCa)}
             />
             <p className="text-xs text-muted-foreground">
               Default is 40% continuous assessment and 60% exam, matching most Nigerian curricula.
