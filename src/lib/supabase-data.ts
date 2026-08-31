@@ -777,6 +777,37 @@ export function inviteLinkFor(code: string, schoolId: string): string {
   return `${origin}/accept-invite?code=${encodeURIComponent(code)}&school=${encodeURIComponent(schoolId)}`;
 }
 
+/**
+ * Fetches the school for the currently logged-in user.
+ * Uses the auth session's school_id from user_roles/profiles.
+ * Returns null if the user has no school or is not logged in.
+ */
+export function useMySchool(): AsyncState<SchoolRow | null> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb) return null;
+    const { data: userData } = await sb.auth.getUser();
+    const userId = userData.user?.id;
+    if (!userId) return null;
+    // Get school_id from user_roles
+    const { data: roleRow, error } = await sb
+      .from("user_roles")
+      .select("school_id")
+      .eq("user_id", userId)
+      .limit(1)
+      .maybeSingle();
+    if (error || !roleRow?.school_id) return null;
+    // Fetch the school
+    const { data: school, error: schoolError } = await sb
+      .from("schools")
+      .select("*")
+      .eq("id", roleRow.school_id)
+      .maybeSingle();
+    if (schoolError) throw schoolError;
+    return (school as SchoolRow) ?? null;
+  }, []);
+}
+
 /** Derives teacher role flags (class teacher, house system) from live data. */
 export function useTeacherFlags(
   schoolId: string | null | undefined,

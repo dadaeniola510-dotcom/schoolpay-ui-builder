@@ -53,6 +53,7 @@ import {
   type PastQuestionRow,
   type SuperAdminRow,
 } from "@/lib/supabase-data";
+import { approveSchoolServer, rejectSchoolServer } from "@/lib/approve.server";
 import { naira, koboToNaira, formatDate, formatDateTime } from "@/lib/dashboard-utils";
 import { Chip, DocThumb, EmptyState, Panel, SectionHeader, statusTone, tierTone } from "./shared";
 
@@ -63,14 +64,63 @@ const rowBorder = "border-t border-border/70";
 /* ------------------------------ Pending Approvals ------------------------------ */
 
 export function PendingApprovals() {
-  const { data: schools, loading } = useSchools();
+  const { data: schools, loading, reload } = useSchools();
   const [selectedId, setSelectedId] = useState<string>("");
   const [notes, setNotes] = useState("");
   const [tier, setTier] = useState("");
   const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
 
   const pendingSchools = (schools ?? []).filter((s) => s.status === "pending" || s.status === "trial");
   const school = pendingSchools.find((s) => s.id === selectedId) ?? pendingSchools[0];
+
+  async function handleApprove(decision: "approved" | "provisional") {
+    if (!school) return;
+    setBusy(true);
+    setFeedback(null);
+    const res = await approveSchoolServer({
+      data: {
+        schoolId: school.id,
+        decision,
+        tier: (tier || school.plan || "Free") as any,
+        notes: notes || undefined,
+      },
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setFeedback(res.error);
+      return;
+    }
+    setNotes("");
+    setTier("");
+    setFeedback(null);
+    setSelectedId("");
+    reload();
+  }
+
+  async function handleReject() {
+    if (!school) return;
+    setBusy(true);
+    setFeedback(null);
+    const res = await rejectSchoolServer({
+      data: {
+        schoolId: school.id,
+        reason: reason || "Did not meet verification requirements.",
+        notes: notes || undefined,
+      },
+    });
+    setBusy(false);
+    if (!res.ok) {
+      setFeedback(res.error);
+      return;
+    }
+    setNotes("");
+    setReason("");
+    setFeedback(null);
+    setSelectedId("");
+    reload();
+  }
 
   return (
     <div className="animate-load-in">
@@ -121,13 +171,31 @@ export function PendingApprovals() {
               ))}
             </dl>
             <div className="mt-6 border-t border-border pt-5">
+              <Label htmlFor="tier-select" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Assign tier</Label>
+              <Select value={tier} onValueChange={setTier}>
+                <SelectTrigger id="tier-select" className="mt-2 w-full sm:w-56">
+                  <SelectValue placeholder={school.plan ?? "Select tier…"} />
+                </SelectTrigger>
+                <SelectContent>
+                  {["Free", "Starter", "Small", "Medium", "Large", "Custom"].map((t) => (
+                    <SelectItem key={t} value={t}>{t}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="mt-6 border-t border-border pt-5">
               <Label htmlFor="call-notes" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Verification call notes</Label>
               <Textarea id="call-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Who you spoke to, what was confirmed…" className="mt-2 min-h-28" />
             </div>
+            <div className="mt-6 border-t border-border pt-5">
+              <Label htmlFor="reject-reason" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rejection reason (only if rejecting)</Label>
+              <Input id="reject-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. CAC certificate not legible" className="mt-2" />
+            </div>
+            {feedback ? <p className="mt-3 text-xs text-destructive">{feedback}</p> : null}
             <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-              <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90">Approve</Button>
-              <Button variant="outline">Approve Provisionally</Button>
-              <Button className="ml-auto bg-slate text-primary-foreground hover:bg-slate/90">Reject</Button>
+              <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90" disabled={busy} onClick={() => handleApprove("approved")}>Approve</Button>
+              <Button variant="outline" disabled={busy} onClick={() => handleApprove("provisional")}>Approve Provisionally</Button>
+              <Button className="ml-auto bg-slate text-primary-foreground hover:bg-slate/90" disabled={busy} onClick={handleReject}>Reject</Button>
             </div>
           </Panel>
         ) : (

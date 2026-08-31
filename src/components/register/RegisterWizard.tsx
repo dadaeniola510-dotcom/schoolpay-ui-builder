@@ -3,7 +3,8 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { PRICING_TIERS, formatNaira, type PricingTier } from "@/lib/pricing";
-import { useApp } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
+import { registerSchoolServer } from "@/lib/register.server";
 
 type FormState = {
   tier: PricingTier;
@@ -190,7 +191,7 @@ function Row({ label, value }: { label: string; value: string }) {
 
 export function RegisterWizard() {
   const navigate = useNavigate();
-  const { registerSchool } = useApp();
+  const { signIn } = useAuth();
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<FormState>(initialState);
   const [errors, setErrors] = useState<Errors>({});
@@ -225,33 +226,50 @@ export function RegisterWizard() {
 
   const isFree = form.tier === "Free";
 
-  function submit() {
+  async function submit() {
     setSubmitting(true);
     const documents: { name: string; type: string }[] = [];
     if (!isFree) {
       if (form.cacDocName) documents.push({ name: form.cacDocName, type: "Document" });
       if (form.moeDocName) documents.push({ name: form.moeDocName, type: "Document" });
     }
-    registerSchool({
-      name: form.schoolName.trim(),
-      address: form.schoolAddress.trim(),
-      state: form.schoolState.trim(),
-      phone: form.schoolPhone.trim(),
-      email: form.schoolEmail.trim(),
-      proprietor: form.ownerName.trim(),
-      principalName: form.principalName.trim(),
-      principalEmail: form.principalEmail.trim(),
-      principalPhone: form.principalPhone.trim(),
-      cacNumber: form.cacNumber.trim(),
-      moeNumber: form.moeNumber.trim(),
-      documents,
-      selectedTier: form.tier,
-      pupilEstimate: Number(form.pupilEstimate) || 0,
-      ownerName: form.ownerName.trim(),
-      ownerEmail: form.ownerEmail.trim(),
-      ownerPhone: form.ownerPhone.trim(),
-      ownerPassword: form.ownerPassword,
+    const result = await registerSchoolServer({
+      data: {
+        name: form.schoolName.trim(),
+        address: form.schoolAddress.trim(),
+        state: form.schoolState.trim(),
+        phone: form.schoolPhone.trim(),
+        email: form.schoolEmail.trim(),
+        proprietor: form.ownerName.trim(),
+        principalName: form.principalName.trim(),
+        principalEmail: form.principalEmail.trim(),
+        principalPhone: form.principalPhone.trim(),
+        cacNumber: form.cacNumber.trim(),
+        moeNumber: form.moeNumber.trim(),
+        documents,
+        selectedTier: form.tier,
+        pupilEstimate: Number(form.pupilEstimate) || 0,
+        ownerName: form.ownerName.trim(),
+        ownerEmail: form.ownerEmail.trim(),
+        ownerPhone: form.ownerPhone.trim(),
+        ownerPassword: form.ownerPassword,
+      },
     });
+
+    if (!result.ok) {
+      setSubmitting(false);
+      setErrors({ verification: result.error });
+      return;
+    }
+
+    // Sign in the owner so they reach the waiting room authenticated
+    const signInResult = await signIn(form.ownerEmail.trim(), form.ownerPassword);
+    if (!signInResult.ok) {
+      setSubmitting(false);
+      setErrors({ verification: `Registration succeeded but sign-in failed: ${signInResult.error}` });
+      return;
+    }
+
     navigate({ to: "/waiting-room" });
   }
 

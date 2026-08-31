@@ -1,15 +1,17 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Loader2 } from "lucide-react";
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeSuperAdmin";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/superadmin/shared";
-import { useApp } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
+import { useMySchool } from "@/lib/supabase-data";
 
 /**
  * The Waiting Room. An Owner lands here after registering (or when signing in
  * while their school is still pending/rejected). Reads the live registration
- * status from shared state — set by Admin in the approvals queue. When
- * approved, a "Continue to Dashboard" action routes to the Owner dashboard.
+ * status from the real Supabase schools table. When approved, a "Continue to
+ * Dashboard" action routes to the Owner dashboard.
  */
 
 export const Route = createFileRoute("/waiting-room")({
@@ -33,11 +35,13 @@ export const Route = createFileRoute("/waiting-room")({
 
 function WaitingRoom() {
   const navigate = useNavigate();
-  const { session, schools, schoolById } = useApp();
-  const school = schoolById(session?.schoolId);
+  const { session, loading: authLoading } = useAuth();
+  const { data: school, loading: schoolLoading } = useMySchool();
+
+  const loading = authLoading || schoolLoading;
 
   // No session / no school — send them to register.
-  if (!session || !school) {
+  if (!loading && (!session || !school)) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-parchment px-5 py-16 text-center">
         <p className="text-sm text-muted-foreground">
@@ -50,32 +54,40 @@ function WaitingRoom() {
     );
   }
 
-  const status = school.registrationStatus;
-  const isFree = school.selectedTierAtRegistration === "Free";
-  const initials = school.name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-parchment">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  const status = school!.status ?? "pending";
+  const isFree = (school!.plan ?? "").toLowerCase() === "free";
+  const initials = (school!.name ?? "").split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-parchment px-5 py-16">
       <div className="animate-load-in w-full max-w-lg rounded-2xl border border-border bg-card px-8 py-12 text-center shadow-card sm:px-12">
         <div className="flex justify-center">
-          <VerifiedBadge size={72} animateCheck={status === "approved"} />
+          <VerifiedBadge size={72} animateCheck={status === "active"} />
         </div>
 
         <div className="mt-7 flex items-center justify-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-ink-navy font-display text-sm font-semibold text-primary-foreground">
             {initials}
           </div>
-          <p className="font-display text-base font-semibold text-foreground">{school.name}</p>
+          <p className="font-display text-base font-semibold text-foreground">{school!.name}</p>
         </div>
 
-        {(status === "pending" || status === "provisional") && (
+        {(status === "pending" || status === "trial") && (
           <div key="pending" className="animate-load-in">
             <h1 className="mt-6 font-display text-2xl font-semibold text-foreground">
-              {status === "provisional" ? "Provisionally approved" : "Your registration is under review"}
+              {status === "trial" ? "Provisionally approved" : "Your registration is under review"}
             </h1>
             <div className="mt-4 flex justify-center">
-              <Chip tone={status === "provisional" ? "emerald" : "gold"}>
-                {status === "provisional" ? "Provisional" : "Pending"}
+              <Chip tone={status === "trial" ? "emerald" : "gold"}>
+                {status === "trial" ? "Provisional" : "Pending"}
               </Chip>
             </div>
             <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
@@ -109,7 +121,7 @@ function WaitingRoom() {
                 Reason given
               </p>
               <p className="mt-1.5 text-sm text-foreground">
-                {school.rejectionReason ?? "Your application did not meet our verification requirements."}
+                Your application did not meet our verification requirements. Please contact support for details.
               </p>
             </div>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
@@ -126,7 +138,7 @@ function WaitingRoom() {
           </div>
         )}
 
-        {status === "approved" && (
+        {status === "active" && (
           <div key="approved" className="animate-load-in">
             <h1 className="mt-6 font-display text-2xl font-semibold text-foreground">
               You're approved!
@@ -148,7 +160,7 @@ function WaitingRoom() {
               </Chip>
             </div>
             <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
-              {school.name} is verified and live on SchoolPay Lite. Your dashboard is ready — and
+              {school!.name} is verified and live on SchoolPay Lite. Your dashboard is ready — and
               your principal has been sent an invite to set up their account.
             </p>
             <Button
