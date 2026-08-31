@@ -12,7 +12,7 @@ import {
 import { useState, type ReactNode } from "react";
 
 import { VerifiedBadge } from "@/components/VerifiedBadgeStudent";
-import { student } from "@/data/student-mock";
+import { useStudent } from "@/components/student/context";
 import { cn } from "@/lib/utils";
 
 const nav = [
@@ -53,6 +53,7 @@ function NavList({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
 }
 
 function SidebarBody({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
+  const { pupil, className } = useStudent();
   return (
     <div className="flex h-full flex-col justify-between p-5">
       <div>
@@ -71,11 +72,11 @@ function SidebarBody({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
 
       <div className="rounded-2xl border border-parchment/10 bg-parchment/5 p-4">
         <p className="text-sm font-medium text-parchment">
-          {student.firstName} {student.lastName}
+          {pupil ? `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim() : "Student"}
         </p>
-        <p className="text-xs text-parchment/60">{student.className}</p>
+        <p className="text-xs text-parchment/60">{className ?? "Not assigned"}</p>
         <p className="mt-2 font-mono text-[11px] tracking-tight text-brass-gold-soft">
-          {student.studentId}
+          {pupil?.admission_no ?? "—"}
         </p>
       </div>
     </div>

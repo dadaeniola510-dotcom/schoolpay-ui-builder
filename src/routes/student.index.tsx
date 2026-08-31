@@ -13,7 +13,13 @@ import {
 import { PageHeader } from "@/components/student/StudentShell";
 import { TiltCard } from "@/components/TiltCardStudent";
 import { VerifiedBadge } from "@/components/VerifiedBadgeStudent";
-import { assignments, calendarEvents, houseLeaderboard, student } from "@/data/student-mock";
+import { useStudent } from "@/components/student/context";
+import { useAuth } from "@/lib/auth-context";
+import {
+  useHomework,
+  useSchoolHouses,
+  useCalendarEvents,
+} from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/student/")({
   head: () => ({
@@ -67,26 +73,54 @@ const quickAccess = [
   },
 ] as const;
 
-function daysAway(iso: string) {
-  const diff = Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
-  if (diff <= 0) return "Due today";
-  if (diff === 1) return "Due tomorrow";
-  return `Due in ${diff} days`;
-}
-
 function StudentHome() {
-  const nextUp = [...assignments]
-    .filter((a) => a.status !== "Submitted")
-    .sort((a, b) => a.due.localeCompare(b.due))
+  const { session } = useAuth();
+  const { pupil, schoolName, className, house, loading } = useStudent();
+  const schoolId = session?.schoolId ?? null;
+
+  const { data: homework } = useHomework(schoolId);
+  const { data: houses } = useSchoolHouses(schoolId);
+  const { data: calendarEvents } = useCalendarEvents(schoolId);
+
+  const firstName = pupil?.first_name ?? "Student";
+  const studentId = pupil?.admission_no ?? "—";
+  const houseSystemEnabled = (houses ?? []).length > 0;
+
+  const nextUp = (homework ?? [])
+    .filter((h) => h.due_on && new Date(h.due_on) >= new Date(Date.now() - 86400000))
+    .sort((a, b) => (a.due_on ?? "").localeCompare(b.due_on ?? ""))
     .slice(0, 3);
 
-  const topHouse = houseLeaderboard[0]!;
+  function daysAway(iso: string) {
+    const diff = Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
+    if (diff <= 0) return "Due today";
+    if (diff === 1) return "Due tomorrow";
+    return `Due in ${diff} days`;
+  }
+
+  function formatDate(iso: string) {
+    return new Date(iso).toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "short",
+    });
+  }
+
+  if (loading) {
+    return (
+      <>
+        <PageHeader title={`Good morning, ${firstName}.`} subtitle={className ?? schoolName ?? ""} />
+        <p className="text-sm text-slate">Loading your dashboard…</p>
+      </>
+    );
+  }
+
+  const topHouse = (houses ?? [])[0];
 
   return (
     <>
       <PageHeader
-        title={`Good morning, ${student.firstName}.`}
-        subtitle={`${student.className} · ${student.school}`}
+        title={`Good morning, ${firstName}.`}
+        subtitle={`${className ?? "—"} · ${schoolName ?? "Your school"}`}
       />
 
       <div className="grid gap-5 lg:grid-cols-3">
@@ -94,10 +128,10 @@ function StudentHome() {
           <div>
             <p className="text-[11px] tracking-[0.14em] text-slate uppercase">Your student record</p>
             <p className="mt-2 font-mono text-lg tracking-tight text-ink-navy">
-              {student.studentId}
+              {studentId}
             </p>
             <p className="mt-1 text-sm text-slate">
-              Verified against your school's register for the 2026/2027 session.
+              {schoolName ?? "Your school"}
             </p>
           </div>
           <div className="shrink-0" style={{ perspective: "700px" }}>
@@ -107,16 +141,20 @@ function StudentHome() {
 
         <div className="surface-card p-6">
           <p className="text-[11px] tracking-[0.14em] text-slate uppercase">Next up</p>
-          <ul className="mt-3 space-y-3">
-            {nextUp.map((a) => (
-              <li key={a.id} className="border-b border-hairline pb-3 last:border-0 last:pb-0">
-                <p className="text-sm font-medium text-ink-navy">{a.title}</p>
-                <p className="mt-0.5 text-xs text-slate">
-                  {a.subject} · <span className="text-deep-emerald">{daysAway(a.due)}</span>
-                </p>
-              </li>
-            ))}
-          </ul>
+          {nextUp.length === 0 ? (
+            <p className="mt-3 text-sm text-slate">No assignments due right now.</p>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {nextUp.map((a) => (
+                <li key={a.id} className="border-b border-hairline pb-3 last:border-0 last:pb-0">
+                  <p className="text-sm font-medium text-ink-navy">{a.title}</p>
+                  <p className="mt-0.5 text-xs text-slate">
+                    <span className="text-deep-emerald">{daysAway(a.due_on!)}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
           <Link
             to="/student/assignments"
             className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-brass-gold hover:underline"
@@ -150,61 +188,70 @@ function StudentHome() {
             </span>
             <p className="font-display text-xl text-ink-navy">School Calendar</p>
             <ul className="mt-1 space-y-2">
-              {calendarEvents.slice(0, 3).map((e) => (
+              {(calendarEvents ?? []).slice(0, 3).map((e) => (
                 <li key={e.id} className="flex items-baseline gap-2 text-sm">
-                  <span className="font-mono text-xs text-brass-gold">{e.date}</span>
+                  <span className="font-mono text-xs text-brass-gold">
+                    {formatDate(e.starts_at)}
+                  </span>
                   <span className="text-slate">{e.title}</span>
                 </li>
               ))}
+              {(calendarEvents ?? []).length === 0 && (
+                <li className="text-sm text-slate">No upcoming events.</li>
+              )}
             </ul>
           </div>
         </TiltCard>
       </div>
 
-      {student.houseSystemEnabled && (
+      {houseSystemEnabled && (
         <section className="mt-10">
           <h2 className="mb-4 font-display text-2xl text-ink-navy">House standings</h2>
           <div className="grid gap-5 lg:grid-cols-3">
             <div className="surface-card p-6">
               <p className="text-[11px] tracking-[0.14em] text-slate uppercase">Your house</p>
-              <p className="mt-2 font-display text-2xl text-deep-emerald">{student.house}</p>
+              <p className="mt-2 font-display text-2xl text-deep-emerald">
+                {house?.name ?? "Not assigned"}
+              </p>
               <p className="mt-1 text-sm text-slate">
                 Currently{" "}
                 <span className="font-medium text-ink-navy">
-                  {topHouse.house === student.house ? "leading" : "in the running"}
+                  {topHouse?.id === house?.id ? "leading" : "in the running"}
                 </span>{" "}
                 with{" "}
                 <span className="font-mono">
-                  {houseLeaderboard.find((h) => h.house === student.house)?.points.toLocaleString()}
+                  {house?.points.toLocaleString() ?? 0}
                 </span>{" "}
                 points.
               </p>
-              <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-parchment px-3 py-1 text-xs text-slate">
-                <Trophy className="size-3.5 text-brass-gold" /> Inter-house sports heats, 04 Sep
-              </span>
+              {topHouse && (
+                <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-parchment px-3 py-1 text-xs text-slate">
+                  <Trophy className="size-3.5 text-brass-gold" /> {topHouse.name} is in the lead
+                </span>
+              )}
             </div>
 
             <div className="surface-card lg:col-span-2 p-6">
               <p className="text-[11px] tracking-[0.14em] text-slate uppercase">Leaderboard</p>
               <ul className="mt-3">
-                {houseLeaderboard.map((h, i) => (
+                {(houses ?? []).map((h, i) => (
                   <li
-                    key={h.house}
+                    key={h.id}
                     className="flex items-center gap-4 border-b border-hairline py-3 last:border-0"
                   >
                     <span className="font-mono text-sm text-slate">{i + 1}</span>
                     <span
                       className="size-2.5 rounded-full"
-                      style={{ backgroundColor: h.colorVar }}
+                      style={{ backgroundColor: h.colour ?? "var(--slate)" }}
                     />
                     <span
                       className={
-                        h.house === student.house
+                        h.id === house?.id
                           ? "flex-1 text-sm font-semibold text-ink-navy"
                           : "flex-1 text-sm text-ink-navy"
                       }
                     >
-                      {h.house}
+                      {h.name}
                     </span>
                     <span className="font-mono text-sm text-ink-navy">
                       {h.points.toLocaleString()}

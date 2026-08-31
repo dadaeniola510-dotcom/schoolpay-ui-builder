@@ -3,13 +3,9 @@ import { ArrowLeft, Check, FileQuestion, PlayCircle, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { EmptyState, PageHeader } from "@/components/student/StudentShell";
-import {
-  sampleQuiz,
-  schoolPastQuestions,
-  sharedPastQuestions,
-  subjects,
-  type PastQuestionSet,
-} from "@/data/student-mock";
+import { useAuth } from "@/lib/auth-context";
+import { usePastQuestions, type PastQuestionRow } from "@/lib/supabase-data";
+import { sampleQuiz } from "@/data/student-mock";
 
 export const Route = createFileRoute("/student/past-questions")({
   head: () => ({
@@ -30,11 +26,14 @@ export const Route = createFileRoute("/student/past-questions")({
 });
 
 type Tab = "school" | "shared";
-type View = { mode: "document" | "quiz"; set: PastQuestionSet } | null;
+type View = { mode: "document" | "quiz"; set: PastQuestionRow } | null;
 
-const examTypes = ["All exam types", "First Term", "Second Term", "Third Term", "BECE", "Mock"];
+const TABS = [
+  { key: "school", label: "My School's Papers" },
+  { key: "shared", label: "Shared Library" },
+];
 
-function DocumentView({ set, onBack }: { set: PastQuestionSet; onBack: () => void }) {
+function DocumentView({ set, onBack }: { set: PastQuestionRow; onBack: () => void }) {
   return (
     <>
       <button
@@ -48,7 +47,7 @@ function DocumentView({ set, onBack }: { set: PastQuestionSet; onBack: () => voi
         <div className="border-b border-hairline bg-ink-navy px-6 py-5">
           <p className="font-display text-2xl text-parchment">{set.title}</p>
           <p className="mt-1 font-mono text-xs text-brass-gold-soft">
-            {set.id} · {set.examType} {set.year} · {set.questionCount} questions
+            {set.subject ?? "General"} · {set.level ?? ""} · {set.year ?? ""}
           </p>
         </div>
         <div className="space-y-5 px-6 py-7">
@@ -56,33 +55,28 @@ function DocumentView({ set, onBack }: { set: PastQuestionSet; onBack: () => voi
             Answer all questions. Shade the correct option on your answer sheet. Time allowed: 1 hour
             30 minutes.
           </p>
-          {sampleQuiz.map((q, i) => (
-            <div key={q.id} className="border-b border-hairline pb-5 last:border-0 last:pb-0">
-              <p className="text-sm font-medium text-ink-navy">
-                <span className="font-mono text-slate">{i + 1}.</span> {q.prompt}
-              </p>
-              <ul className="mt-2 grid gap-1 sm:grid-cols-2">
-                {q.options.map((o, oi) => (
-                  <li key={o} className="text-sm text-slate">
-                    <span className="font-mono text-brass-gold">
-                      {String.fromCharCode(65 + oi)}.
-                    </span>{" "}
-                    {o}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-          <p className="text-center font-mono text-xs text-slate">
-            — showing 5 of {set.questionCount} questions —
-          </p>
+          {set.file_url && (
+            <a
+              href={set.file_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block rounded-lg bg-ink-navy px-4 py-2 text-sm font-medium text-parchment"
+            >
+              Open full paper
+            </a>
+          )}
+          {!set.file_url && (
+            <p className="text-sm text-slate italic">
+              The full paper is not yet uploaded for this entry.
+            </p>
+          )}
         </div>
       </div>
     </>
   );
 }
 
-function QuizView({ set, onBack }: { set: PastQuestionSet; onBack: () => void }) {
+function QuizView({ onBack }: { onBack: () => void }) {
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [score, setScore] = useState(0);
@@ -226,28 +220,28 @@ function QuizView({ set, onBack }: { set: PastQuestionSet; onBack: () => void })
 }
 
 function PastQuestionsPage() {
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: pastQuestions, loading } = usePastQuestions(schoolId);
+
   const [tab, setTab] = useState<Tab>("school");
   const [subject, setSubject] = useState("All subjects");
-  const [examType, setExamType] = useState(examTypes[0]!);
-  const [year, setYear] = useState("All years");
   const [view, setView] = useState<View>(null);
 
-  const source = tab === "school" ? schoolPastQuestions : sharedPastQuestions;
-  const years = useMemo(
-    () => ["All years", ...[...new Set(source.map((s) => String(s.year)))].sort().reverse()],
+  const source = pastQuestions ?? [];
+
+  const subjects = useMemo(
+    () => ["All subjects", ...[...new Set(source.map((s) => s.subject).filter(Boolean))].sort()],
     [source],
   );
 
   const filtered = source.filter(
-    (s) =>
-      (subject === "All subjects" || s.subject === subject) &&
-      (examType === examTypes[0] || s.examType === examType) &&
-      (year === "All years" || String(s.year) === year),
+    (s) => subject === "All subjects" || s.subject === subject,
   );
 
   if (view) {
     return view.mode === "quiz" ? (
-      <QuizView set={view.set} onBack={() => setView(null)} />
+      <QuizView onBack={() => setView(null)} />
     ) : (
       <DocumentView set={view.set} onBack={() => setView(null)} />
     );
@@ -261,27 +255,19 @@ function PastQuestionsPage() {
       />
 
       <div className="mb-6 flex w-fit gap-1 rounded-xl border border-hairline bg-pure-white p-1">
-        {(
-          [
-            ["school", "My School's Papers"],
-            ["shared", "Shared Library"],
-          ] as const
-        ).map(([key, label]) => (
+        {TABS.map((t) => (
           <button
-            key={key}
-            onClick={() => {
-              setTab(key);
-              setYear("All years");
-            }}
+            key={t.key}
+            onClick={() => setTab(t.key)}
             className={
-              tab === key
+              tab === t.key
                 ? "rounded-lg bg-ink-navy px-4 py-2 text-sm font-medium text-parchment"
                 : "rounded-lg px-4 py-2 text-sm text-slate transition-colors hover:text-ink-navy"
             }
           >
-            {label}
+            {t.label}
           </button>
-        ))}
+        )}
       </div>
 
       <div className="mb-6 flex flex-wrap gap-3">
@@ -291,44 +277,28 @@ function PastQuestionsPage() {
           aria-label="Filter by subject"
           className="rounded-xl border border-hairline bg-pure-white px-3 py-2.5 text-sm text-ink-navy outline-none focus:border-brass-gold"
         >
-          {["All subjects", ...subjects].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select
-          value={examType}
-          onChange={(e) => setExamType(e.target.value)}
-          aria-label="Filter by exam type"
-          className="rounded-xl border border-hairline bg-pure-white px-3 py-2.5 text-sm text-ink-navy outline-none focus:border-brass-gold"
-        >
-          {examTypes.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select
-          value={year}
-          onChange={(e) => setYear(e.target.value)}
-          aria-label="Filter by year"
-          className="rounded-xl border border-hairline bg-pure-white px-3 py-2.5 text-sm text-ink-navy outline-none focus:border-brass-gold"
-        >
-          {years.map((s) => (
+          {subjects.map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
       </div>
 
-      {filtered.length === 0 ? (
+      {loading ? (
+        <p className="text-sm text-slate">Loading past questions…</p>
+      ) : tab === "shared" ? (
+        <EmptyState
+          icon={FileQuestion}
+          title="Shared library coming soon"
+          body="The curated shared library will be available in a future update."
+        />
+      ) : filtered.length === 0 ? (
         <EmptyState
           icon={FileQuestion}
           title="No papers match those filters"
           body="Widen your filters, or check the shared library for papers beyond your school."
           action={
             <button
-              onClick={() => {
-                setSubject("All subjects");
-                setExamType(examTypes[0]!);
-                setYear("All years");
-              }}
+              onClick={() => setSubject("All subjects")}
               className="rounded-lg bg-ink-navy px-4 py-2 text-sm font-medium text-parchment"
             >
               Clear filters
@@ -340,22 +310,23 @@ function PastQuestionsPage() {
           {filtered.map((s) => (
             <article key={s.id} className="surface-card flex flex-col p-5">
               <div className="flex flex-wrap gap-2">
-                <span className="rounded-full bg-ink-navy px-2.5 py-0.5 text-xs text-parchment">
-                  {s.subject}
-                </span>
-                <span className="rounded-full bg-parchment px-2.5 py-0.5 text-xs text-slate">
-                  {s.examType} · {s.year}
-                </span>
-                {s.hasQuiz && (
-                  <span className="rounded-full bg-brass-gold/15 px-2.5 py-0.5 text-xs text-brass-gold">
-                    Quiz mode
+                {s.subject && (
+                  <span className="rounded-full bg-ink-navy px-2.5 py-0.5 text-xs text-parchment">
+                    {s.subject}
+                  </span>
+                )}
+                {s.level && (
+                  <span className="rounded-full bg-parchment px-2.5 py-0.5 text-xs text-slate">
+                    {s.level}
+                  </span>
+                )}
+                {s.year && (
+                  <span className="rounded-full bg-parchment px-2.5 py-0.5 text-xs text-slate">
+                    {s.year}
                   </span>
                 )}
               </div>
               <h3 className="mt-3 font-display text-lg leading-snug text-ink-navy">{s.title}</h3>
-              <p className="mt-2 font-mono text-xs text-slate">
-                {s.id} · {s.questionCount} questions
-              </p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <button
                   onClick={() => setView({ mode: "document", set: s })}
@@ -363,14 +334,12 @@ function PastQuestionsPage() {
                 >
                   Open paper
                 </button>
-                {s.hasQuiz && (
-                  <button
-                    onClick={() => setView({ mode: "quiz", set: s })}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-brass-gold px-3.5 py-2 text-sm font-medium text-ink-navy hover:opacity-90"
-                  >
-                    <PlayCircle className="size-4" /> Start quiz
-                  </button>
-                )}
+                <button
+                  onClick={() => setView({ mode: "quiz", set: s })}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-brass-gold px-3.5 py-2 text-sm font-medium text-ink-navy hover:opacity-90"
+                >
+                  <PlayCircle className="size-4" /> Start quiz
+                </button>
               </div>
             </article>
           ))}

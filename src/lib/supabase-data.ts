@@ -824,6 +824,23 @@ export function useMySchool(): AsyncState<SchoolRow | null> {
   }, []);
 }
 
+/** Fetches the pupil record for the currently logged-in student. */
+export function useStudentPupil(
+  userId: string | null | undefined,
+): AsyncState<PupilRow | null> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !userId) return null;
+    const { data, error } = await sb
+      .from("pupils")
+      .select("*")
+      .eq("student_user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as PupilRow) ?? null;
+  }, [userId]);
+}
+
 /** Derives teacher role flags (class teacher, house system) from live data. */
 export function useTeacherFlags(
   schoolId: string | null | undefined,

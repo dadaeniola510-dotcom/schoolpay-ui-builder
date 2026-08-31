@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Copy, Link as LinkIcon } from "lucide-react";
 
 import { EmptyState, Mono, Notice, PageHeader, Panel } from "@/components/teacher/Shell";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { useAsync } from "@/lib/supabase-data";
 import { getSupabase } from "@/lib/supabase";
+import { createStudentAccountServer } from "@/lib/student.server";
 
 export const Route = createFileRoute("/teacher/pupils")({
   head: () => ({
@@ -75,6 +77,11 @@ function PupilsPage() {
   const [newLast, setNewLast] = useState("");
   const [newClass, setNewClass] = useState("");
   const [created, setCreated] = useState<PupilView | null>(null);
+  const [credentials, setCredentials] = useState<{ id: string; password: string } | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  const parentSignupLink =
+    typeof window !== "undefined" ? `${window.location.origin}/parent-signup` : "";
 
   const classOptions = useMemo(() => {
     const set = new Set<string>();
@@ -135,6 +142,29 @@ function PupilsPage() {
     setNewFirst("");
     setNewLast("");
     toast.success("Pupil added", { description: `${pupil.first_name} · ${pupil.admission_no}` });
+
+    // Create the student auth account (synthetic email + auto-generated password)
+    setCreating(true);
+    const acct = await createStudentAccountServer({
+      data: {
+        pupilId: data.id,
+        admissionNo: admissionNo,
+        firstName: data.first_name ?? "",
+        lastName: data.last_name ?? "",
+        schoolId,
+      },
+    });
+    setCreating(false);
+
+    if (acct.ok) {
+      setCredentials({ id: admissionNo, password: acct.password });
+      toast.success("Student account created", {
+        description: "Login credentials generated — share them with the student.",
+      });
+    } else {
+      toast.error("Student account creation failed", { description: acct.error });
+    }
+
     reload();
   }
 
@@ -195,14 +225,71 @@ function PupilsPage() {
               {created.first_name} {created.last_name} added
             </p>
             <div className="mt-4">
-              <p className="text-xs text-slate-muted">Student ID (parent linking code)</p>
+              <p className="text-xs text-slate-muted">Student ID (login username & parent linking code)</p>
               <Mono className="text-base text-ink-navy">{created.admission_no}</Mono>
             </div>
+            {credentials ? (
+              <div className="mt-4 rounded-lg border border-brass/30 bg-parchment/60 p-4">
+                <p className="text-xs font-medium text-ink-navy">Student login credentials</p>
+                <p className="mt-2 text-xs text-slate-muted">
+                  Username: <Mono className="text-ink-navy">{credentials.id}</Mono>
+                </p>
+                <p className="mt-1 text-xs text-slate-muted">
+                  Password: <Mono className="text-ink-navy">{credentials.password}</Mono>
+                </p>
+                <p className="mt-3 text-xs text-slate-muted">
+                  The student logs in at the sign-in page using this Student ID and password.
+                  Copy these now — the password won't be shown again.
+                </p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(
+                      `Student ID: ${credentials.id}\nPassword: ${credentials.password}`,
+                    ).catch(() => {});
+                    toast.success("Credentials copied");
+                  }}
+                >
+                  <Copy className="size-3.5" /> Copy credentials
+                </Button>
+              </div>
+            ) : creating ? (
+              <p className="mt-3 text-xs text-slate-muted">Creating student login account…</p>
+            ) : null}
             <p className="mt-4 text-xs text-slate-muted">
-              Give this Student ID to the parent — they enter it once to connect to this pupil.
+              Give the Student ID to the parent too — they enter it once to link their account to this pupil.
             </p>
           </div>
         ) : null}
+      </Panel>
+
+      <Panel
+        title="Parent signup link"
+        hint="Share this with parents so they can create their own account."
+        className="mb-6"
+      >
+        <p className="text-sm text-slate-muted">
+          Send this link to parents (via WhatsApp, SMS, or in person). They create their own
+          account and link to their child using the Student ID you generated above.
+        </p>
+        <div className="mt-4 flex items-center gap-2">
+          <div className="flex-1 truncate rounded-lg border border-hairline bg-parchment/40 px-3 py-2.5 text-sm text-ink-navy">
+            {parentSignupLink || "/parent-signup"}
+          </div>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => {
+              navigator.clipboard?.writeText(parentSignupLink).catch(() => {});
+              toast.success("Parent signup link copied");
+            }}
+            aria-label="Copy parent signup link"
+          >
+            <LinkIcon className="size-4" />
+          </Button>
+        </div>
       </Panel>
 
       <Panel

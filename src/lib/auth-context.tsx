@@ -22,6 +22,8 @@ import {
 
 import { getSupabase, isSupabaseConfigured } from "./supabase";
 import { acceptInviteServer, completePrincipalInviteServer } from "./invite.server";
+import { signUpParentServer } from "./student.server";
+import { isStudentId, syntheticEmailFor } from "./student-utils";
 import type { Role } from "./app-state";
 
 export type AuthSession = {
@@ -141,7 +143,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const sb = getSupabase();
     if (!sb) return { ok: false, error: "Authentication is not configured." };
 
-    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    // If the identifier looks like a Student ID (SPL/YY/NNNN), convert it
+    // to the synthetic email before calling Supabase auth.
+    let authEmail = email.trim();
+    if (isStudentId(authEmail)) {
+      authEmail = syntheticEmailFor(authEmail);
+    }
+
+    const { data, error } = await sb.auth.signInWithPassword({ email: authEmail, password });
     if (error) return { ok: false, error: error.message };
 
     const user = data.user;
@@ -176,17 +185,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const sb = getSupabase();
       if (!sb) return { ok: false, error: "Authentication is not configured." };
 
-      const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: { data: { full_name: name } },
+      // Use server function: creates user auto-confirmed (no confirmation email),
+      // writes user_roles + profiles with service role (bypasses RLS).
+      const result = await signUpParentServer({
+        data: { name, email, password },
       });
-      if (error) return { ok: false, error: error.message };
+      if (!result.ok) return { ok: false, error: result.error };
 
-      const user = data.user;
-      if (!user) return { ok: false, error: "Sign-up failed." };
+      // Sign in immediately — account is already confirmed
+      const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
+      if (signInError) return { ok: false, error: signInError.message };
 
-      const resolved = await resolveSession(user.id, user.email ?? email);
+      const resolved = await resolveSession(result.userId, email);
       setSession(resolved);
       return { ok: true };
     },
