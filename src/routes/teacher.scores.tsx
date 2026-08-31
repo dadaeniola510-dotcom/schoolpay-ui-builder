@@ -85,7 +85,7 @@ function ScoresPage() {
         title="Scores & report cards"
         description="You can only enter scores for the classes assigned to you."
         action={
-          <Select value={classId || selectedClass?.id ?? ""} onValueChange={setClassId}>
+          <Select value={classId || (selectedClass?.id ?? "")} onValueChange={setClassId}>
             <SelectTrigger className="h-10 w-[260px] bg-pure-white">
               <SelectValue placeholder="Select class…" />
             </SelectTrigger>
