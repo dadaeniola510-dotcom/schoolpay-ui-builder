@@ -124,12 +124,22 @@ export const acceptInviteServer = createServerFn({ method: "POST" })
 
     const dbRole = data.role === "finance_staff" ? "finance" : data.role;
 
-    // Insert user_roles (service role bypasses RLS)
-    await sb.from("user_roles").insert({
-      user_id: user.id,
-      role: dbRole,
-      school_id: data.schoolId,
-    });
+    // A database trigger auto-creates a user_roles row (with school_id=null)
+    // when createUser fires. UPDATE it with the correct school_id; if no
+    // row exists (no trigger), INSERT one.
+    const { data: updated } = await sb
+      .from("user_roles")
+      .update({ school_id: data.schoolId })
+      .eq("user_id", user.id)
+      .eq("role", dbRole)
+      .select();
+    if (!updated || updated.length === 0) {
+      await sb.from("user_roles").insert({
+        user_id: user.id,
+        role: dbRole,
+        school_id: data.schoolId,
+      });
+    }
 
     // Upsert profile (service role bypasses RLS)
     const { error: profileError } = await sb
@@ -183,15 +193,21 @@ export const completePrincipalInviteServer = createServerFn({ method: "POST" })
     );
     if (pwdError) return { ok: false, error: pwdError.message };
 
-    // Insert user_roles (service role bypasses RLS)
-    const { error: roleError } = await sb.from("user_roles").insert({
-      user_id: data.userId,
-      role: "principal",
-      school_id: data.schoolId,
-    });
-    // Duplicate key is OK — principal may have been re-invited
-    if (roleError && !roleError.message.includes("duplicate")) {
-      // Non-critical: continue so the user can still sign in
+    // A database trigger auto-creates a user_roles row (with school_id=null)
+    // when the user was invited. UPDATE it with the correct school_id; if
+    // no row exists, INSERT one.
+    const { data: updated } = await sb
+      .from("user_roles")
+      .update({ school_id: data.schoolId })
+      .eq("user_id", data.userId)
+      .eq("role", "principal")
+      .select();
+    if (!updated || updated.length === 0) {
+      await sb.from("user_roles").insert({
+        user_id: data.userId,
+        role: "principal",
+        school_id: data.schoolId,
+      });
     }
 
     // Upsert profile
