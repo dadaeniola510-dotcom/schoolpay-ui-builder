@@ -19,11 +19,11 @@ function normalizeSupabaseUrl(raw: string): string {
 }
 
 const SUPABASE_URL = normalizeSupabaseUrl(
-  (typeof process !== "undefined" && process.env?.SUPABASE_URL) || "",
+  (typeof process !== "undefined" && process.env?.["SUPABASE_URL"]) || "",
 );
 
 export const SUPABASE_ANON_KEY =
-  (typeof process !== "undefined" && process.env?.SUPABASE_ANON_KEY) || "";
+  (typeof process !== "undefined" && process.env?.["SUPABASE_ANON_KEY"]) || "";
 
 export const supabaseApiUrl = SUPABASE_URL;
 

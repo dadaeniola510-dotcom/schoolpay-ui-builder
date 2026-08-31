@@ -564,7 +564,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
                 ...s,
                 registrationStatus: decision,
                 pricingTier: tier,
-                reviewNotes: notes,
+                ...(notes !== undefined ? { ...(notes !== undefined ? { reviewNotes: notes } : {}) } : {}),
               }
             : s,
         ),
@@ -604,7 +604,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setSchools((prev) =>
         prev.map((s) =>
           s.id === schoolId
-            ? { ...s, registrationStatus: "rejected", rejectionReason: reason, reviewNotes: notes }
+            ? { ...s, registrationStatus: "rejected", rejectionReason: reason, ...(notes !== undefined ? { reviewNotes: notes } : {}) }
             : s,
         ),
       );
@@ -672,8 +672,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         createdBy,
         status: "pending",
         createdAt: nowISO(),
-        inviteeName,
-        inviteeEmail,
+        ...(inviteeName !== undefined ? { inviteeName } : {}),
+        ...(inviteeEmail !== undefined ? { inviteeEmail } : {}),
       };
       setInvites((prev) => {
         // Replace any existing pending invite for the same role+school.
@@ -703,11 +703,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const invite = invites.find(
         (i) => i.code === code.toUpperCase(),
       );
-      if (!invite) return { ok: false, error: "Invalid invite code." };
+      if (!invite) return { ok: false as const, error: "Invalid invite code." };
       if (invite.status === "used")
-        return { ok: false, error: "This invite code has already been used." };
+        return { ok: false as const, error: "This invite code has already been used." };
       if (invite.status === "revoked")
-        return { ok: false, error: "This invite code has been revoked." };
+        return { ok: false as const, error: "This invite code has been revoked." };
 
       const account: Account = {
         id: uid("acc"),
@@ -728,10 +728,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         name,
         email,
         schoolId: invite.schoolId,
-        staffId: account.staffId,
+        ...(account.staffId !== undefined ? { staffId: account.staffId } : {}),
       });
       logAction(name, invite.role, "Accepted invite", invite.schoolName);
-      return { ok: true, role: invite.role };
+      return { ok: true as const, role: invite.role };
     },
     [invites, logAction],
   );
@@ -739,7 +739,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const signUpParent = useCallback(
     (name: string, email: string, password: string) => {
       if (accounts.some((a) => a.email.toLowerCase() === email.toLowerCase()))
-        return { ok: false, error: "An account with this email already exists." };
+        return { ok: false as const, error: "An account with this email already exists." };
       const account: Account = {
         id: uid("acc"),
         role: "parent",
@@ -752,7 +752,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setAccounts((prev) => [...prev, account]);
       setSession({ role: "parent", name, email, schoolId: null });
       logAction(name, "Parent", "Created parent account", email);
-      return { ok: true };
+      return { ok: true as const };
     },
     [accounts, logAction],
   );
@@ -767,16 +767,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           (a.studentId && a.studentId.toLowerCase() === id),
       );
       if (!account || account.password !== password)
-        return { ok: false, error: "Invalid credentials." };
+        return { ok: false as const, error: "Invalid credentials." };
       setSession({
         role: account.role,
         name: account.name,
         email: account.email,
         schoolId: account.schoolId,
-        staffId: account.staffId,
-        studentId: account.studentId,
+        ...(account.staffId !== undefined ? { staffId: account.staffId } : {}),
+        ...(account.studentId !== undefined ? { studentId: account.studentId } : {}),
       });
-      return { ok: true, role: account.role };
+      return { ok: true as const, role: account.role };
     },
     [accounts],
   );
@@ -786,16 +786,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const id = email.trim().toLowerCase();
       const account = accounts.find((a) => a.email.toLowerCase() === id);
       if (!account || account.password !== password)
-        return { ok: false, error: "Invalid staff credentials." };
+        return { ok: false as const, error: "Invalid staff credentials." };
       if (account.role !== "admin" && account.role !== "super_admin")
-        return { ok: false, error: "This sign-in is for platform staff only." };
+        return { ok: false as const, error: "This sign-in is for platform staff only." };
       setSession({
         role: account.role,
         name: account.name,
         email: account.email,
         schoolId: account.schoolId,
       });
-      return { ok: true, role: account.role };
+      return { ok: true as const, role: account.role };
     },
     [accounts],
   );
@@ -849,9 +849,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const pupil = pupils.find(
         (p) => p.linkCode.toUpperCase() === linkCode.toUpperCase().trim(),
       );
-      if (!pupil) return { ok: false, error: "No pupil matches that linking code." };
+      if (!pupil) return { ok: false as const, error: "No pupil matches that linking code." };
       if (pupil.linked)
-        return { ok: false, error: "That pupil is already linked to a parent." };
+        return { ok: false as const, error: "That pupil is already linked to a parent." };
       setPupils((prev) =>
         prev.map((p) =>
           p.id === pupil.id
@@ -866,7 +866,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
             : a,
         ),
       );
-      return { ok: true, pupil };
+      return { ok: true as const, pupil };
     },
     [pupils],
   );

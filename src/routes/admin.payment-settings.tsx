@@ -30,7 +30,7 @@ function PaymentSettingsPage() {
   const { data: schools, loading } = useSchools();
 
   const connected = Boolean(
-    typeof process !== "undefined" && process.env?.PAYSTACK_SECRET_KEY,
+    typeof process !== "undefined" && process.env?.["PAYSTACK_SECRET_KEY"],
   );
 
   return (

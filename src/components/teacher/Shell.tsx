@@ -74,13 +74,13 @@ export function EmptyState({
   );
 }
 
-export function Notice({ children, tone = "info" }: { children: ReactNode; tone?: "info" | "gold" }) {
+export function Notice({ children, tone = "info", className = "" }: { children: ReactNode; tone?: "info" | "gold"; className?: string }) {
   const styles =
     tone === "gold"
       ? "border-brass/35 bg-brass/10 text-ink-navy"
       : "border-hairline bg-parchment text-slate-muted";
   return (
-    <p className={`rounded-xl border px-4 py-3 text-xs leading-relaxed ${styles}`}>{children}</p>
+    <p className={`rounded-xl border px-4 py-3 text-xs leading-relaxed ${styles} ${className}`}>{children}</p>
   );
 }
 

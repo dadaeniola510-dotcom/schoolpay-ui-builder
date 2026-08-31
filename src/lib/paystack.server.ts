@@ -12,8 +12,8 @@ import { tierInfo, type PricingTier } from "./pricing";
 const PAYSTACK_BASE = "https://api.paystack.co";
 
 function svcClient() {
-  const url = process.env.SUPABASE_URL ?? "";
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const url = process.env["SUPABASE_URL"] ?? "";
+  const key = process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "";
   // Tolerate a dashboard-style URL the same way the browser client does.
   const m = url.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/);
   const apiUrl = m ? `https://${m[1]}.supabase.co` : url;
@@ -36,21 +36,26 @@ export type InitPaymentResult =
   | { ok: true; authorizationUrl: string; reference: string }
   | { ok: false; error: string };
 
-export const initializeSubscriptionPayment = createServerFn(
-  "POST",
-  async (input: InitPaymentInput): Promise<InitPaymentResult> => {
-    const secret = process.env.PAYSTACK_SECRET_KEY;
+export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
+  .validator((input: InitPaymentInput) => input)
+  .handler(async ({ data }): Promise<InitPaymentResult> => {
+    const secret = process.env["PAYSTACK_SECRET_KEY"];
     if (!secret) return { ok: false, error: "Paystack is not configured." };
 
-    const info = tierInfo(input.plan);
+    const info = tierInfo(data.plan);
     if (!info) return { ok: false, error: "Unknown plan." };
-    const amountNaira = input.founding ? info.foundingPrice : info.price;
+    const amountNaira = data.founding ? info.foundingPrice : info.price;
     if (amountNaira <= 0) return { ok: false, error: "Free plans do not require payment." };
 
-    const reference = `SPL-${input.plan.toUpperCase()}-${Date.now().toString(36)}-${Math.random()
+    const reference = `SPL-${data.plan.toUpperCase()}-${Date.now().toString(36)}-${Math.random()
       .toString(36)
       .slice(2, 6)}`;
     const amountKobo = nairaToKobo(amountNaira);
+
+    const suffix = process.env["BASE44_PUBLIC_HOST_SUFFIX"];
+    const callbackUrl = suffix
+      ? `https://3000-${suffix}/principal/subscription-payment?reference=${reference}`
+      : `/principal/subscription-payment?reference=${reference}`;
 
     // 1. Initialize the transaction on Paystack.
     const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
@@ -60,17 +65,17 @@ export const initializeSubscriptionPayment = createServerFn(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        email: input.email,
+        email: data.email,
         amount: amountKobo,
         reference,
-        callback_url: `${process.env.BASE44_PUBLIC_HOST_SUFFIX ? `https://3000-${process.env.BASE44_PUBLIC_HOST_SUFFIX}` : ""}/principal/subscription-payment?reference=${reference}`,
+        callback_url: callbackUrl,
         metadata: {
-          school_id: input.schoolId,
-          plan: input.plan,
+          school_id: data.schoolId,
+          plan: data.plan,
           amount_kobo: amountKobo,
           custom_fields: [
-            { display_name: "School ID", variable_name: "school_id", value: input.schoolId },
-            { display_name: "Plan", variable_name: "plan", value: input.plan },
+            { display_name: "School ID", variable_name: "school_id", value: data.schoolId },
+            { display_name: "Plan", variable_name: "plan", value: data.plan },
           ],
         },
       }),
@@ -84,8 +89,8 @@ export const initializeSubscriptionPayment = createServerFn(
     const sb = svcClient();
     await sb.from("subscriptions").upsert(
       {
-        school_id: input.schoolId,
-        plan: input.plan,
+        school_id: data.schoolId,
+        plan: data.plan,
         status: "trial",
         amount_kobo: amountKobo,
         renews_on: null,
@@ -94,31 +99,30 @@ export const initializeSubscriptionPayment = createServerFn(
     );
 
     return { ok: true, authorizationUrl: json.data.authorization_url, reference };
-  },
-);
+  });
 
 export type VerifyResult =
   | { ok: true; status: string; reference: string }
   | { ok: false; error: string };
 
-export const verifyPaystackPayment = createServerFn(
-  "POST",
-  async (reference: string): Promise<VerifyResult> => {
-    const secret = process.env.PAYSTACK_SECRET_KEY;
+export const verifyPaystackPayment = createServerFn({ method: "POST" })
+  .validator((input: string) => input)
+  .handler(async ({ data }): Promise<VerifyResult> => {
+    const secret = process.env["PAYSTACK_SECRET_KEY"];
     if (!secret) return { ok: false, error: "Paystack is not configured." };
-    if (!reference) return { ok: false, error: "Missing payment reference." };
+    if (!data) return { ok: false, error: "Missing payment reference." };
 
-    const res = await fetch(`${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(reference)}`, {
+    const res = await fetch(`${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(data)}`, {
       headers: { Authorization: `Bearer ${secret}` },
     });
     const json: any = await res.json();
     if (!json?.status) return { ok: false, error: json?.message ?? "Verification failed." };
 
-    const data = json.data ?? {};
-    const paid = data.status === "success";
-    const meta = data.metadata ?? {};
-    const schoolId = meta.school_id ?? data.metadata?.school_id;
-    const plan = meta.plan ?? data.metadata?.plan;
+    const result: any = json.data ?? {};
+    const paid = result.status === "success";
+    const meta = result.metadata ?? {};
+    const schoolId = meta.school_id ?? result.metadata?.school_id;
+    const plan = meta.plan ?? result.metadata?.plan;
 
     if (paid && schoolId && plan) {
       const sb = svcClient();
@@ -129,7 +133,7 @@ export const verifyPaystackPayment = createServerFn(
           school_id: schoolId,
           plan,
           status: "active",
-          amount_kobo: data.amount ?? 0,
+          amount_kobo: result.amount ?? 0,
           renews_on: renewsOn.toISOString().slice(0, 10),
         },
         { onConflict: "school_id" },
@@ -138,17 +142,15 @@ export const verifyPaystackPayment = createServerFn(
       await sb.from("schools").update({ plan, status: "approved" }).eq("id", schoolId);
     }
 
-    return { ok: true, status: data.status ?? "unknown", reference };
-  },
-);
+    return { ok: true, status: result.status ?? "unknown", reference: data };
+  });
 
 /**
  * Webhook handler — called by Paystack on payment events. Mounted as a raw
- * route in src/routes/api.paystack-webhook.ts so the body is JSON, not a
- * server function payload.
+ * route so the body is JSON, not a server function payload.
  */
 export async function handlePaystackWebhook(req: Request): Promise<Response> {
-  const secret = process.env.PAYSTACK_SECRET_KEY;
+  const secret = process.env["PAYSTACK_SECRET_KEY"];
   if (!secret) return new Response("not configured", { status: 503 });
 
   const signature = req.headers.get("x-paystack-signature") ?? "";
@@ -167,8 +169,8 @@ export async function handlePaystackWebhook(req: Request): Promise<Response> {
   }
 
   if (event?.event === "charge.success") {
-    const data = event.data ?? {};
-    const meta = data.metadata ?? {};
+    const eventData: any = event.data ?? {};
+    const meta = eventData.metadata ?? {};
     const schoolId = meta.school_id;
     const plan = meta.plan;
     if (schoolId && plan) {
@@ -180,7 +182,7 @@ export async function handlePaystackWebhook(req: Request): Promise<Response> {
           school_id: schoolId,
           plan,
           status: "active",
-          amount_kobo: data.amount ?? 0,
+          amount_kobo: eventData.amount ?? 0,
           renews_on: renewsOn.toISOString().slice(0, 10),
         },
         { onConflict: "school_id" },

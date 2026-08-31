@@ -70,9 +70,9 @@ function SidebarBody({
   active: NavKey;
   onSelect: (key: NavKey) => void;
 }) {
-  const { session } = useApp();
+  const { session } = useAuth();
   const staffName = session?.name ?? "Super Admin";
-  const staffInitials = staffName.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+  const staffInitials = staffName.split(" ").map((p: string) => p[0]).join("").slice(0, 2).toUpperCase();
   const itemClass = (isActive: boolean) =>
     cn(
       "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors",

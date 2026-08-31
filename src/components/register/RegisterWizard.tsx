@@ -210,7 +210,7 @@ export function RegisterWizard() {
   const progress = useMemo(() => ((step + 1) / steps.length) * 100, [step, steps.length]);
 
   const next = () => {
-    const e = validate(steps[step], form);
+    const e = validate(steps[step] ?? "", form);
     setErrors(e);
     if (Object.keys(e).length === 0) {
       setStep((s) => Math.min(s + 1, steps.length - 1));

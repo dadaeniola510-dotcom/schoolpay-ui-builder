@@ -46,7 +46,7 @@ function SubscriptionPaymentPage() {
     if (!search.reference) return;
     let cancelled = false;
     setVerifying(true);
-    verifyPaystackPayment(search.reference).then((res) => {
+    verifyPaystackPayment({ data: search.reference }).then((res) => {
       if (cancelled) return;
       setVerifying(false);
       if (res.ok && res.status === "success") {
@@ -72,10 +72,12 @@ function SubscriptionPaymentPage() {
     }
     setBusy(true);
     const res = await initializeSubscriptionPayment({
-      email: session.email,
-      schoolId,
-      plan: selected,
-      founding,
+      data: {
+        email: session.email,
+        schoolId,
+        plan: selected,
+        founding,
+      },
     });
     setBusy(false);
     if (!res.ok) {

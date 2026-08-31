@@ -4,7 +4,7 @@ import { useState } from "react";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
 import { PublicShell } from "@/components/layout/PublicShell";
 import { Button } from "@/components/ui/button";
-import { useApp } from "@/lib/app-state";
+import { useAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/parent-signup")({
   head: () => ({
