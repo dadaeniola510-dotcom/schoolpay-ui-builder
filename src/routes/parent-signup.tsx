@@ -109,8 +109,8 @@ function ParentSignUpPage() {
           />
 
           {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}
-          <Button type="submit" className="mt-7 w-full">
-            Create account
+          <Button type="submit" disabled={busy} className="mt-7 w-full">
+            {busy ? "Creating account…" : "Create account"}
           </Button>
         </form>
 

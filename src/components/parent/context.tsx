@@ -48,7 +48,7 @@ const EMPTY_CHILD: Child = {
 
 export function ParentProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  const { children: realChildren, loading } = useParentChildren(session?.userId);
+  const { children: realChildren, loading, reload: reloadChildren } = useParentChildren(session?.userId);
 
   const [activeChildId, setActiveChildId] = useState<string>("");
   const [paidOverride, setPaidOverride] = useState<Record<string, number>>({});

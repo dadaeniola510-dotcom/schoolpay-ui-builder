@@ -201,3 +201,59 @@ export const signUpParentServer = createServerFn({ method: "POST" })
 
     return { ok: true, userId: user.id };
   });
+
+/* ------------------------------------------------------------------ */
+/* Link pupil to parent (service role, bypasses RLS)                  */
+/* ------------------------------------------------------------------ */
+
+export type LinkPupilInput = {
+  admissionNo: string;
+  parentId: string;
+};
+
+export type LinkPupilResult =
+  | { ok: true; pupil: { id: string; first_name: string | null; last_name: string | null; admission_no: string | null } }
+  | { ok: false; error: string };
+
+/**
+ * Links a pupil to a parent account by admission number.
+ * Uses the service role key so the UPDATE bypasses RLS — parent users
+ * cannot update pupil records directly from the browser client.
+ */
+export const linkPupilToParentServer = createServerFn({ method: "POST" })
+  .validator((input: LinkPupilInput) => input)
+  .handler(async ({ data }): Promise<LinkPupilResult> => {
+    const sb = svcClient();
+
+    const { data: pupil, error: findError } = await sb
+      .from("pupils")
+      .select("id, first_name, last_name, admission_no, parent_id")
+      .eq("admission_no", data.admissionNo.trim())
+      .maybeSingle();
+    if (findError) return { ok: false, error: findError.message };
+    if (!pupil) return { ok: false, error: "No pupil matches that Student ID." };
+
+    // Check if already linked to a different parent
+    if (pupil.parent_id && pupil.parent_id !== data.parentId) {
+      return {
+        ok: false,
+        error: "This pupil is already linked to another parent account.",
+      };
+    }
+
+    const { error: updateError } = await sb
+      .from("pupils")
+      .update({ parent_id: data.parentId })
+      .eq("id", pupil.id);
+    if (updateError) return { ok: false, error: updateError.message };
+
+    return {
+      ok: true,
+      pupil: {
+        id: pupil.id,
+        first_name: pupil.first_name,
+        last_name: pupil.last_name,
+        admission_no: pupil.admission_no,
+      },
+    };
+  });

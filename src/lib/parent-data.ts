@@ -141,7 +141,7 @@ function mapPupilToChild(
 export function useParentChildren(
   userId: string | null | undefined,
 ): ParentFetchResult {
-  const { data, loading } = useAsync(async () => {
+  const { data, loading, reload } = useAsync(async () => {
     const sb = getSupabase();
     if (!sb || !userId) return [];
 
@@ -211,5 +211,5 @@ export function useParentChildren(
     });
   }, [userId]);
 
-  return { children: data ?? [], loading };
+  return { children: data ?? [], loading, reload };
 }

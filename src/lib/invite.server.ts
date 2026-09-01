@@ -109,18 +109,21 @@ export const acceptInviteServer = createServerFn({ method: "POST" })
     const user = userData?.user;
 
     if (createError || !user) {
-      if (
-        createError.message.includes("already been registered") ||
-        createError.message.includes("already exists") ||
-        createError.message.includes("User already registered")
-      ) {
-        return {
-          ok: false,
-          error:
-            "An account with this email already exists. Try signing in instead.",
-        };
+      if (createError) {
+        if (
+          createError.message.includes("already been registered") ||
+          createError.message.includes("already exists") ||
+          createError.message.includes("User already registered")
+        ) {
+          return {
+            ok: false,
+            error:
+              "An account with this email already exists. Try signing in instead.",
+          };
+        }
+        return { ok: false, error: createError.message };
       }
-      return { ok: false, error: createError.message };
+      return { ok: false, error: "Failed to create user account." };
     }
 
     const dbRole = data.role === "finance_staff" ? "finance" : data.role;

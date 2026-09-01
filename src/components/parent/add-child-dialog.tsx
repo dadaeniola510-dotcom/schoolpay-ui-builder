@@ -15,10 +15,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VerifiedBadge } from "./primitives";
 import { useAuth } from "@/lib/auth-context";
-import { linkPupilToParent } from "@/lib/supabase-data";
+import { useParent } from "./context";
+import { linkPupilToParentServer } from "@/lib/student.server";
 
 export function AddChildDialog({ trigger }: { trigger: ReactNode }) {
   const { session } = useAuth();
+  const { reloadChildren } = useParent();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -32,14 +34,22 @@ export function AddChildDialog({ trigger }: { trigger: ReactNode }) {
       return;
     }
     setBusy(true);
-    const res = await linkPupilToParent(studentId, session.userId);
-    setBusy(false);
-    if (!res.ok) {
-      toast.error(res.error);
-      return;
+    try {
+      const res = await linkPupilToParentServer({
+        data: { admissionNo: studentId, parentId: session.userId },
+      });
+      setBusy(false);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`${res.pupil.first_name ?? ""} ${res.pupil.last_name ?? ""} linked to your account`);
+      reloadChildren();
+      setDone(true);
+    } catch {
+      setBusy(false);
+      toast.error("Something went wrong. Please try again.");
     }
-    toast.success(`${res.pupil.first_name ?? ""} ${res.pupil.last_name ?? ""} linked to your account`);
-    setDone(true);
   }
 
   return (
