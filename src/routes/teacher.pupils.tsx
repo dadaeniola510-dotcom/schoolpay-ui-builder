@@ -111,6 +111,10 @@ function PupilsPage() {
       toast.error("Database not configured.");
       return;
     }
+    // Clear stale credentials from a previous student creation so the
+    // teacher never sees the old password alongside a new Student ID.
+    setCredentials(null);
+    setCreated(null);
     const admissionNo = `SPL/${new Date().getFullYear().toString().slice(2)}/${Math.floor(
       1000 + Math.random() * 8999,
     )}`;
