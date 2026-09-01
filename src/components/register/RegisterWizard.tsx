@@ -6,6 +6,8 @@ import { PRICING_TIERS, formatNaira, type PricingTier } from "@/lib/pricing";
 import { useAuth } from "@/lib/auth-context";
 import { registerSchoolServer } from "@/lib/register.server";
 
+type FileData = { name: string; base64: string } | null;
+
 type FormState = {
   tier: PricingTier;
   schoolName: string;
@@ -22,9 +24,9 @@ type FormState = {
   principalEmail: string;
   principalPhone: string;
   cacNumber: string;
-  cacDocName: string;
+  cacDoc: FileData;
   moeNumber: string;
-  moeDocName: string;
+  moeDoc: FileData;
   pupilEstimate: string;
 };
 
@@ -44,9 +46,9 @@ const initialState: FormState = {
   principalEmail: "",
   principalPhone: "",
   cacNumber: "",
-  cacDocName: "",
+  cacDoc: null,
   moeNumber: "",
-  moeDocName: "",
+  moeDoc: null,
   pupilEstimate: "",
 };
 
@@ -78,8 +80,8 @@ function validate(stepLabel: string, f: FormState): Errors {
     if (!isPhone(f.principalPhone)) e.principalPhone = "Enter a valid phone number.";
   }
   if (stepLabel === "Verification") {
-    const cacOk = f.cacNumber.trim() !== "" && f.cacDocName !== "";
-    const moeOk = f.moeNumber.trim() !== "" && f.moeDocName !== "";
+    const cacOk = f.cacNumber.trim() !== "" && f.cacDoc != null;
+    const moeOk = f.moeNumber.trim() !== "" && f.moeDoc != null;
     if (!cacOk && !moeOk)
       e.verification =
         "Provide either a CAC number with its certificate, or a State Ministry of Education number with its approval document.";
@@ -142,19 +144,41 @@ function Field({
   );
 }
 
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+
 function FileField({
   id,
   label,
-  fileName,
+  fileData,
   onFile,
   hint,
 }: {
   id: string;
   label: string;
-  fileName: string;
-  onFile: (name: string) => void;
+  fileData: FileData;
+  onFile: (file: FileData) => void;
   hint?: string | undefined;
 }) {
+  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const selected = e.target.files?.[0];
+    if (!selected) {
+      onFile(null);
+      return;
+    }
+    if (selected.size > MAX_FILE_SIZE) {
+      onFile(null);
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result as string;
+      const base64 = result.split(",")[1] ?? "";
+      onFile({ name: selected.name, base64 });
+    };
+    reader.readAsDataURL(selected);
+  }
+
   return (
     <div className="min-w-0">
       <label htmlFor={id} className="block text-sm font-medium text-foreground">
@@ -165,12 +189,12 @@ function FileField({
           id={id}
           type="file"
           accept="image/*,application/pdf"
-          onChange={(e) => onFile(e.target.files?.[0]?.name ?? "")}
+          onChange={handleFile}
           className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-lg file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground"
         />
       </div>
-      {fileName ? (
-        <p className="mt-1.5 text-xs text-emerald">Selected: {fileName}</p>
+      {fileData ? (
+        <p className="mt-1.5 text-xs text-emerald">Selected: {fileData.name}</p>
       ) : hint ? (
         <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>
       ) : null}
@@ -228,11 +252,6 @@ export function RegisterWizard() {
 
   async function submit() {
     setSubmitting(true);
-    const documents: { name: string; type: string }[] = [];
-    if (!isFree) {
-      if (form.cacDocName) documents.push({ name: form.cacDocName, type: "Document" });
-      if (form.moeDocName) documents.push({ name: form.moeDocName, type: "Document" });
-    }
     const result = await registerSchoolServer({
       data: {
         name: form.schoolName.trim(),
@@ -246,7 +265,10 @@ export function RegisterWizard() {
         principalPhone: form.principalPhone.trim(),
         cacNumber: form.cacNumber.trim(),
         moeNumber: form.moeNumber.trim(),
-        documents,
+        cacDocBase64: isFree ? undefined : form.cacDoc?.base64,
+        cacDocName: isFree ? undefined : form.cacDoc?.name,
+        moeDocBase64: isFree ? undefined : form.moeDoc?.base64,
+        moeDocName: isFree ? undefined : form.moeDoc?.name,
         selectedTier: form.tier,
         pupilEstimate: Number(form.pupilEstimate) || 0,
         ownerName: form.ownerName.trim(),
@@ -408,9 +430,9 @@ export function RegisterWizard() {
             ) : null}
             <div className="mt-5 grid gap-5 sm:grid-cols-2">
               <Field id="cacNumber" label="CAC registration number" value={form.cacNumber} onChange={set("cacNumber")} placeholder="RC 1234567" />
-              <FileField id="cacDoc" label="CAC certificate" fileName={form.cacDocName} onFile={set("cacDocName")} hint="PDF or image" />
+              <FileField id="cacDoc" label="CAC certificate" fileData={form.cacDoc} onFile={set("cacDoc")} hint="PDF or image, max 5 MB" />
               <Field id="moeNumber" label="State MOE approval number" value={form.moeNumber} onChange={set("moeNumber")} placeholder="MOE/..." />
-              <FileField id="moeDoc" label="MOE approval document" fileName={form.moeDocName} onFile={set("moeDocName")} hint="PDF or image" />
+              <FileField id="moeDoc" label="MOE approval document" fileData={form.moeDoc} onFile={set("moeDoc")} hint="PDF or image, max 5 MB" />
             </div>
           </div>
         )}
@@ -430,6 +452,7 @@ export function RegisterWizard() {
               <Row label="Owner" value={form.ownerName} />
               <Row label="Principal" value={form.principalName} />
               {!isFree ? <Row label="CAC / MOE" value={form.cacNumber || form.moeNumber || "—"} /> : null}
+              {!isFree && form.cacDoc ? <Row label="CAC certificate" value={form.cacDoc.name} /> : null}
             </div>
           </div>
         )}

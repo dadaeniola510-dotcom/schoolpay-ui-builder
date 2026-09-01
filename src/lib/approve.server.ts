@@ -38,7 +38,9 @@ export const approveSchoolServer = createServerFn({ method: "POST" })
   .validator((input: ApproveInput) => input)
   .handler(async ({ data }): Promise<SchoolDecisionResult> => {
     const sb = svcClient();
-    const status = data.decision === "approved" ? "active" : "trial";
+    // "trial" is not a valid school_status enum value — use "active" for both.
+    // The approved-vs-provisional distinction is captured in the admin's notes.
+    const status = "active";
     const { error } = await sb
       .from("schools")
       .update({ status, plan: data.tier.toLowerCase() })

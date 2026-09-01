@@ -14,6 +14,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import { getSupabase } from "./supabase";
 import type { Role } from "./app-state";
+import { getPendingApprovalsServer } from "./approvals-data.server";
+export type { ApprovalSchool } from "./approvals-data.server";
 
 /* ------------------------------------------------------------------ */
 /* Generic async hook                                                  */
@@ -190,6 +192,15 @@ export function useSchools(): AsyncState<SchoolRow[]> {
       .order("created_at", { ascending: false });
     if (error) throw error;
     return (data ?? []) as SchoolRow[];
+  }, []);
+}
+
+/** Pending school approvals with CAC/MOE data from owner user_metadata. */
+export function usePendingApprovals(): AsyncState<ApprovalSchool[]> {
+  return useAsync(async () => {
+    const result = await getPendingApprovalsServer();
+    if (!result.ok) throw new Error(result.error);
+    return result.schools;
   }, []);
 }
 

@@ -4,6 +4,7 @@ import {
   ArrowUp,
   ArrowUpRight,
   Check,
+  Download,
   FileText,
   GripVertical,
   Pencil,
@@ -41,12 +42,14 @@ import { cn } from "@/lib/utils";
 
 import {
   useSchools,
+  usePendingApprovals,
   useAuditLog,
   useSchoolPayments,
   useAllNotes,
   useAllPastQuestions,
   useSuperAdmins,
   type SchoolRow,
+  type ApprovalSchool,
   type AuditRow,
   type PaymentRow,
   type NoteRow,
@@ -64,7 +67,7 @@ const rowBorder = "border-t border-border/70";
 /* ------------------------------ Pending Approvals ------------------------------ */
 
 export function PendingApprovals() {
-  const { data: schools, loading, reload } = useSchools();
+  const { data: schools, loading, reload } = usePendingApprovals();
   const [selectedId, setSelectedId] = useState<string>("");
   const [notes, setNotes] = useState("");
   const [tier, setTier] = useState("");
@@ -72,7 +75,7 @@ export function PendingApprovals() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const pendingSchools = (schools ?? []).filter((s) => s.status === "pending" || s.status === "trial");
+  const pendingSchools = schools ?? [];
   const school = pendingSchools.find((s) => s.id === selectedId) ?? pendingSchools[0];
 
   async function handleApprove(decision: "approved" | "provisional") {
@@ -145,7 +148,9 @@ export function PendingApprovals() {
                     className={cn("w-full border-b border-border/70 px-4 py-3.5 text-left transition-colors hover:bg-parchment", (s.id === school?.id) && "bg-parchment")}
                   >
                     <p className="text-sm font-medium text-foreground">{s.name}</p>
-                    <p className="num mt-1 text-xs text-muted-foreground">{s.id}</p>
+                    <p className="num mt-1 text-xs text-muted-foreground">
+                      {s.pupil_cap ? `${s.pupil_cap} pupils` : "—"} · {s.plan ?? "—"}
+                    </p>
                   </button>
                 </li>
               ))}
@@ -163,13 +168,75 @@ export function PendingApprovals() {
               <Chip tone={statusTone(school.status ?? "")}>{school.status ?? "—"}</Chip>
             </div>
             <dl className="mt-6 grid gap-x-8 gap-y-4 border-t border-border pt-5 sm:grid-cols-2">
-              {[["Email", school.email ?? "—"], ["Phone", school.phone ?? "—"], ["Address", school.address ?? "—"], ["Plan", school.plan ?? "—"]].map(([k, v]) => (
+              {[
+                ["Owner", school.owner_name ?? "—"],
+                ["Email", school.email ?? "—"],
+                ["Phone", school.phone ?? "—"],
+                ["Address", school.address ?? "—"],
+                ["Estimated pupils", school.pupil_cap != null ? String(school.pupil_cap) : "—"],
+                ["Plan selected", school.plan ?? "—"],
+                ["CAC number", school.cac_number ?? "—"],
+                ["MOE number", school.moe_number ?? "—"],
+              ].map(([k, v]) => (
                 <div key={k}>
                   <dt className="text-xs uppercase tracking-wide text-muted-foreground">{k}</dt>
-                  <dd className="mt-0.5 text-sm text-foreground">{v}</dd>
+                  <dd className="num mt-0.5 text-sm text-foreground">{v}</dd>
                 </div>
               ))}
             </dl>
+
+            {/* Verification documents */}
+            {(school.cac_document_url || school.moe_document_url) ? (
+              <div className="mt-6 border-t border-border pt-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Verification documents</p>
+                <div className="mt-3 space-y-2">
+                  {school.cac_document_url ? (
+                    <div className="flex items-center justify-between rounded-lg border border-border bg-parchment/50 px-3 py-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <FileText className="size-4 text-muted-foreground" />
+                        <span className="text-sm">CAC Certificate</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button size="icon" variant="ghost" className="size-8" title="View" onClick={() => window.open(school.cac_document_url!, "_blank")}>
+                          <ArrowUpRight className="size-4" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="size-8" title="Download" asChild>
+                          <a href={school.cac_document_url} download>
+                            <Download className="size-4" />
+                          </a>
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
+                  {school.moe_document_url ? (
+                    <div className="flex items-center justify-between rounded-lg border border-border bg-parchment/50 px-3 py-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <FileText className="size-4 text-muted-foreground" />
+                        <span className="text-sm">MOE Approval Document</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button size="icon" variant="ghost" className="size-8" title="View" onClick={() => window.open(school.moe_document_url!, "_blank")}>
+                          <ArrowUpRight className="size-4" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="size-8" title="Download" asChild>
+                          <a href={school.moe_document_url} download>
+                            <Download className="size-4" />
+                          </a>
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-6 border-t border-border pt-5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Verification documents</p>
+                <p className="mt-2 rounded-lg border border-dashed border-border bg-parchment/40 px-4 py-3 text-sm text-muted-foreground">
+                  No documents uploaded{school.plan === "free" ? " — Free-tier application." : "."}
+                </p>
+              </div>
+            )}
+
             <div className="mt-6 border-t border-border pt-5">
               <Label htmlFor="tier-select" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Assign tier</Label>
               <Select value={tier} onValueChange={setTier}>
