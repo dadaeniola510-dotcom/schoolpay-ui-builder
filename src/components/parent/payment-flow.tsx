@@ -1,22 +1,17 @@
 import { useEffect, useState } from "react";
-import { Banknote, CreditCard, Loader2, Printer, Smartphone } from "lucide-react";
+import { CreditCard, Loader2, Shield } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatNaira, type Child } from "@/lib/parent-mock";
+import { useAuth } from "@/lib/auth-context";
+import { initializeFeePayment } from "@/lib/paystack.server";
 import { useParent } from "./context";
-import { StatusPill, VerifiedBadge } from "./primitives";
-import { cn } from "@/lib/utils";
+import { VerifiedBadge } from "./primitives";
 
-type Step = "amount" | "method" | "processing" | "success" | "receipt";
-type Method = "Card" | "Bank transfer" | "USSD";
-
-const methods: { key: Method; icon: typeof CreditCard; hint: string }[] = [
-  { key: "Card", icon: CreditCard, hint: "Debit card — instant confirmation" },
-  { key: "Bank transfer", icon: Banknote, hint: "One-time account number" },
-  { key: "USSD", icon: Smartphone, hint: "Dial from any mobile phone" },
-];
+type Step = "amount" | "redirecting";
 
 export function PaymentFlow({
   child,
@@ -28,6 +23,7 @@ export function PaymentFlow({
   onOpenChange: (open: boolean) => void;
 }) {
   const { paidFor } = useParent();
+  const { session } = useAuth();
   const outstanding = Math.max(0, child.fees.termTotal - paidFor(child));
   const minimum = Math.min(
     outstanding,
@@ -36,36 +32,51 @@ export function PaymentFlow({
 
   const [step, setStep] = useState<Step>("amount");
   const [amount, setAmount] = useState(String(outstanding));
-  const [method, setMethod] = useState<Method>("Card");
-  const [reference, setReference] = useState("SPL-RCP-0000000");
 
   useEffect(() => {
     if (open) {
       setStep("amount");
       setAmount(String(outstanding));
-      setMethod("Card");
     }
   }, [open, outstanding]);
-
-  useEffect(() => {
-    if (step !== "processing") return;
-    const t = setTimeout(() => {
-      setReference(`SPL-RCP-${Math.floor(1000000 + Math.random() * 8999999)}`);
-      setStep("success");
-    }, 1400);
-    return () => clearTimeout(t);
-  }, [step, amount, child.id]);
 
   const numericAmount = Number(amount || 0);
   const tooLow = numericAmount < minimum;
   const tooHigh = numericAmount > outstanding;
+
+  async function pay() {
+    if (!session?.email || !session?.userId) {
+      toast.error("Your account isn't fully set up.");
+      return;
+    }
+    setStep("redirecting");
+    const res = await initializeFeePayment({
+      data: {
+        pupilId: child.id,
+        schoolId: child.schoolId ?? "",
+        amountNaira: numericAmount,
+        email: session.email,
+        childName: child.name,
+        paidBy: session.userId,
+      },
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      setStep("amount");
+      return;
+    }
+    // Redirect to Paystack's hosted checkout
+    window.location.href = res.authorizationUrl;
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl border-slate/20 bg-parchment sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-display text-xl text-navy">
-            {step === "receipt" ? "Payment receipt" : `Pay school fees — ${child.name}`}
+            {step === "redirecting"
+              ? "Redirecting to Paystack…"
+              : `Pay school fees — ${child.name}`}
           </DialogTitle>
         </DialogHeader>
 
@@ -124,114 +135,32 @@ export function PaymentFlow({
               ) : null}
             </div>
 
+            <div className="flex items-center gap-2 rounded-xl border border-slate/15 bg-white px-3 py-2.5">
+              <Shield className="h-4 w-4 shrink-0 text-emerald" />
+              <p className="text-xs text-slate">
+                You'll be redirected to Paystack's secure checkout to complete your payment.
+              </p>
+            </div>
+
             <Button
               className="h-12 w-full rounded-xl bg-navy text-parchment hover:bg-navy-soft"
               disabled={tooLow || tooHigh || numericAmount === 0}
-              onClick={() => setStep("method")}
+              onClick={pay}
             >
-              Continue to payment method
+              <CreditCard className="mr-2 h-4 w-4" /> Pay {formatNaira(numericAmount)} with Paystack
             </Button>
           </div>
         )}
 
-        {step === "method" && (
-          <div className="space-y-4">
-            <p className="text-sm text-slate">
-              Paying <span className="font-mono text-navy">{formatNaira(numericAmount)}</span> toward{" "}
-              {child.name}'s fees.
-            </p>
-            <div className="space-y-3">
-              {methods.map((m) => (
-                <button
-                  key={m.key}
-                  type="button"
-                  onClick={() => setMethod(m.key)}
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-xl border bg-white p-4 text-left transition-colors",
-                    method === m.key ? "border-brass ring-1 ring-brass" : "border-slate/20",
-                  )}
-                >
-                  <m.icon className="h-5 w-5 shrink-0 text-brass" />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-navy">{m.key}</span>
-                    <span className="block text-xs text-slate">{m.hint}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button
-                variant="outline"
-                className="h-12 flex-1 rounded-xl border-slate/30 text-navy"
-                onClick={() => setStep("amount")}
-              >
-                Back
-              </Button>
-              <Button
-                className="h-12 flex-1 rounded-xl bg-brass text-navy hover:bg-brass/90"
-                onClick={() => setStep("processing")}
-              >
-                Pay {formatNaira(numericAmount)}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {step === "processing" && (
-          <div className="flex flex-col items-center gap-3 py-12">
+        {step === "redirecting" && (
+          <div className="flex flex-col items-center gap-4 py-12">
             <Loader2 className="h-8 w-8 animate-spin text-brass" />
-            <p className="text-sm text-slate">Confirming your {method.toLowerCase()} payment…</p>
-          </div>
-        )}
-
-        {step === "success" && (
-          <div className="flex flex-col items-center gap-3 py-8 text-center">
-            <VerifiedBadge className="h-14 w-14" />
-            <p className="font-display text-2xl text-navy">Payment successful</p>
-            <p className="font-mono text-lg text-emerald">{formatNaira(numericAmount)}</p>
             <p className="text-sm text-slate">
-              Receipt <span className="font-mono">{reference}</span> has been issued to your email.
+              Initializing secure payment via Paystack…
             </p>
-            <div className="mt-4 flex w-full flex-col gap-2 sm:flex-row">
-              <Button
-                variant="outline"
-                className="h-12 flex-1 rounded-xl border-slate/30 text-navy"
-                onClick={() => onOpenChange(false)}
-              >
-                Back to dashboard
-              </Button>
-              <Button
-                className="h-12 flex-1 rounded-xl bg-navy text-parchment hover:bg-navy-soft"
-                onClick={() => setStep("receipt")}
-              >
-                View receipt
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {step === "receipt" && (
-          <div className="space-y-4">
-            <Receipt
-              child={child}
-              amount={numericAmount}
-              method={method}
-              reference={reference}
-              balance={Math.max(0, outstanding - numericAmount)}
-            />
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <Button
-                variant="outline"
-                className="h-12 flex-1 rounded-xl border-slate/30 text-navy"
-                onClick={() => onOpenChange(false)}
-              >
-                Close
-              </Button>
-              <Button className="h-12 flex-1 rounded-xl bg-brass text-navy hover:bg-brass/90">
-                <Printer className="mr-2 h-4 w-4" /> Download PDF
-              </Button>
-            </div>
+            <p className="text-xs text-slate">
+              You'll be redirected to Paystack's checkout page.
+            </p>
           </div>
         )}
       </DialogContent>
@@ -278,7 +207,7 @@ export function Receipt({
         ))}
       </dl>
       <div className="flex items-center justify-between gap-3 bg-parchment px-5 py-3">
-        <StatusPill label="Verified by SchoolPay Lite" tone="gold" />
+        <span className="font-mono text-xs text-slate">Verified by SchoolPay Lite</span>
       </div>
     </div>
   );

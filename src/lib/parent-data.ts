@@ -141,6 +141,7 @@ function mapPupilToChild(
 
   return {
     id: pupil.id,
+    schoolId: pupil.school_id,
     name: fullName,
     initials,
     studentId: pupil.admission_no ?? "—",

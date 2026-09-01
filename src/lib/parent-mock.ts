@@ -74,6 +74,7 @@ export type Installment = {
 
 export type Child = {
   id: string;
+  schoolId?: string;
   name: string;
   initials: string;
   studentId: string;

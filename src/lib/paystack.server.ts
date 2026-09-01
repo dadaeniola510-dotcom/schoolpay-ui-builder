@@ -124,7 +124,7 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
     const schoolId = meta.school_id ?? result.metadata?.school_id;
     const plan = meta.plan ?? result.metadata?.plan;
 
-    if (paid && schoolId && plan) {
+    if (paid && schoolId && plan && meta.payment_type !== "fees") {
       const sb = svcClient();
       const renewsOn = new Date();
       renewsOn.setMonth(renewsOn.getMonth() + 1);
@@ -140,6 +140,202 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
       );
       // Mirror into the school record so plan/status is consistent everywhere.
       await sb.from("schools").update({ plan, status: "approved" }).eq("id", schoolId);
+    }
+
+    if (paid && meta.payment_type === "fees") {
+      const sb = svcClient();
+      await confirmFeePayment(sb, result);
+    }
+
+    return { ok: true, status: result.status ?? "unknown", reference: data };
+  });
+
+/* ------------------------------------------------------------------ */
+/* Fee payments                                                        */
+/* ------------------------------------------------------------------ */
+
+export type InitFeePaymentInput = {
+  pupilId: string;
+  schoolId: string;
+  amountNaira: number;
+  email: string;
+  childName: string;
+  paidBy: string;
+};
+
+export type InitFeePaymentResult =
+  | { ok: true; authorizationUrl: string; reference: string }
+  | { ok: false; error: string };
+
+export const initializeFeePayment = createServerFn({ method: "POST" })
+  .validator((input: InitFeePaymentInput) => input)
+  .handler(async ({ data }): Promise<InitFeePaymentResult> => {
+    const secret = process.env["PAYSTACK_SECRET_KEY"];
+    if (!secret) return { ok: false, error: "Paystack is not configured." };
+
+    const sb = svcClient();
+
+    // 1. Look up the pupil to get class_id and admission_no
+    const { data: pupil, error: pupilErr } = await sb
+      .from("pupils")
+      .select("id, school_id, class_id, admission_no")
+      .eq("id", data.pupilId)
+      .single();
+    if (pupilErr || !pupil) return { ok: false, error: "Pupil not found." };
+
+    // 2. Find an existing invoice for this pupil, or create one
+    const { data: existingInvoice } = await sb
+      .from("invoices")
+      .select("id, total_kobo, paid_kobo")
+      .eq("pupil_id", data.pupilId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    let invoiceId: string;
+
+    if (existingInvoice) {
+      invoiceId = existingInvoice.id;
+    } else {
+      // Calculate total from fee_structures for the pupil's class
+      const { data: feeStructures } = await sb
+        .from("fee_structures")
+        .select("amount_kobo")
+        .eq("school_id", data.schoolId)
+        .eq("class_id", pupil.class_id);
+
+      const totalKobo = (feeStructures ?? []).reduce((sum: number, f: any) => sum + f.amount_kobo, 0);
+
+      const { data: newInvoice, error: invErr } = await sb
+        .from("invoices")
+        .insert({
+          school_id: data.schoolId,
+          pupil_id: data.pupilId,
+          reference: `INV-${pupil.admission_no ?? data.pupilId.slice(0, 8)}-${Date.now().toString(36)}`,
+          total_kobo: totalKobo,
+          paid_kobo: 0,
+          status: "unpaid",
+        })
+        .select("id")
+        .single();
+
+      if (invErr || !newInvoice) return { ok: false, error: "Could not create invoice." };
+      invoiceId = newInvoice.id;
+    }
+
+    // 3. Initialize the Paystack transaction
+    const reference = `SPL-FEE-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const amountKobo = nairaToKobo(data.amountNaira);
+
+    const suffix = process.env["BASE44_PUBLIC_HOST_SUFFIX"];
+    const callbackUrl = suffix
+      ? `https://3000-${suffix}/parent/payment-callback?reference=${reference}`
+      : `/parent/payment-callback?reference=${reference}`;
+
+    const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        email: data.email,
+        amount: amountKobo,
+        reference,
+        callback_url: callbackUrl,
+        metadata: {
+          payment_type: "fees",
+          pupil_id: data.pupilId,
+          invoice_id: invoiceId,
+          school_id: data.schoolId,
+          paid_by: data.paidBy,
+          custom_fields: [
+            { display_name: "Student", variable_name: "student", value: data.childName },
+            { display_name: "Payment Type", variable_name: "payment_type", value: "School Fees" },
+          ],
+        },
+      }),
+    });
+
+    const json: any = await res.json();
+    if (!json?.status || !json?.data?.authorization_url) {
+      return { ok: false, error: json?.message ?? "Paystack initialization failed." };
+    }
+
+    return { ok: true, authorizationUrl: json.data.authorization_url, reference };
+  });
+
+/**
+ * Shared helper — creates a payments row and updates the invoice's paid_kobo.
+ * Called from both the webhook handler and the verify function. Idempotent:
+ * if a payment with the same reference already exists, it does nothing.
+ */
+async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: any): Promise<void> {
+  const meta = eventData.metadata ?? {};
+  const reference = eventData.reference;
+  const amountKobo = eventData.amount;
+  const pupilId = meta.pupil_id;
+  const invoiceId = meta.invoice_id;
+  const schoolId = meta.school_id;
+  const paidBy = meta.paid_by ?? null;
+
+  // Idempotency: skip if already processed
+  const { data: existing } = await sb
+    .from("payments")
+    .select("id")
+    .eq("reference", reference)
+    .maybeSingle();
+  if (existing) return;
+
+  // Create payment record
+  await sb.from("payments").insert({
+    school_id: schoolId,
+    invoice_id: invoiceId,
+    pupil_id: pupilId,
+    paid_by: paidBy,
+    amount_kobo: amountKobo,
+    channel: "paystack",
+    reference: reference,
+    status: "success",
+    paid_at: eventData.paid_at ?? new Date().toISOString(),
+  });
+
+  // Update invoice paid_kobo and status
+  const { data: invoice } = await sb
+    .from("invoices")
+    .select("id, total_kobo, paid_kobo")
+    .eq("id", invoiceId)
+    .single();
+
+  if (invoice) {
+    const newPaidKobo = (invoice.paid_kobo ?? 0) + amountKobo;
+    const newStatus = newPaidKobo >= invoice.total_kobo ? "paid" : "part_paid";
+    await sb.from("invoices")
+      .update({ paid_kobo: newPaidKobo, status: newStatus })
+      .eq("id", invoiceId);
+  }
+}
+
+export const verifyFeePayment = createServerFn({ method: "POST" })
+  .validator((input: string) => input)
+  .handler(async ({ data }): Promise<VerifyResult> => {
+    const secret = process.env["PAYSTACK_SECRET_KEY"];
+    if (!secret) return { ok: false, error: "Paystack is not configured." };
+    if (!data) return { ok: false, error: "Missing payment reference." };
+
+    const res = await fetch(`${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(data)}`, {
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+    const json: any = await res.json();
+    if (!json?.status) return { ok: false, error: json?.message ?? "Verification failed." };
+
+    const result: any = json.data ?? {};
+    const paid = result.status === "success";
+    const meta = result.metadata ?? {};
+
+    if (paid && meta.payment_type === "fees") {
+      const sb = svcClient();
+      await confirmFeePayment(sb, result);
     }
 
     return { ok: true, status: result.status ?? "unknown", reference: data };
@@ -171,23 +367,27 @@ export async function handlePaystackWebhook(req: Request): Promise<Response> {
   if (event?.event === "charge.success") {
     const eventData: any = event.data ?? {};
     const meta = eventData.metadata ?? {};
-    const schoolId = meta.school_id;
-    const plan = meta.plan;
-    if (schoolId && plan) {
+
+    if (meta.payment_type === "fees") {
+      // Fee payment — create payments row, update invoice paid_kobo
+      const sb = svcClient();
+      await confirmFeePayment(sb, eventData);
+    } else if (meta.school_id && meta.plan) {
+      // Subscription payment — update subscription and school status
       const sb = svcClient();
       const renewsOn = new Date();
       renewsOn.setMonth(renewsOn.getMonth() + 1);
       await sb.from("subscriptions").upsert(
         {
-          school_id: schoolId,
-          plan,
+          school_id: meta.school_id,
+          plan: meta.plan,
           status: "active",
           amount_kobo: eventData.amount ?? 0,
           renews_on: renewsOn.toISOString().slice(0, 10),
         },
         { onConflict: "school_id" },
       );
-      await sb.from("schools").update({ plan, status: "approved" }).eq("id", schoolId);
+      await sb.from("schools").update({ plan: meta.plan, status: "approved" }).eq("id", meta.school_id);
     }
   }
 

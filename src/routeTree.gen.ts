@@ -38,6 +38,7 @@ import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
 import { Route as FinanceSettingsRouteImport } from './routes/finance.settings'
 import { Route as ParentIndexRouteImport } from './routes/parent.index'
 import { Route as ParentFeesRouteImport } from './routes/parent.fees'
+import { Route as ParentPaymentCallbackRouteImport } from './routes/parent.payment-callback'
 import { Route as ParentPlansRouteImport } from './routes/parent.plans'
 import { Route as ParentReportsRouteImport } from './routes/parent.reports'
 import { Route as ParentSchoolRouteImport } from './routes/parent.school'
@@ -218,6 +219,11 @@ const ParentIndexRoute = ParentIndexRouteImport.update({
 const ParentFeesRoute = ParentFeesRouteImport.update({
   id: '/fees',
   path: '/fees',
+  getParentRoute: () => ParentRoute,
+} as any)
+const ParentPaymentCallbackRoute = ParentPaymentCallbackRouteImport.update({
+  id: '/payment-callback',
+  path: '/payment-callback',
   getParentRoute: () => ParentRoute,
 } as any)
 const ParentPlansRoute = ParentPlansRouteImport.update({
@@ -430,6 +436,7 @@ export interface FileRoutesByFullPath {
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/parent/fees': typeof ParentFeesRoute
+  '/parent/payment-callback': typeof ParentPaymentCallbackRoute
   '/parent/plans': typeof ParentPlansRoute
   '/parent/reports': typeof ParentReportsRoute
   '/parent/school': typeof ParentSchoolRoute
@@ -490,6 +497,7 @@ export interface FileRoutesByTo {
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/parent/fees': typeof ParentFeesRoute
+  '/parent/payment-callback': typeof ParentPaymentCallbackRoute
   '/parent/plans': typeof ParentPlansRoute
   '/parent/reports': typeof ParentReportsRoute
   '/parent/school': typeof ParentSchoolRoute
@@ -558,6 +566,7 @@ export interface FileRoutesById {
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/parent/fees': typeof ParentFeesRoute
+  '/parent/payment-callback': typeof ParentPaymentCallbackRoute
   '/parent/plans': typeof ParentPlansRoute
   '/parent/reports': typeof ParentReportsRoute
   '/parent/school': typeof ParentSchoolRoute
@@ -627,6 +636,7 @@ export interface FileRouteTypes {
     | '/finance/reports'
     | '/finance/settings'
     | '/parent/fees'
+    | '/parent/payment-callback'
     | '/parent/plans'
     | '/parent/reports'
     | '/parent/school'
@@ -687,6 +697,7 @@ export interface FileRouteTypes {
     | '/finance/reports'
     | '/finance/settings'
     | '/parent/fees'
+    | '/parent/payment-callback'
     | '/parent/plans'
     | '/parent/reports'
     | '/parent/school'
@@ -754,6 +765,7 @@ export interface FileRouteTypes {
     | '/finance/reports'
     | '/finance/settings'
     | '/parent/fees'
+    | '/parent/payment-callback'
     | '/parent/plans'
     | '/parent/reports'
     | '/parent/school'
@@ -1016,6 +1028,13 @@ declare module '@tanstack/react-router' {
       path: '/fees'
       fullPath: '/parent/fees'
       preLoaderRoute: typeof ParentFeesRouteImport
+      parentRoute: typeof ParentRoute
+    }
+    '/parent/payment-callback': {
+      id: '/parent/payment-callback'
+      path: '/payment-callback'
+      fullPath: '/parent/payment-callback'
+      preLoaderRoute: typeof ParentPaymentCallbackRouteImport
       parentRoute: typeof ParentRoute
     }
     '/parent/plans': {
@@ -1316,6 +1335,7 @@ const FinanceRouteWithChildren =
 
 interface ParentRouteChildren {
   ParentFeesRoute: typeof ParentFeesRoute
+  ParentPaymentCallbackRoute: typeof ParentPaymentCallbackRoute
   ParentPlansRoute: typeof ParentPlansRoute
   ParentReportsRoute: typeof ParentReportsRoute
   ParentSchoolRoute: typeof ParentSchoolRoute
@@ -1325,6 +1345,7 @@ interface ParentRouteChildren {
 
 const ParentRouteChildren: ParentRouteChildren = {
   ParentFeesRoute: ParentFeesRoute,
+  ParentPaymentCallbackRoute: ParentPaymentCallbackRoute,
   ParentPlansRoute: ParentPlansRoute,
   ParentReportsRoute: ParentReportsRoute,
   ParentSchoolRoute: ParentSchoolRoute,
