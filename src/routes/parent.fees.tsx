@@ -70,24 +70,40 @@ function FeesPage() {
             }
           />
           <div className="overflow-hidden rounded-2xl border border-slate/15 bg-white card-elevate">
-            <ul className="divide-y divide-slate/12">
-              {child.fees.breakdown.map((line) => (
-                <li
-                  key={line.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-navy">{line.label}</p>
-                    <p className="truncate text-xs text-slate">{line.term}</p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-3">
-                    <span className="font-mono text-sm text-navy">{formatNaira(line.amount)}</span>
-                    <StatusPill label={line.status} tone={toneFor(line.status)} />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            {child.fees.breakdown.length === 0 ? (
+              <div className="p-4">
+                <EmptyState
+                  title="No fee structure set yet"
+                  body="The school has not published a fee structure for this class. Please check back later or contact the school."
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-slate/12">
+                {child.fees.breakdown.map((line) => (
+                  <li
+                    key={line.id}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-navy">{line.label}</p>
+                      <p className="truncate text-xs text-slate">{line.term}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className="font-mono text-sm text-navy">{formatNaira(line.amount)}</span>
+                      <StatusPill label={line.status} tone={toneFor(line.status)} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
+          {child.fees.breakdown.length > 0 && (
+            <p className="text-xs text-slate">
+              {child.fees.minimumPaymentPercent >= 100
+                ? "Full payment required for this class — instalments are not allowed."
+                : `Instalments allowed — minimum ${child.fees.minimumPaymentPercent}% upfront.`}
+            </p>
+          )}
         </section>
       </Reveal>
 

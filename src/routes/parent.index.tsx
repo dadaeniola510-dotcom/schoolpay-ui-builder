@@ -90,7 +90,9 @@ function ParentOverview() {
           </Button>
         </div>
         <p className="mt-3 text-xs text-parchment/55">
-          Part payment allowed from {child.fees.minimumPaymentPercent}% of the term total.
+          {child.fees.minimumPaymentPercent >= 100
+            ? "Full payment required for this class."
+            : `Part payment allowed from ${child.fees.minimumPaymentPercent}% of the term total.`}
         </p>
       </section>
 

@@ -16,6 +16,8 @@ import type {
   InvoiceRow,
   AttendanceRow,
   ReportCardRow,
+  FeeStructureRow,
+  TermRow,
 } from "./supabase-data";
 import type { Child } from "./parent-mock";
 
@@ -43,17 +45,50 @@ function mapPupilToChild(
   invoices: InvoiceRow[],
   attendance: AttendanceRow[],
   reportCards: ReportCardRow[],
+  feeStructures: FeeStructureRow[],
+  currentTermId: string | null,
 ): Child {
   const firstName = pupil.first_name ?? "";
   const lastName = pupil.last_name ?? "";
   const fullName = `${firstName} ${lastName}`.trim() || "Unknown";
   const initials = `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase() || "?";
 
-  // Fees: use the latest invoice for this pupil, fall back to 0
+  // Fees: prefer fee_structures for this class+term; fall back to invoice totals
   const pupilInvoices = invoices.filter((i) => i.pupil_id === pupil.id);
   const latestInvoice = pupilInvoices[0];
-  const termTotal = latestInvoice ? latestInvoice.total_kobo / 100 : 0;
+
+  // Filter fee structures to this pupil's class and current term
+  const classFees = feeStructures.filter(
+    (f) => f.class_id === pupil.class_id && (!currentTermId || f.term_id === currentTermId),
+  );
+
+  let termTotal: number;
+  let breakdown: { id: string; label: string; term: string; amount: number; status: "Outstanding" | "Paid" | "Partly paid" }[];
+
+  if (classFees.length > 0) {
+    termTotal = classFees.reduce((sum, f) => sum + f.amount_kobo, 0) / 100;
+    const paidAmount = latestInvoice ? latestInvoice.paid_kobo / 100 : 0;
+    const lineStatus: "Outstanding" | "Paid" | "Partly paid" =
+      paidAmount >= termTotal ? "Paid" : paidAmount > 0 ? "Partly paid" : "Outstanding";
+    const termLabel = "First Term 2026/27";
+    breakdown = classFees.map((f) => ({
+      id: f.id,
+      label: f.name ?? "Fee",
+      term: termLabel,
+      amount: f.amount_kobo / 100,
+      status: lineStatus,
+    }));
+  } else {
+    // No fee structures — fall back to invoice total
+    termTotal = latestInvoice ? latestInvoice.total_kobo / 100 : 0;
+    breakdown = [];
+  }
+
   const paid = latestInvoice ? latestInvoice.paid_kobo / 100 : 0;
+
+  // Instalment settings: compulsory = true means full payment only
+  const allowsInstalments = classFees.length > 0 && classFees.some((f) => f.compulsory === false);
+  const minimumPaymentPercent = allowsInstalments ? 50 : 100;
 
   // Payments for this pupil
   const pupilPayments = payments.filter((p) => p.pupil_id === pupil.id);
@@ -118,11 +153,11 @@ function mapPupilToChild(
     fees: {
       termTotal,
       paid,
-      minimumPaymentPercent: 30,
+      minimumPaymentPercent,
       dueDate: latestInvoice?.due_on
         ? fmtDate(latestInvoice.due_on)
         : "Not set",
-      breakdown: [],
+      breakdown,
     },
     payments: mappedPayments,
     attendance: mappedAttendance,
@@ -164,7 +199,7 @@ export function useParentChildren(
     //    for each school in parallel
     const schoolData = await Promise.all(
       schoolIds.map(async (schoolId) => {
-        const [schoolRes, classesRes, housesRes, paymentsRes, invoicesRes, attendanceRes, reportsRes] =
+        const [schoolRes, classesRes, housesRes, paymentsRes, invoicesRes, attendanceRes, reportsRes, feesRes, termsRes] =
           await Promise.all([
             sb.from("schools").select("*").eq("id", schoolId).maybeSingle(),
             sb.from("classes").select("*").eq("school_id", schoolId),
@@ -173,7 +208,12 @@ export function useParentChildren(
             sb.from("invoices").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
             sb.from("attendance").select("*").eq("school_id", schoolId).order("on_date", { ascending: false }).limit(200),
             sb.from("report_cards").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
+            sb.from("fee_structures").select("*").eq("school_id", schoolId),
+            sb.from("terms").select("*").eq("school_id", schoolId),
           ]);
+
+        const terms = (termsRes.data as TermRow[]) ?? [];
+        const currentTerm = terms.find((t) => t.is_current) ?? null;
 
         return {
           schoolId,
@@ -184,6 +224,8 @@ export function useParentChildren(
           invoices: (invoicesRes.data as InvoiceRow[]) ?? [],
           attendance: (attendanceRes.data as AttendanceRow[]) ?? [],
           reportCards: (reportsRes.data as ReportCardRow[]) ?? [],
+          feeStructures: (feesRes.data as FeeStructureRow[]) ?? [],
+          currentTermId: currentTerm?.id ?? null,
         };
       }),
     );
@@ -207,6 +249,8 @@ export function useParentChildren(
         sd?.invoices ?? [],
         sd?.attendance ?? [],
         sd?.reportCards ?? [],
+        sd?.feeStructures ?? [],
+        sd?.currentTermId ?? null,
       );
     });
   }, [userId]);
