@@ -67,17 +67,20 @@ export const createStudentAccountServer = createServerFn({ method: "POST" })
     const user = userData?.user;
 
     if (createError || !user) {
-      if (
-        createError.message.includes("already been registered") ||
-        createError.message.includes("already exists") ||
-        createError.message.includes("User already registered")
-      ) {
-        return {
-          ok: false,
-          error: "A student account already exists for this Student ID.",
-        };
+      if (createError) {
+        if (
+          createError.message.includes("already been registered") ||
+          createError.message.includes("already exists") ||
+          createError.message.includes("User already registered")
+        ) {
+          return {
+            ok: false,
+            error: "A student account already exists for this Student ID.",
+          };
+        }
+        return { ok: false, error: createError.message };
       }
-      return { ok: false, error: createError.message };
+      return { ok: false, error: "Failed to create student account." };
     }
 
     // 2. Link the pupil record to the auth user
@@ -142,25 +145,29 @@ export const signUpParentServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<SignUpParentResult> => {
     const sb = svcClient();
 
-    const { data: user, error: createError } = await sb.auth.admin.createUser({
+    const { data: userData, error: createError } = await sb.auth.admin.createUser({
       email: data.email,
       password: data.password,
       email_confirm: true,
       user_metadata: { full_name: data.name, role: "parent" },
     });
+    const user = userData?.user;
 
-    if (createError) {
-      if (
-        createError.message.includes("already been registered") ||
-        createError.message.includes("already exists") ||
-        createError.message.includes("User already registered")
-      ) {
-        return {
-          ok: false,
-          error: "An account with this email already exists. Try signing in instead.",
-        };
+    if (createError || !user) {
+      if (createError) {
+        if (
+          createError.message.includes("already been registered") ||
+          createError.message.includes("already exists") ||
+          createError.message.includes("User already registered")
+        ) {
+          return {
+            ok: false,
+            error: "An account with this email already exists. Try signing in instead.",
+          };
+        }
+        return { ok: false, error: createError.message };
       }
-      return { ok: false, error: createError.message };
+      return { ok: false, error: "Failed to create user account." };
     }
 
     // Assign parent role (UPDATE trigger-created rows, then INSERT if none)
