@@ -19,6 +19,7 @@ type ParentContextValue = {
   recordMockPayment: (childId: string, amount: number) => void;
   paidFor: (child: Child) => number;
   loading: boolean;
+  reloadChildren: () => void;
 };
 
 const ParentContext = createContext<ParentContextValue | null>(null);
@@ -83,8 +84,9 @@ export function ParentProvider({ children }: { children: ReactNode }) {
           return { ...prev, [childId]: Math.min(cap, base + amount) };
         }),
       loading,
+      reloadChildren,
     };
-  }, [realChildren, effectiveChildId, paidOverride, loading]);
+  }, [realChildren, effectiveChildId, paidOverride, loading, reloadChildren]);
 
   return (
     <ParentContext.Provider value={value}>{children}</ParentContext.Provider>

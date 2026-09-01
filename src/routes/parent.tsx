@@ -9,6 +9,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/sonner";
 import { ParentProvider, useParent } from "@/components/parent/context";
 import { AddChildDialog } from "@/components/parent/add-child-dialog";
 import { VerifiedBadge } from "@/components/parent/primitives";
@@ -46,6 +47,7 @@ const nav = [
 
 function ParentLayout() {
   return (
+    <>
     <RoleGuard allowed={["parent"]} loginPath="/login">
       <ParentProvider>
         <div className="min-h-screen bg-parchment text-navy">
@@ -107,6 +109,8 @@ function ParentLayout() {
       </div>
       </ParentProvider>
     </RoleGuard>
+    <Toaster />
+    </>
   );
 }
 

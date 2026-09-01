@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { VerifiedBadge } from "@/components/VerifiedBadgeTeacher";
+import { Toaster } from "@/components/ui/sonner";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { useApp } from "@/lib/app-state";
 import { useAuth } from "@/lib/auth-context";
@@ -72,6 +73,7 @@ function TeacherLayout() {
     exact ? pathname === to || pathname === `${to}/` : pathname.startsWith(to);
 
   return (
+    <>
     <RoleGuard allowed={["teacher"]} loginPath="/login">
     <div className="min-h-screen bg-parchment">
       {/* Mobile top bar */}
@@ -154,5 +156,7 @@ function TeacherLayout() {
       </main>
     </div>
     </RoleGuard>
+    <Toaster />
+    </>
   );
 }
