@@ -75,7 +75,7 @@ function PupilsPage() {
   const [query, setQuery] = useState("");
   const [newFirst, setNewFirst] = useState("");
   const [newLast, setNewLast] = useState("");
-  const [newClass, setNewClass] = useState("");
+  const [newClassId, setNewClassId] = useState("");
   const [created, setCreated] = useState<PupilView | null>(null);
   const [credentials, setCredentials] = useState<{ id: string; password: string } | null>(null);
   const [creating, setCreating] = useState(false);
