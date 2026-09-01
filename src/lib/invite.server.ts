@@ -96,7 +96,7 @@ export const acceptInviteServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<AcceptInviteResult> => {
     const sb = svcClient();
 
-    const { data: user, error: createError } = await sb.auth.admin.createUser({
+    const { data: userData, error: createError } = await sb.auth.admin.createUser({
       email: data.email,
       password: data.password,
       email_confirm: true,
@@ -106,8 +106,9 @@ export const acceptInviteServer = createServerFn({ method: "POST" })
         school_id: data.schoolId,
       },
     });
+    const user = userData?.user;
 
-    if (createError) {
+    if (createError || !user) {
       if (
         createError.message.includes("already been registered") ||
         createError.message.includes("already exists") ||

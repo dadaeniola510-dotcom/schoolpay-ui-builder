@@ -53,7 +53,7 @@ export const createStudentAccountServer = createServerFn({ method: "POST" })
     const fullName = `${data.firstName} ${data.lastName}`.trim();
 
     // 1. Create auth user (auto-confirmed, no email sent)
-    const { data: user, error: createError } = await sb.auth.admin.createUser({
+    const { data: userData, error: createError } = await sb.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
@@ -64,8 +64,9 @@ export const createStudentAccountServer = createServerFn({ method: "POST" })
         admission_no: data.admissionNo,
       },
     });
+    const user = userData?.user;
 
-    if (createError) {
+    if (createError || !user) {
       if (
         createError.message.includes("already been registered") ||
         createError.message.includes("already exists") ||
