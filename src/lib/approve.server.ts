@@ -8,6 +8,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
 import type { PricingTier } from "./pricing";
+import { seedDefaultClasses } from "./classes.server";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";

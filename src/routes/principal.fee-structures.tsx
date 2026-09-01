@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Plus, Trash2, Save } from "lucide-react";
@@ -31,11 +31,27 @@ type LineItem = { id: string; label: string; amount: number };
 function FeeStructuresPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
-  const { data: classes } = useClasses(schoolId);
+  const { data: classes, reload: reloadClasses } = useClasses(schoolId);
   const { data: feeStructures, loading } = useFeeStructures(schoolId);
 
   const classList = classes ?? [];
   const structures = feeStructures ?? [];
+
+  // Auto-seed default Nigerian classes if the school has none yet
+  const seedingRef = useRef(false);
+  useEffect(() => {
+    if (!schoolId || classes === null || seedingRef.current) return;
+    if (classes.length > 0) return;
+    seedingRef.current = true;
+    seedDefaultClassesServer({ data: { schoolId } }).then((res) => {
+      if (res.ok) {
+        reloadClasses();
+      } else {
+        toast.error("Could not initialise classes: " + res.error);
+        seedingRef.current = false;
+      }
+    });
+  }, [schoolId, classes, reloadClasses]);
 
   const [className, setClassName] = useState("");
   const [items, setItems] = useState<LineItem[]>([{ id: "n1", label: "Tuition", amount: 0 }]);
