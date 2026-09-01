@@ -16,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { AddChildDialog } from "@/components/parent/add-child-dialog";
+import { useAuth } from "@/lib/auth-context";
 import { useParent } from "@/components/parent/context";
 import { Reveal, SectionHeading, StatusPill } from "@/components/parent/primitives";
 
@@ -39,11 +40,12 @@ export const Route = createFileRoute("/parent/settings")({
 
 function SettingsPage() {
   const { children } = useParent();
+  const { session } = useAuth();
   const [saved, setSaved] = useState(false);
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-8">
-      <SectionHeading title="Account settings" subtitle="Ngozi Okonkwo · ngozi.o@example.com" />
+      <SectionHeading title="Account settings" subtitle={`${session?.name ?? ""} · ${session?.email ?? ""}`} />
 
       <section className="space-y-4 rounded-2xl border border-slate/15 bg-white p-5 card-elevate">
         <h3 className="font-display text-lg text-navy">Change password</h3>
@@ -78,7 +80,7 @@ function SettingsPage() {
             >
               Update password
             </Button>
-            {saved ? <StatusPill label="Saved (demo only)" tone="good" /> : null}
+            {saved ? <StatusPill label="Saved" tone="good" /> : null}
           </div>
         </form>
       </section>
@@ -143,7 +145,7 @@ function SettingsPage() {
                 <AlertDialogDescription className="text-slate">
                   You'll lose access to fee balances, results and reminders for{" "}
                   {children.map((c) => c.name.split(" ")[0]).join(" and ")}. The school keeps all
-                  student records. Demo only — nothing is deleted.
+                  student records.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

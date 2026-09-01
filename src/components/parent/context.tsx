@@ -15,8 +15,6 @@ type ParentContextValue = {
   activeChild: Child;
   activeChildId: string;
   setActiveChildId: (id: string) => void;
-  paidOverride: Record<string, number>;
-  recordMockPayment: (childId: string, amount: number) => void;
   paidFor: (child: Child) => number;
   loading: boolean;
   reloadChildren: () => void;
@@ -52,7 +50,6 @@ export function ParentProvider({ children }: { children: ReactNode }) {
   const { children: realChildren, loading, reload: reloadChildren } = useParentChildren(session?.userId);
 
   const [activeChildId, setActiveChildId] = useState<string>("");
-  const [paidOverride, setPaidOverride] = useState<Record<string, number>>({});
 
   // Keep activeChildId valid as children load/change
   const effectiveChildId =
@@ -66,27 +63,18 @@ export function ParentProvider({ children }: { children: ReactNode }) {
       realChildren[0] ??
       EMPTY_CHILD;
 
-    const paidFor = (child: Child) =>
-      paidOverride[child.id] ?? child.fees.paid;
+    const paidFor = (child: Child) => child.fees.paid;
 
     return {
       children: realChildren,
       activeChild,
       activeChildId: effectiveChildId,
       setActiveChildId,
-      paidOverride,
       paidFor,
-      recordMockPayment: (childId, amount) =>
-        setPaidOverride((prev) => {
-          const child = realChildren.find((c) => c.id === childId);
-          const base = prev[childId] ?? child?.fees.paid ?? 0;
-          const cap = child?.fees.termTotal ?? Number.MAX_SAFE_INTEGER;
-          return { ...prev, [childId]: Math.min(cap, base + amount) };
-        }),
       loading,
       reloadChildren,
     };
-  }, [realChildren, effectiveChildId, paidOverride, loading, reloadChildren]);
+  }, [realChildren, effectiveChildId, loading, reloadChildren]);
 
   return (
     <ParentContext.Provider value={value}>{children}</ParentContext.Provider>

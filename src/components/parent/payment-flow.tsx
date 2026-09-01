@@ -27,7 +27,7 @@ export function PaymentFlow({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { paidFor, recordMockPayment } = useParent();
+  const { paidFor } = useParent();
   const outstanding = Math.max(0, child.fees.termTotal - paidFor(child));
   const minimum = Math.min(
     outstanding,
@@ -51,11 +51,10 @@ export function PaymentFlow({
     if (step !== "processing") return;
     const t = setTimeout(() => {
       setReference(`SPL-RCP-${Math.floor(1000000 + Math.random() * 8999999)}`);
-      recordMockPayment(child.id, Number(amount));
       setStep("success");
     }, 1400);
     return () => clearTimeout(t);
-  }, [step, amount, child.id, recordMockPayment]);
+  }, [step, amount, child.id]);
 
   const numericAmount = Number(amount || 0);
   const tooLow = numericAmount < minimum;
@@ -160,9 +159,7 @@ export function PaymentFlow({
                 </button>
               ))}
             </div>
-            <p className="text-xs text-slate">
-              Demo only — no live payment is initiated and no card details are collected.
-            </p>
+
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button
                 variant="outline"
@@ -282,7 +279,6 @@ export function Receipt({
       </dl>
       <div className="flex items-center justify-between gap-3 bg-parchment px-5 py-3">
         <StatusPill label="Verified by SchoolPay Lite" tone="gold" />
-        <span className="font-mono text-xs text-slate">Demo receipt</span>
       </div>
     </div>
   );

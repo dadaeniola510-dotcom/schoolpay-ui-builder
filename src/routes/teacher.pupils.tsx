@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth-context";
-import { useAsync } from "@/lib/supabase-data";
+import { useAsync, useClasses } from "@/lib/supabase-data";
 import { getSupabase } from "@/lib/supabase";
 import { createStudentAccountServer } from "@/lib/student.server";
 
@@ -80,6 +80,8 @@ function PupilsPage() {
   const [credentials, setCredentials] = useState<{ id: string; password: string } | null>(null);
   const [creating, setCreating] = useState(false);
 
+  const { data: schoolClasses } = useClasses(schoolId);
+
   const parentSignupLink =
     typeof window !== "undefined" ? `${window.location.origin}/parent-signup` : "";
 
@@ -106,6 +108,10 @@ function PupilsPage() {
       toast.error("Enter the pupil's first name.");
       return;
     }
+    if (!newClassId) {
+      toast.error("Select a class for the pupil.");
+      return;
+    }
     const sb = getSupabase();
     if (!sb || !schoolId) {
       toast.error("Database not configured.");
@@ -125,6 +131,7 @@ function PupilsPage() {
         first_name: newFirst.trim(),
         last_name: newLast.trim(),
         admission_no: admissionNo,
+        class_id: newClassId,
         active: true,
       })
       .select("id, admission_no, first_name, last_name, parent_id")
@@ -133,18 +140,20 @@ function PupilsPage() {
       toast.error(error.message);
       return;
     }
+    const selectedClass = (schoolClasses ?? []).find((c) => c.id === newClassId);
     const pupil: PupilView = {
       id: data.id,
       admission_no: data.admission_no,
       first_name: data.first_name,
       last_name: data.last_name,
-      class_name: newClass || null,
+      class_name: selectedClass?.name ?? null,
       house_name: null,
       parent_id: data.parent_id,
     };
     setCreated(pupil);
     setNewFirst("");
     setNewLast("");
+    setNewClassId("");
     toast.success("Pupil added", { description: `${pupil.first_name} · ${pupil.admission_no}` });
 
     // Create the student auth account (synthetic email + auto-generated password)
@@ -210,13 +219,19 @@ function PupilsPage() {
             />
           </div>
           <div>
-            <Label className="text-xs text-slate-muted">Class (optional)</Label>
-            <Input
-              value={newClass}
-              onChange={(e) => setNewClass(e.target.value)}
-              placeholder="e.g. Primary 5A"
-              className="mt-2 bg-parchment/60"
-            />
+            <Label className="text-xs text-slate-muted">Class *</Label>
+            <Select value={newClassId} onValueChange={setNewClassId}>
+              <SelectTrigger className="mt-2 bg-parchment/60">
+                <SelectValue placeholder="Select class" />
+              </SelectTrigger>
+              <SelectContent>
+                {(schoolClasses ?? []).map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <Button onClick={addPupil} className="bg-ink-navy hover:bg-ink-navy-soft">
             Add pupil

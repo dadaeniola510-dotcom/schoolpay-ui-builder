@@ -13,7 +13,7 @@ import {
   SectionHeading,
   StatusPill,
 } from "@/components/parent/primitives";
-import { formatNaira, savingsGoal } from "@/lib/parent-mock";
+import { formatNaira } from "@/lib/parent-mock";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/parent/plans")({
@@ -165,19 +165,14 @@ function PlansPage() {
                 <PiggyBank className="h-5 w-5 shrink-0 text-emerald" /> Save for next term
               </p>
               <p className="mt-1 text-sm text-slate">
-                {savingsGoal.label} — target{" "}
-                <span className="font-mono text-navy">{formatNaira(savingsGoal.target)}</span>. We
-                nudge you on the {savingsGoal.reminderDay} to set aside{" "}
-                <span className="font-mono text-navy">{formatNaira(savingsGoal.suggested)}</span>.
-                Reminder only — no money is collected or held.
+                Set a savings target for next term's fees. We'll nudge you with a reminder — no money is collected or held.
               </p>
             </div>
             <Switch checked={savingsOn} onCheckedChange={setSavingsOn} className="shrink-0" />
           </div>
           {savingsOn ? (
             <p className="mt-4 flex items-center gap-2 rounded-xl bg-emerald/10 px-3 py-2 text-sm text-emerald">
-              <Bell className="h-4 w-4 shrink-0" /> Reminders on — first nudge on the{" "}
-              {savingsGoal.reminderDay}.
+              <Bell className="h-4 w-4 shrink-0" /> Savings reminders are on.
             </p>
           ) : null}
         </section>

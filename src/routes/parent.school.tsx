@@ -1,12 +1,8 @@
-import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Shield } from "lucide-react";
-import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useParent } from "@/components/parent/context";
 import { EmptyState, Reveal, SectionHeading, StatusPill } from "@/components/parent/primitives";
-import { houseLeaderboard } from "@/lib/parent-mock";
-import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/parent/school")({
   head: () => ({
@@ -28,7 +24,6 @@ export const Route = createFileRoute("/parent/school")({
 
 function SchoolPage() {
   const { activeChild: child } = useParent();
-  const [houseEnabled, setHouseEnabled] = useState(child.houseSystemEnabled);
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
@@ -162,52 +157,34 @@ function SchoolPage() {
               <p className="flex items-center gap-2 font-medium text-navy">
                 <Shield className="h-4 w-4 shrink-0 text-brass" /> House system
               </p>
-              <p className="text-xs text-slate">Mock school setting — toggle to preview both states.</p>
+              <p className="text-xs text-slate">{child.houseSystemEnabled ? "Enabled by your school." : "Not enabled by your school."}</p>
             </div>
-            <Switch checked={houseEnabled} onCheckedChange={setHouseEnabled} className="shrink-0" />
           </div>
 
-          {!houseEnabled ? (
+          {!child.houseSystemEnabled ? (
             <EmptyState
               title="House system is off"
               body="This school has not turned on houses. When they do, your child's house and the leaderboard appear here."
             />
-          ) : (
+          ) : child.house ? (
             <Reveal>
               <div className="space-y-4">
                 <div className="rounded-2xl bg-navy p-5 text-parchment card-elevate">
                   <p className="text-xs uppercase tracking-[0.18em] text-parchment/60">
                     {child.name.split(" ")[0]}'s house
                   </p>
-                  <p className="mt-1 font-display text-2xl">{child.house?.name ?? "Kano House"}</p>
+                  <p className="mt-1 font-display text-2xl">{child.house.name}</p>
                   <p className="mt-1 font-mono text-sm text-brass">
-                    {(child.house?.points ?? 1840).toLocaleString("en-NG")} points · rank{" "}
-                    {child.house?.rank ?? 1}
+                    {child.house.points.toLocaleString("en-NG")} points
                   </p>
-                </div>
-                <div className="overflow-hidden rounded-2xl border border-slate/15 bg-white card-elevate">
-                  <ul className="divide-y divide-slate/12">
-                    {houseLeaderboard.map((h) => (
-                      <li
-                        key={h.name}
-                        className={cn(
-                          "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3.5",
-                          h.name === child.house?.name && "bg-brass/10",
-                        )}
-                      >
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-parchment font-mono text-xs text-navy">
-                          {h.rank}
-                        </span>
-                        <span className="truncate text-sm font-medium text-navy">{h.name}</span>
-                        <span className="font-mono text-sm text-slate">
-                          {h.points.toLocaleString("en-NG")}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
                 </div>
               </div>
             </Reveal>
+          ) : (
+            <EmptyState
+              title="No house assigned"
+              body="Your school has houses enabled but your child hasn't been assigned to one yet."
+            />
           )}
         </TabsContent>
       </Tabs>
