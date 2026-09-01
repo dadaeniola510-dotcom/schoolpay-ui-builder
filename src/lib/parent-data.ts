@@ -53,6 +53,17 @@ function mapPupilToChild(
   const fullName = `${firstName} ${lastName}`.trim() || "Unknown";
   const initials = `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase() || "?";
 
+  // Payments for this pupil — computed FIRST so that paid, outstanding, and
+  // lastPayment all derive from the SAME source (the payments table). This
+  // prevents the contradiction where "Paid ₦0" appears alongside a real
+  // "Last payment ₦15,000,000" — which happened because paid was previously
+  // read from invoices.paid_kobo (updated in a separate step from the
+  // payments row, so the two could be out of sync).
+  const pupilPayments = payments.filter((p) => p.pupil_id === pupil.id);
+  const paid = pupilPayments
+    .filter((p) => p.status === "success")
+    .reduce((sum, p) => sum + p.amount_kobo, 0) / 100;
+
   // Fees: prefer fee_structures for this class+term; fall back to invoice totals
   const pupilInvoices = invoices.filter((i) => i.pupil_id === pupil.id);
   const latestInvoice = pupilInvoices[0];
@@ -67,9 +78,8 @@ function mapPupilToChild(
 
   if (classFees.length > 0) {
     termTotal = classFees.reduce((sum, f) => sum + f.amount_kobo, 0) / 100;
-    const paidAmount = latestInvoice ? latestInvoice.paid_kobo / 100 : 0;
     const lineStatus: "Outstanding" | "Paid" | "Partly paid" =
-      paidAmount >= termTotal ? "Paid" : paidAmount > 0 ? "Partly paid" : "Outstanding";
+      paid >= termTotal ? "Paid" : paid > 0 ? "Partly paid" : "Outstanding";
     const termLabel = "First Term 2026/27";
     breakdown = classFees.map((f) => ({
       id: f.id,
@@ -84,14 +94,10 @@ function mapPupilToChild(
     breakdown = [];
   }
 
-  const paid = latestInvoice ? latestInvoice.paid_kobo / 100 : 0;
-
   // Instalment settings: compulsory = true means full payment only
   const allowsInstalments = classFees.length > 0 && classFees.some((f) => f.compulsory === false);
   const minimumPaymentPercent = allowsInstalments ? 50 : 100;
 
-  // Payments for this pupil
-  const pupilPayments = payments.filter((p) => p.pupil_id === pupil.id);
   const mappedPayments = pupilPayments.map((p) => ({
     id: p.id,
     reference: p.reference ?? "—",

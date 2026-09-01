@@ -57,6 +57,7 @@ import { Route as PrincipalReportCardsRouteImport } from './routes/principal.rep
 import { Route as PrincipalSettingsRouteImport } from './routes/principal.settings'
 import { Route as PrincipalSubscriptionPaymentRouteImport } from './routes/principal.subscription-payment'
 import { Route as PrincipalTeachersRouteImport } from './routes/principal.teachers'
+import { Route as ReceiptPaymentIdRouteImport } from './routes/receipt.$paymentId'
 import { Route as StudentIndexRouteImport } from './routes/student.index'
 import { Route as StudentAiAssistantRouteImport } from './routes/student.ai-assistant'
 import { Route as StudentAssignmentsRouteImport } from './routes/student.assignments'
@@ -318,6 +319,11 @@ const PrincipalTeachersRoute = PrincipalTeachersRouteImport.update({
   path: '/teachers',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const ReceiptPaymentIdRoute = ReceiptPaymentIdRouteImport.update({
+  id: '/receipt/$paymentId',
+  path: '/receipt/$paymentId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const StudentIndexRoute = StudentIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -454,6 +460,7 @@ export interface FileRoutesByFullPath {
   '/principal/settings': typeof PrincipalSettingsRoute
   '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
+  '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/calculator': typeof StudentCalculatorRoute
@@ -515,6 +522,7 @@ export interface FileRoutesByTo {
   '/principal/settings': typeof PrincipalSettingsRoute
   '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
+  '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/calculator': typeof StudentCalculatorRoute
@@ -584,6 +592,7 @@ export interface FileRoutesById {
   '/principal/settings': typeof PrincipalSettingsRoute
   '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
+  '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/calculator': typeof StudentCalculatorRoute
@@ -654,6 +663,7 @@ export interface FileRouteTypes {
     | '/principal/settings'
     | '/principal/subscription-payment'
     | '/principal/teachers'
+    | '/receipt/$paymentId'
     | '/student/ai-assistant'
     | '/student/assignments'
     | '/student/calculator'
@@ -715,6 +725,7 @@ export interface FileRouteTypes {
     | '/principal/settings'
     | '/principal/subscription-payment'
     | '/principal/teachers'
+    | '/receipt/$paymentId'
     | '/student/ai-assistant'
     | '/student/assignments'
     | '/student/calculator'
@@ -783,6 +794,7 @@ export interface FileRouteTypes {
     | '/principal/settings'
     | '/principal/subscription-payment'
     | '/principal/teachers'
+    | '/receipt/$paymentId'
     | '/student/ai-assistant'
     | '/student/assignments'
     | '/student/calculator'
@@ -823,6 +835,7 @@ export interface RootRouteChildren {
   WaitingRoomRoute: typeof WaitingRoomRoute
   DashboardOwnerRoute: typeof DashboardOwnerRouteWithChildren
   DashboardSuperAdminRoute: typeof DashboardSuperAdminRoute
+  ReceiptPaymentIdRoute: typeof ReceiptPaymentIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1163,6 +1176,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalTeachersRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/receipt/$paymentId': {
+      id: '/receipt/$paymentId'
+      path: '/receipt/$paymentId'
+      fullPath: '/receipt/$paymentId'
+      preLoaderRoute: typeof ReceiptPaymentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/student/': {
       id: '/student/'
       path: '/'
@@ -1474,6 +1494,7 @@ const rootRouteChildren: RootRouteChildren = {
   WaitingRoomRoute: WaitingRoomRoute,
   DashboardOwnerRoute: DashboardOwnerRouteWithChildren,
   DashboardSuperAdminRoute: DashboardSuperAdminRoute,
+  ReceiptPaymentIdRoute: ReceiptPaymentIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

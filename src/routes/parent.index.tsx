@@ -110,12 +110,27 @@ function ParentOverview() {
             value={latestReport ? `${latestReport.term} · ${latestReport.average}%` : "Not published"}
             to="/parent/reports"
           />
-          <QuickCard
-            icon={<ReceiptIcon className="h-4 w-4" />}
-            label="Last payment"
-            value={lastPayment ? formatNaira(lastPayment.amount) : "No payments yet"}
-            to="/parent/fees"
-          />
+          {lastPayment && lastPayment.status === "Successful" ? (
+            <Link
+              to="/receipt/$paymentId"
+              params={{ paymentId: lastPayment.id }}
+              className="block rounded-2xl border border-slate/15 bg-white p-4 transition-shadow card-elevate hover:shadow-lg"
+            >
+              <span className="flex items-center gap-2 text-xs uppercase tracking-wide text-slate">
+                <span className="text-brass"><ReceiptIcon className="h-4 w-4" /></span>
+                Last payment
+              </span>
+              <span className="mt-2 block font-mono text-lg text-navy">{formatNaira(lastPayment.amount)}</span>
+              <span className="mt-1 block text-xs text-brass">View receipt →</span>
+            </Link>
+          ) : (
+            <QuickCard
+              icon={<ReceiptIcon className="h-4 w-4" />}
+              label="Last payment"
+              value={lastPayment ? formatNaira(lastPayment.amount) : "No payments yet"}
+              to="/parent/fees"
+            />
+          )}
         </div>
       </Reveal>
 

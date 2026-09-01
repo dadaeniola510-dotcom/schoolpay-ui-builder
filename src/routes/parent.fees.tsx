@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useParent } from "@/components/parent/context";
 import { PaymentFlow } from "@/components/parent/payment-flow";
@@ -140,6 +141,15 @@ function FeesPage() {
                     <div className="flex shrink-0 items-center gap-3">
                       <span className="font-mono text-sm text-emerald">{formatNaira(p.amount)}</span>
                       <StatusPill label={p.status} tone={p.status === "Successful" ? "good" : "warn"} />
+                      {p.status === "Successful" && (
+                        <Link
+                          to="/receipt/$paymentId"
+                          params={{ paymentId: p.id }}
+                          className="flex items-center gap-1 rounded-lg border border-slate/20 px-2 py-1 text-xs text-navy transition-colors hover:bg-slate/5"
+                        >
+                          <Download className="h-3 w-3" /> Receipt
+                        </Link>
+                      )}
                     </div>
                   </li>
                 ))}
