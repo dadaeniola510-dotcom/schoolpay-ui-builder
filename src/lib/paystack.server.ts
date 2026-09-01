@@ -223,7 +223,14 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
       invoiceId = newInvoice.id;
     }
 
-    // 3. Initialize the Paystack transaction
+    // 3. Look up the school's Paystack subaccount code (if configured)
+    const { data: school } = await sb.from("schools")
+      .select("paystack_subaccount_code")
+      .eq("id", data.schoolId)
+      .maybeSingle();
+    const subaccountCode = school?.paystack_subaccount_code ?? null;
+
+    // 4. Initialize the Paystack transaction
     const reference = `SPL-FEE-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const amountKobo = nairaToKobo(data.amountNaira);
 
@@ -243,6 +250,7 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
         amount: amountKobo,
         reference,
         callback_url: callbackUrl,
+        ...(subaccountCode ? { subaccount: subaccountCode } : {}),
         metadata: {
           payment_type: "fees",
           pupil_id: data.pupilId,
@@ -323,22 +331,83 @@ export const verifyFeePayment = createServerFn({ method: "POST" })
     if (!secret) return { ok: false, error: "Paystack is not configured." };
     if (!data) return { ok: false, error: "Missing payment reference." };
 
-    const res = await fetch(`${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(data)}`, {
-      headers: { Authorization: `Bearer ${secret}` },
+    try {
+      const res = await fetch(`${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(data)}`, {
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      const json: any = await res.json();
+      if (!json?.status) return { ok: false, error: json?.message ?? "Verification failed." };
+
+      const result: any = json.data ?? {};
+      const paid = result.status === "success";
+      const meta = result.metadata ?? {};
+
+      if (paid && meta.payment_type === "fees") {
+        const sb = svcClient();
+        await confirmFeePayment(sb, result);
+      }
+
+      return { ok: true, status: result.status ?? "unknown", reference: data };
+    } catch (err: any) {
+      console.error("verifyFeePayment error:", err?.message ?? err);
+      return { ok: false, error: err?.message ?? "Verification failed unexpectedly." };
+    }
+  });
+
+/* ------------------------------------------------------------------ */
+/* Subaccount creation (per-school settlement)                         */
+/* ------------------------------------------------------------------ */
+
+export type CreateSubaccountInput = {
+  schoolId: string;
+  bankName: string;
+  accountNumber: string;
+  businessName: string;
+};
+
+export type CreateSubaccountResult =
+  | { ok: true; subaccountCode: string }
+  | { ok: false; error: string };
+
+export const createPaystackSubaccount = createServerFn({ method: "POST" })
+  .validator((input: CreateSubaccountInput) => input)
+  .handler(async ({ data }): Promise<CreateSubaccountResult> => {
+    const secret = process.env["PAYSTACK_SECRET_KEY"];
+    if (!secret) return { ok: false, error: "Paystack is not configured." };
+
+    const res = await fetch(`${PAYSTACK_BASE}/subaccount`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        business_name: data.businessName,
+        settlement_bank: data.bankName,
+        account_number: data.accountNumber,
+        percentage_charge: 0,
+      }),
     });
     const json: any = await res.json();
-    if (!json?.status) return { ok: false, error: json?.message ?? "Verification failed." };
-
-    const result: any = json.data ?? {};
-    const paid = result.status === "success";
-    const meta = result.metadata ?? {};
-
-    if (paid && meta.payment_type === "fees") {
-      const sb = svcClient();
-      await confirmFeePayment(sb, result);
+    if (!json?.status || !json?.data?.subaccount_code) {
+      return { ok: false, error: json?.message ?? "Subaccount creation failed." };
     }
 
-    return { ok: true, status: result.status ?? "unknown", reference: data };
+    const sb = svcClient();
+    const { error } = await sb.from("schools")
+      .update({
+        paystack_subaccount_code: json.data.subaccount_code,
+        settlement_bank: data.bankName,
+        account_number: data.accountNumber,
+      })
+      .eq("id", data.schoolId);
+
+    if (error) {
+      console.error("Failed to store subaccount code:", error.message);
+      return { ok: false, error: "Subaccount created but could not save to school record." };
+    }
+
+    return { ok: true, subaccountCode: json.data.subaccount_code };
   });
 
 /**

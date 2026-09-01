@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Eye, EyeOff, ShieldAlert, KeyRound } from "lucide-react";
+import { Eye, EyeOff, ShieldAlert, KeyRound, Building2, Loader2, CheckCircle2 } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, Pill } from "@/components/dashboard/primitives";
@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useAuth } from "@/lib/auth-context";
 import { useSchool } from "@/lib/supabase-data";
+import { createPaystackSubaccount } from "@/lib/paystack.server";
 
 export const Route = createFileRoute("/principal/settings")({
   head: () => ({
@@ -52,11 +53,47 @@ function PasswordField({ label, value, onChange }: { label: string; value: strin
 
 function SettingsPage() {
   const { session } = useAuth();
-  const { data: school } = useSchool(session?.schoolId ?? null);
+  const { data: school, reload: reloadSchool } = useSchool(session?.schoolId ?? null);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [confirmSchoolName, setConfirmSchoolName] = useState("");
+
+  // Settlement account state
+  const [bankName, setBankName] = useState("");
+  const [accountNumber, setAccountNumber] = useState("");
+  const [savingBank, setSavingBank] = useState(false);
+
+  const subaccountReady = !!school?.paystack_subaccount_code;
+
+  async function saveSettlementAccount() {
+    if (!session?.schoolId || !bankName.trim() || !accountNumber.trim()) {
+      toast.error("Enter your bank name and account number.");
+      return;
+    }
+    if (accountNumber.replace(/\D/g, "").length !== 10) {
+      toast.error("Account number must be 10 digits.");
+      return;
+    }
+    setSavingBank(true);
+    const res = await createPaystackSubaccount({
+      data: {
+        schoolId: session.schoolId,
+        bankName: bankName.trim(),
+        accountNumber: accountNumber.replace(/\D/g, ""),
+        businessName: school?.name ?? "School",
+      },
+    });
+    setSavingBank(false);
+    if (res.ok) {
+      toast.success("Settlement account linked — payments will route to your bank.");
+      setBankName("");
+      setAccountNumber("");
+      reloadSchool();
+    } else {
+      toast.error(res.error);
+    }
+  }
 
   const passwordsMatch = next.length > 0 && next === confirm;
   const showMismatch = confirm.length > 0 && !passwordsMatch;
@@ -106,6 +143,73 @@ function SettingsPage() {
               <span className="font-medium">{session?.email ?? "—"}</span>
             </div>
           </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Settlement account"
+          description="Link your school's bank account so Paystack routes fee payments directly to you."
+          actions={
+            <Pill tone={subaccountReady ? "emerald" : "slate"}>
+              {subaccountReady ? "Linked" : "Not linked"}
+            </Pill>
+          }
+          className="lg:col-span-2"
+        >
+          {subaccountReady ? (
+            <div className="flex items-center gap-3 rounded-lg border border-emerald/30 bg-emerald-soft/20 p-4">
+              <CheckCircle2 className="size-5 text-emerald" />
+              <div className="text-sm">
+                <p className="font-medium">Payments route to your bank account</p>
+                <p className="text-muted-foreground">
+                  {school?.settlement_bank} · ••••{school?.account_number?.slice(-4)}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-start gap-3 rounded-lg border border-hairline bg-secondary/30 p-4">
+                <Building2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <p className="text-xs text-muted-foreground">
+                  Until you link a settlement account, all fee payments go to the platform-level
+                  Paystack account and must be settled to you manually. Link your bank to enable
+                  automatic routing.
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="bank-name">Bank name</Label>
+                  <Input
+                    id="bank-name"
+                    placeholder="e.g. Access Bank"
+                    value={bankName}
+                    onChange={(e) => setBankName(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="account-number">Account number</Label>
+                  <Input
+                    id="account-number"
+                    inputMode="numeric"
+                    placeholder="10-digit account number"
+                    value={accountNumber}
+                    onChange={(e) => setAccountNumber(e.target.value.replace(/[^0-9]/g, ""))}
+                    maxLength={10}
+                  />
+                </div>
+              </div>
+              <Button onClick={saveSettlementAccount} disabled={savingBank}>
+                {savingBank ? (
+                  <>
+                    <Loader2 className="mr-1.5 size-4 animate-spin" /> Linking…
+                  </>
+                ) : (
+                  <>
+                    <Building2 className="mr-1.5 size-4" /> Link settlement account
+                  </>
+                )}
+              </Button>
+            </div>
+          )}
         </SectionCard>
 
         <SectionCard title="Danger zone" description="Deleting your account removes access to this dashboard permanently." className="lg:col-span-2 border-destructive/30">

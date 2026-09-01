@@ -29,23 +29,25 @@ function PaymentCallbackPage() {
   const [amount, setAmount] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!search.reference) {
-      setState("failed");
-      return;
-    }
+    if (!search.reference) return;
     let cancelled = false;
-    verifyFeePayment({ data: search.reference }).then((res) => {
-      if (cancelled) return;
-      if (res.ok && res.status === "success") {
-        setState("success");
-        toast.success("Payment confirmed — your fee balance has been updated");
-      } else {
+    verifyFeePayment({ data: search.reference })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.ok && res.status === "success") {
+          setState("success");
+          toast.success("Payment confirmed — your fee balance has been updated");
+        } else {
+          setState("failed");
+          toast.error(res.ok ? `Payment status: ${res.status}` : res.error);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("verifyFeePayment error:", err);
         setState("failed");
-        toast.error(res.ok ? `Payment status: ${res.status}` : res.error);
-      }
-      // Clean the reference off the URL
-      navigate({ to: "/parent/payment-callback", replace: true });
-    });
+        toast.error("Could not verify payment. If you were charged, please contact your school.");
+      });
     return () => {
       cancelled = true;
     };
