@@ -236,8 +236,8 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
 
     const suffix = process.env["BASE44_PUBLIC_HOST_SUFFIX"];
     const callbackUrl = suffix
-      ? `https://3000-${suffix}/parent/payment-callback?reference=${reference}`
-      : `/parent/payment-callback?reference=${reference}`;
+      ? `https://3000-${suffix}/parent/payment-callback`
+      : `/parent/payment-callback`;
 
     const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
       method: "POST",
