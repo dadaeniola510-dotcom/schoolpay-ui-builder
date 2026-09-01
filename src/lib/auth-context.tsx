@@ -120,6 +120,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setSession(resolved);
       }
       if (!cancelled) setLoading(false);
+    }).catch(() => {
+      if (!cancelled) setLoading(false);
     });
 
     // Listen for future changes (sign-in / sign-out)
