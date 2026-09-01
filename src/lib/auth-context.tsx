@@ -124,8 +124,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!cancelled) setLoading(false);
     });
 
-    // Listen for future changes (sign-in / sign-out)
-    const { data: listener } = sb.auth.onAuthStateChange(async (_event, sbSession) => {
+    // Listen for future changes (sign-in / sign-out / token refresh).
+    // Skip INITIAL_SESSION — already handled by getSession() above, so
+    // resolving it again would fire duplicate user_roles/profiles queries.
+    const { data: listener } = sb.auth.onAuthStateChange(async (event, sbSession) => {
+      if (event === "INITIAL_SESSION") return;
       const user = sbSession?.user;
       if (!user) {
         setSession(null);

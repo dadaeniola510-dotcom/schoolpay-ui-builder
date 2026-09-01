@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { EmptyState, Mono, PageHeader, Panel } from "@/components/teacher/Shell";
 import { useAuth } from "@/lib/auth-context";
-import { useClasses, useSchoolPupils, useTeacherFlags } from "@/lib/supabase-data";
+import { useClasses, useSchoolPupils } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/teacher/")({
   head: () => ({
@@ -27,10 +27,14 @@ function MyClasses() {
   const schoolId = session?.schoolId ?? null;
   const { data: classes, loading } = useClasses(schoolId);
   const { data: pupils } = useSchoolPupils(schoolId);
-  const flags = useTeacherFlags(schoolId, session?.userId ?? null);
 
   const classList = classes ?? [];
   const pupilList = pupils ?? [];
+
+  // Compute isClassTeacher inline instead of calling useTeacherFlags,
+  // which would fire duplicate useClasses + useSchoolHouses queries
+  // (the layout already fetches these via its own useTeacherFlags call).
+  const isClassTeacher = classList.some((c) => c.teacher_id === session?.userId);
 
   // Classes where this teacher is assigned as class teacher or teaches
   const myClasses = classList;
@@ -49,7 +53,7 @@ function MyClasses() {
           { label: "Pupils taught", value: totalPupils },
           {
             label: "Class teacher of",
-            value: flags.isClassTeacher
+            value: isClassTeacher
               ? myClasses.filter((c) => c.teacher_id === session?.userId).map((c) => c.name).join(", ") || "—"
               : "—",
           },
