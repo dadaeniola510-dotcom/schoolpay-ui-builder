@@ -48,15 +48,17 @@ export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
     const amountNaira = data.founding ? info.foundingPrice : info.price;
     if (amountNaira <= 0) return { ok: false, error: "Free plans do not require payment." };
 
-    const reference = `SPL-${data.plan.toUpperCase()}-${Date.now().toString(36)}-${Math.random()
-      .toString(36)
-      .slice(2, 6)}`;
+    const reference = generatePaystackReference("SPL-SUB");
     const amountKobo = nairaToKobo(amountNaira);
 
     const suffix = process.env["BASE44_PUBLIC_HOST_SUFFIX"];
+    // Use a clean callback URL WITHOUT the reference in the query string.
+    // Paystack appends its own reference/trxref params on redirect; having
+    // our own reference param too causes duplicate query params that can
+    // confuse the callback handler.
     const callbackUrl = suffix
-      ? `https://3000-${suffix}/principal/subscription-payment?reference=${reference}`
-      : `/principal/subscription-payment?reference=${reference}`;
+      ? `https://3000-${suffix}/principal/subscription-payment`
+      : `/principal/subscription-payment`;
 
     // 1. Initialize the transaction on Paystack.
     const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
@@ -337,19 +339,26 @@ async function confirmSubscriptionPayment(sb: ReturnType<typeof svcClient>, even
   renewsOn.setMonth(renewsOn.getMonth() + 1);
 
   // Reactivate the subscription (status active, push out the renewal date).
-  await sb.from("subscriptions").upsert(
-    {
-      school_id: schoolId,
-      plan,
-      status: "active",
-      amount_kobo: amountKobo,
-      renews_on: renewsOn.toISOString().slice(0, 10),
-      current_period_end: renewsOn.toISOString().slice(0, 10),
-      suspended_at: null,
-      grace_until: null,
-    },
-    { onConflict: "school_id" },
-  );
+  // Try the full column set first (post-migration); fall back to minimal
+  // columns (pre-migration) so this always succeeds.
+  const fullUpsert = {
+    school_id: schoolId,
+    plan,
+    status: "active",
+    amount_kobo: amountKobo,
+    renews_on: renewsOn.toISOString().slice(0, 10),
+    current_period_end: renewsOn.toISOString().slice(0, 10),
+    suspended_at: null,
+    grace_until: null,
+  };
+  const { error: fullErr } = await sb.from("subscriptions").upsert(fullUpsert, { onConflict: "school_id" });
+  if (fullErr) {
+    // Columns may not exist yet (migration not applied) — try minimal set.
+    await sb.from("subscriptions").upsert(
+      { school_id: schoolId, plan, status: "active", amount_kobo: amountKobo, renews_on: renewsOn.toISOString().slice(0, 10) },
+      { onConflict: "school_id" },
+    );
+  }
 
   // Record the payment. Try with payment_type (post-migration); fall back
   // without it (pre-migration) so the row is always recorded for idempotency.

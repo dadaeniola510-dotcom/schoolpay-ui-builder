@@ -62,11 +62,24 @@ export async function evaluateSubscriptionState(
 ): Promise<SubscriptionStateResult> {
   const sb = svcClient();
 
-  const { data: sub } = await sb
+  // Try the full column set (post-migration); fall back to minimal columns
+  // (pre-migration) so this works before migration 0002 is applied.
+  let sub: any = null;
+  const { data: fullSub, error: fullErr } = await sb
     .from("subscriptions")
     .select("plan,status,renews_on,trial_start,trial_end,grace_until,current_period_end,suspended_at")
     .eq("school_id", schoolId)
     .maybeSingle();
+  if (fullErr && /column.*does not exist|Could not find/i.test(fullErr.message)) {
+    const { data: minSub } = await sb
+      .from("subscriptions")
+      .select("plan,status,renews_on")
+      .eq("school_id", schoolId)
+      .maybeSingle();
+    sub = minSub;
+  } else {
+    sub = fullSub;
+  }
 
   const { data: school } = await sb
     .from("schools")
@@ -201,10 +214,18 @@ async function persistTransition(
   const patch: Record<string, unknown> = { status, updated_at: new Date().toISOString() };
   if (status === "suspended") patch.suspended_at = new Date().toISOString();
   if (status === "active") patch.suspended_at = null;
-  await sb.from("subscriptions").upsert(
+
+  // Try full upsert (post-migration); fall back to minimal (pre-migration).
+  const { error } = await sb.from("subscriptions").upsert(
     { school_id: schoolId, ...patch },
     { onConflict: "school_id" },
-  ).then(() => undefined, () => undefined);
+  );
+  if (error && /column.*does not exist|Could not find/i.test(error.message)) {
+    await sb.from("subscriptions").upsert(
+      { school_id: schoolId, status },
+      { onConflict: "school_id" },
+    ).then(() => undefined, () => undefined);
+  }
 
   await sb.from("subscription_events").insert({
     school_id: schoolId,

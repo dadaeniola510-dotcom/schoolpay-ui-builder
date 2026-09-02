@@ -777,16 +777,3 @@ export function ManageStaff() {
     </div>
   );
 }
-cn(td, "num text-muted-foreground")}>{formatDate(s.created_at.slice(0, 10))}</td>
-                  <td className={cn(td, "text-right")}>
-                    <Button variant="outline" size="sm" disabled><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Panel>
-    </div>
-  );
-}

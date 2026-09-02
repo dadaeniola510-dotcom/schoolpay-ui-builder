@@ -152,6 +152,8 @@ export type EmailConfigView = {
   smtpUser: string | null;
   passwordMasked: string | null;
   fromAddress: string | null;
+  fromName: string | null;
+  secure: boolean | null;
   connected: boolean;
   lastTestedAt: string | null;
   lastTestOk: boolean | null;
