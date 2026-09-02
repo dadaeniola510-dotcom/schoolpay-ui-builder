@@ -55,6 +55,7 @@ import { Route as PrincipalRemindersRouteImport } from './routes/principal.remin
 import { Route as PrincipalReportCardSettingsRouteImport } from './routes/principal.report-card-settings'
 import { Route as PrincipalReportCardsRouteImport } from './routes/principal.report-cards'
 import { Route as PrincipalSettingsRouteImport } from './routes/principal.settings'
+import { Route as PrincipalSubjectsRouteImport } from './routes/principal.subjects'
 import { Route as PrincipalSubscriptionPaymentRouteImport } from './routes/principal.subscription-payment'
 import { Route as PrincipalTeachersRouteImport } from './routes/principal.teachers'
 import { Route as ReceiptPaymentIdRouteImport } from './routes/receipt.$paymentId'
@@ -308,6 +309,11 @@ const PrincipalSettingsRoute = PrincipalSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalSubjectsRoute = PrincipalSubjectsRouteImport.update({
+  id: '/subjects',
+  path: '/subjects',
+  getParentRoute: () => PrincipalRoute,
+} as any)
 const PrincipalSubscriptionPaymentRoute =
   PrincipalSubscriptionPaymentRouteImport.update({
     id: '/subscription-payment',
@@ -458,6 +464,7 @@ export interface FileRoutesByFullPath {
   '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
   '/principal/report-cards': typeof PrincipalReportCardsRoute
   '/principal/settings': typeof PrincipalSettingsRoute
+  '/principal/subjects': typeof PrincipalSubjectsRoute
   '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
@@ -520,6 +527,7 @@ export interface FileRoutesByTo {
   '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
   '/principal/report-cards': typeof PrincipalReportCardsRoute
   '/principal/settings': typeof PrincipalSettingsRoute
+  '/principal/subjects': typeof PrincipalSubjectsRoute
   '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
@@ -590,6 +598,7 @@ export interface FileRoutesById {
   '/principal/report-card-settings': typeof PrincipalReportCardSettingsRoute
   '/principal/report-cards': typeof PrincipalReportCardsRoute
   '/principal/settings': typeof PrincipalSettingsRoute
+  '/principal/subjects': typeof PrincipalSubjectsRoute
   '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
@@ -661,6 +670,7 @@ export interface FileRouteTypes {
     | '/principal/report-card-settings'
     | '/principal/report-cards'
     | '/principal/settings'
+    | '/principal/subjects'
     | '/principal/subscription-payment'
     | '/principal/teachers'
     | '/receipt/$paymentId'
@@ -723,6 +733,7 @@ export interface FileRouteTypes {
     | '/principal/report-card-settings'
     | '/principal/report-cards'
     | '/principal/settings'
+    | '/principal/subjects'
     | '/principal/subscription-payment'
     | '/principal/teachers'
     | '/receipt/$paymentId'
@@ -792,6 +803,7 @@ export interface FileRouteTypes {
     | '/principal/report-card-settings'
     | '/principal/report-cards'
     | '/principal/settings'
+    | '/principal/subjects'
     | '/principal/subscription-payment'
     | '/principal/teachers'
     | '/receipt/$paymentId'
@@ -1162,6 +1174,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalSettingsRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/principal/subjects': {
+      id: '/principal/subjects'
+      path: '/subjects'
+      fullPath: '/principal/subjects'
+      preLoaderRoute: typeof PrincipalSubjectsRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
     '/principal/subscription-payment': {
       id: '/principal/subscription-payment'
       path: '/subscription-payment'
@@ -1388,6 +1407,7 @@ interface PrincipalRouteChildren {
   PrincipalReportCardSettingsRoute: typeof PrincipalReportCardSettingsRoute
   PrincipalReportCardsRoute: typeof PrincipalReportCardsRoute
   PrincipalSettingsRoute: typeof PrincipalSettingsRoute
+  PrincipalSubjectsRoute: typeof PrincipalSubjectsRoute
   PrincipalSubscriptionPaymentRoute: typeof PrincipalSubscriptionPaymentRoute
   PrincipalTeachersRoute: typeof PrincipalTeachersRoute
   PrincipalIndexRoute: typeof PrincipalIndexRoute
@@ -1405,6 +1425,7 @@ const PrincipalRouteChildren: PrincipalRouteChildren = {
   PrincipalReportCardSettingsRoute: PrincipalReportCardSettingsRoute,
   PrincipalReportCardsRoute: PrincipalReportCardsRoute,
   PrincipalSettingsRoute: PrincipalSettingsRoute,
+  PrincipalSubjectsRoute: PrincipalSubjectsRoute,
   PrincipalSubscriptionPaymentRoute: PrincipalSubscriptionPaymentRoute,
   PrincipalTeachersRoute: PrincipalTeachersRoute,
   PrincipalIndexRoute: PrincipalIndexRoute,

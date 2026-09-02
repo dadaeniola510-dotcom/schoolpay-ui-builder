@@ -45,10 +45,10 @@ export const Route = createFileRoute("/teacher")({
 
 const nav = [
   { to: "/teacher", label: "My Classes & Subjects", icon: BookOpen, exact: true },
-  { to: "/teacher/pupils", label: "Pupils", icon: Users },
+  { to: "/teacher/pupils", label: "Pupils", icon: Users, requiresClass: true },
   { to: "/teacher/attendance", label: "Attendance", icon: ClipboardCheck, classTeacher: true },
-  { to: "/teacher/scores", label: "Scores & Report Cards", icon: GraduationCap },
-  { to: "/teacher/homework", label: "Homework Assignments", icon: NotebookPen },
+  { to: "/teacher/scores", label: "Scores & Report Cards", icon: GraduationCap, requiresSubjects: true },
+  { to: "/teacher/homework", label: "Homework Assignments", icon: NotebookPen, requiresSubjects: true },
   { to: "/teacher/house-points", label: "House Points", icon: Trophy, house: true },
   { to: "/teacher/calendar", label: "School Calendar", icon: CalendarDays },
   { to: "/teacher/notes", label: "Notes", icon: FileText },
@@ -65,6 +65,8 @@ function TeacherLayout() {
 
   const items = nav.filter((item) => {
     if ("classTeacher" in item && item.classTeacher && !flags.isClassTeacher) return false;
+    if ("requiresClass" in item && item.requiresClass && !flags.isClassTeacher) return false;
+    if ("requiresSubjects" in item && item.requiresSubjects && !flags.hasSubjects) return false;
     if ("house" in item && item.house && !flags.houseSystemEnabled) return false;
     return true;
   });

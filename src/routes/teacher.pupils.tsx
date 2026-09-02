@@ -7,15 +7,8 @@ import { EmptyState, Mono, Notice, PageHeader, Panel } from "@/components/teache
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAuth } from "@/lib/auth-context";
-import { useAsync, useClasses } from "@/lib/supabase-data";
+import { useAsync, useClasses, useTeacherFlags } from "@/lib/supabase-data";
 import { getSupabase } from "@/lib/supabase";
 import { createStudentAccountServer } from "@/lib/student.server";
 
@@ -25,12 +18,12 @@ export const Route = createFileRoute("/teacher/pupils")({
       { title: "Pupils — SchoolPay Lite" },
       {
         name: "description",
-        content: "Pupil records for your classes, with student IDs and parent linking codes.",
+        content: "Pupil records for your class, with student IDs and parent linking codes.",
       },
       { property: "og:title", content: "Pupils — SchoolPay Lite" },
       {
         property: "og:description",
-        content: "Pupil records for your classes, with student IDs and parent linking codes.",
+        content: "Pupil records for your class, with student IDs and parent linking codes.",
       },
     ],
   }),
@@ -51,13 +44,19 @@ function PupilsPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
 
+  const { data: schoolClasses } = useClasses(schoolId);
+  const flags = useTeacherFlags(schoolId, session?.userId ?? null);
+  const assignedClassId = flags.assignedClassId;
+  const assignedClass = (schoolClasses ?? []).find((c) => c.id === assignedClassId) ?? null;
+
   const { data: pupils, loading, reload } = useAsync<PupilView[]>(async () => {
     const sb = getSupabase();
-    if (!sb || !schoolId) return [];
+    if (!sb || !schoolId || !assignedClassId) return [];
     const { data, error } = await sb
       .from("pupils")
       .select("id, admission_no, first_name, last_name, parent_id, classes(name), houses(name)")
       .eq("school_id", schoolId)
+      .eq("class_id", assignedClassId)
       .order("created_at", { ascending: false });
     if (error) throw error;
     return (data ?? []).map((row: any) => ({
@@ -69,38 +68,26 @@ function PupilsPage() {
       house_name: row.houses?.name ?? null,
       parent_id: row.parent_id,
     }));
-  }, [schoolId]);
+  }, [schoolId, assignedClassId]);
 
-  const [filter, setFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [newFirst, setNewFirst] = useState("");
   const [newLast, setNewLast] = useState("");
-  const [newClassId, setNewClassId] = useState("");
   const [created, setCreated] = useState<PupilView | null>(null);
   const [credentials, setCredentials] = useState<{ id: string; password: string } | null>(null);
   const [creating, setCreating] = useState(false);
 
-  const { data: schoolClasses } = useClasses(schoolId);
-
   const parentSignupLink =
     typeof window !== "undefined" ? `${window.location.origin}/parent-signup` : "";
 
-  const classOptions = useMemo(() => {
-    const set = new Set<string>();
-    (pupils ?? []).forEach((p) => p.class_name && set.add(p.class_name));
-    return Array.from(set).sort();
-  }, [pupils]);
-
   const visible = useMemo(
     () =>
-      (pupils ?? []).filter(
-        (p) =>
-          (filter === "all" || p.class_name === filter) &&
-          `${p.first_name ?? ""} ${p.last_name ?? ""}`
-            .toLowerCase()
-            .includes(query.trim().toLowerCase()),
+      (pupils ?? []).filter((p) =>
+        `${p.first_name ?? ""} ${p.last_name ?? ""}`
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
       ),
-    [pupils, filter, query],
+    [pupils, query],
   );
 
   async function addPupil() {
@@ -108,8 +95,8 @@ function PupilsPage() {
       toast.error("Enter the pupil's first name.");
       return;
     }
-    if (!newClassId) {
-      toast.error("Select a class for the pupil.");
+    if (!assignedClassId) {
+      toast.error("No class assigned. Ask your principal to assign you a class.");
       return;
     }
     const sb = getSupabase();
@@ -117,8 +104,6 @@ function PupilsPage() {
       toast.error("Database not configured.");
       return;
     }
-    // Clear stale credentials from a previous student creation so the
-    // teacher never sees the old password alongside a new Student ID.
     setCredentials(null);
     setCreated(null);
     const admissionNo = `SPL/${new Date().getFullYear().toString().slice(2)}/${Math.floor(
@@ -131,7 +116,7 @@ function PupilsPage() {
         first_name: newFirst.trim(),
         last_name: newLast.trim(),
         admission_no: admissionNo,
-        class_id: newClassId,
+        class_id: assignedClassId,
         active: true,
       })
       .select("id, admission_no, first_name, last_name, parent_id")
@@ -140,23 +125,20 @@ function PupilsPage() {
       toast.error(error.message);
       return;
     }
-    const selectedClass = (schoolClasses ?? []).find((c) => c.id === newClassId);
     const pupil: PupilView = {
       id: data.id,
       admission_no: data.admission_no,
       first_name: data.first_name,
       last_name: data.last_name,
-      class_name: selectedClass?.name ?? null,
+      class_name: assignedClass?.name ?? null,
       house_name: null,
       parent_id: data.parent_id,
     };
     setCreated(pupil);
     setNewFirst("");
     setNewLast("");
-    setNewClassId("");
     toast.success("Pupil added", { description: `${pupil.first_name} · ${pupil.admission_no}` });
 
-    // Create the student auth account (synthetic email + auto-generated password)
     setCreating(true);
     const acct = await createStudentAccountServer({
       data: {
@@ -181,19 +163,37 @@ function PupilsPage() {
     reload();
   }
 
+  // No class assigned — show locked state
+  if (!assignedClassId) {
+    return (
+      <>
+        <PageHeader
+          title="Pupils"
+          description="Pupil management is locked until your principal assigns you a class."
+        />
+        <Panel title="Pupils">
+          <EmptyState
+            title="No class assigned"
+            body="Your principal needs to assign you a class before you can add or manage pupils. Once assigned, you'll see pupils in that class only."
+          />
+        </Panel>
+      </>
+    );
+  }
+
   return (
     <>
       <PageHeader
         title="Pupils"
-        description="Pupils in your school. Records here update in real time from the database."
+        description={`Pupils in ${assignedClass?.name ?? "your class"}. New pupils are automatically enrolled in this class.`}
       />
 
       <Panel
         title="Add a pupil"
-        hint="A Student ID is generated automatically; parents link using it."
+        hint={`Class: ${assignedClass?.name ?? "—"}`}
         className="mb-6"
       >
-        <div className="grid gap-4 sm:grid-cols-[1fr_1fr_200px_auto] sm:items-end">
+        <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div>
             <Label htmlFor="pupil-first" className="text-xs text-slate-muted">
               First name
@@ -217,21 +217,6 @@ function PupilsPage() {
               placeholder="e.g. Okeke"
               className="mt-2 bg-parchment/60"
             />
-          </div>
-          <div>
-            <Label className="text-xs text-slate-muted">Class *</Label>
-            <Select value={newClassId} onValueChange={setNewClassId}>
-              <SelectTrigger className="mt-2 bg-parchment/60">
-                <SelectValue placeholder="Select class" />
-              </SelectTrigger>
-              <SelectContent>
-                {(schoolClasses ?? []).map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </div>
           <Button onClick={addPupil} className="bg-ink-navy hover:bg-ink-navy-soft">
             Add pupil
@@ -313,30 +298,15 @@ function PupilsPage() {
 
       <Panel
         title="Pupil register"
-        hint={`${visible.length} shown`}
+        hint={`${visible.length} in ${assignedClass?.name ?? "your class"}`}
         className="mt-6"
         action={
-          <div className="flex flex-wrap gap-2">
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name"
-              className="h-9 w-40 bg-parchment/60"
-            />
-            <Select value={filter} onValueChange={setFilter}>
-              <SelectTrigger className="h-9 w-[150px] bg-parchment/60">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All classes</SelectItem>
-                {classOptions.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name"
+            className="h-9 w-40 bg-parchment/60"
+          />
         }
       >
         {loading ? (

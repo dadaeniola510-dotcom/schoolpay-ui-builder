@@ -16,6 +16,7 @@ import { getSupabase } from "./supabase";
 import type { Role } from "./app-state";
 import { getPendingApprovalsServer } from "./approvals-data.server";
 export type { ApprovalSchool } from "./approvals-data.server";
+import { getTeacherSubjectsServer } from "./teacher-assignments.server";
 
 /* ------------------------------------------------------------------ */
 /* Generic async hook                                                  */
@@ -852,16 +853,46 @@ export function useStudentPupil(
   }, [userId]);
 }
 
-/** Derives teacher role flags (class teacher, house system) from live data. */
+/** Fetches the subject IDs assigned to a teacher (from auth app_metadata). */
+export function useMyAssignedSubjects(
+  userId: string | null | undefined,
+): AsyncState<string[]> {
+  return useAsync(async () => {
+    if (!userId) return [];
+    const result = await getTeacherSubjectsServer({ data: { userId } });
+    if (!result.ok) return [];
+    return result.subjectIds;
+  }, [userId]);
+}
+
+/** Derives teacher role flags (class teacher, house system, subjects) from live data. */
 export function useTeacherFlags(
   schoolId: string | null | undefined,
   userId: string | null | undefined,
-): { isClassTeacher: boolean; houseSystemEnabled: boolean } {
+): {
+  isClassTeacher: boolean;
+  houseSystemEnabled: boolean;
+  assignedClassId: string | null;
+  assignedSubjectIds: string[];
+  hasSubjects: boolean;
+} {
   const { data: classes } = useClasses(schoolId);
   const { data: houses } = useSchoolHouses(schoolId);
-  const isClassTeacher = (classes ?? []).some((c) => c.teacher_id === userId);
+  const { data: subjectIds } = useMyAssignedSubjects(userId);
+
+  const assignedClass = (classes ?? []).find((c) => c.teacher_id === userId) ?? null;
+  const isClassTeacher = !!assignedClass;
   const houseSystemEnabled = (houses ?? []).length > 0;
-  return { isClassTeacher, houseSystemEnabled };
+  const assignedSubjectIds = subjectIds ?? [];
+  const hasSubjects = assignedSubjectIds.length > 0;
+
+  return {
+    isClassTeacher,
+    houseSystemEnabled,
+    assignedClassId: assignedClass?.id ?? null,
+    assignedSubjectIds,
+    hasSubjects,
+  };
 }
 
 /* ------------------------------------------------------------------ */

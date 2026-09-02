@@ -1,33 +1,42 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Copy, RefreshCw, Check, Users, Mail } from "lucide-react";
+import { Copy, RefreshCw, Check, Users, Mail, X, Trash2 } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, DataToggleNote } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useAuth } from "@/lib/auth-context";
 import {
   generateInviteCode,
   inviteLinkFor,
   useSchoolStaff,
+  useClasses,
+  useSubjects,
 } from "@/lib/supabase-data";
+import {
+  assignTeacherClassServer,
+  assignTeacherSubjectsServer,
+  unassignTeacherServer,
+  deleteTeacherServer,
+  getAllTeacherSubjectsServer,
+} from "@/lib/teacher-assignments.server";
 
 export const Route = createFileRoute("/principal/teachers")({
   head: () => ({
     meta: [
       { title: "Teachers — SchoolPay Lite" },
-      { name: "description", content: "Invite teachers and manage their accounts." },
+      { name: "description", content: "Invite teachers and manage their class and subject assignments." },
       { property: "og:title", content: "Teachers — SchoolPay Lite" },
-      { property: "og:description", content: "Invite teachers and manage their accounts." },
+      { property: "og:description", content: "Invite teachers and manage their class and subject assignments." },
     ],
   }),
   component: TeachersPage,
@@ -37,10 +46,30 @@ function TeachersPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
   const { data: teachers, loading } = useSchoolStaff(schoolId, "teacher");
+  const { data: classes } = useClasses(schoolId);
+  const { data: subjects } = useSubjects(schoolId);
 
   const [inviteCode, setInviteCode] = useState(() => generateInviteCode("teacher"));
+  const [teacherSubjects, setTeacherSubjects] = useState<Record<string, string[]>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const link = schoolId ? inviteLinkFor(inviteCode, schoolId) : "";
+
+  // Fetch assigned subjects for all teachers
+  useEffect(() => {
+    if (!teachers || teachers.length === 0) return;
+    let cancelled = false;
+    (async () => {
+      const result = await getAllTeacherSubjectsServer({
+        data: { userIds: teachers.map((t) => t.userId) },
+      });
+      if (!cancelled && result.ok) {
+        setTeacherSubjects(result.data);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [teachers]);
 
   function regenerate() {
     setInviteCode(generateInviteCode("teacher"));
@@ -52,9 +81,80 @@ function TeachersPage() {
     toast.success("Invite link copied");
   }
 
+  // Find the class a teacher is assigned to
+  function teacherClassId(userId: string): string | null {
+    return (classes ?? []).find((c) => c.teacher_id === userId)?.id ?? null;
+  }
+
+  async function handleClassChange(userId: string, classId: string | null) {
+    if (!schoolId) return;
+    setBusy(true);
+    const result = await assignTeacherClassServer({
+      data: { teacherUserId: userId, classId, schoolId },
+    });
+    setBusy(false);
+    if (!result.ok) {
+      toast.error("Could not assign class", { description: result.error });
+      return;
+    }
+    toast.success(classId ? "Class assigned" : "Class unassigned");
+  }
+
+  async function handleSubjectToggle(userId: string, subjectId: string, checked: boolean) {
+    if (!schoolId) return;
+    const current = teacherSubjects[userId] ?? [];
+    const next = checked
+      ? [...current, subjectId]
+      : current.filter((id) => id !== subjectId);
+
+    setTeacherSubjects((prev) => ({ ...prev, [userId]: next }));
+    setBusy(true);
+    const result = await assignTeacherSubjectsServer({
+      data: { teacherUserId: userId, subjectIds: next },
+    });
+    setBusy(false);
+    if (!result.ok) {
+      // Revert on failure
+      setTeacherSubjects((prev) => ({ ...prev, [userId]: current }));
+      toast.error("Could not update subjects", { description: result.error });
+      return;
+    }
+    toast.success(checked ? "Subject assigned" : "Subject removed");
+  }
+
+  async function handleUnassign(userId: string) {
+    if (!schoolId) return;
+    setBusy(true);
+    const result = await unassignTeacherServer({
+      data: { teacherUserId: userId, schoolId },
+    });
+    setBusy(false);
+    if (!result.ok) {
+      toast.error("Could not unassign teacher", { description: result.error });
+      return;
+    }
+    setTeacherSubjects((prev) => ({ ...prev, [userId]: [] }));
+    toast.success("Teacher unassigned", { description: "Class and subjects cleared." });
+  }
+
+  async function handleDelete(userId: string, name: string) {
+    if (!schoolId) return;
+    if (!confirm(`Delete ${name}? This permanently removes their account, profile, and role. This cannot be undone.`)) return;
+    setBusy(true);
+    const result = await deleteTeacherServer({
+      data: { teacherUserId: userId, schoolId },
+    });
+    setBusy(false);
+    if (!result.ok) {
+      toast.error("Could not delete teacher", { description: result.error });
+      return;
+    }
+    toast.success("Teacher deleted", { description: name });
+  }
+
   return (
     <div>
-      <PageHeader title="Teachers" description="Invite new teachers to join your school on SchoolPay Lite." />
+      <PageHeader title="Teachers" description="Invite teachers, assign classes and subjects, and manage accounts." />
 
       <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
         <SectionCard
@@ -76,31 +176,35 @@ function TeachersPage() {
             <p className="mt-2 break-all text-xs text-muted-foreground">{link}</p>
           ) : null}
           <DataToggleNote>
-            Anyone with this link can sign up as a teacher for your school. Approvals are recorded
-            in your staff list once their account is created.
+            Anyone with this link can sign up as a teacher for your school. They get a basic
+            dashboard with no class or subject access until you assign them below.
           </DataToggleNote>
         </SectionCard>
 
-        <SectionCard title="How invites work" description="The teacher invite lifecycle.">
+        <SectionCard title="How assignments work" description="The teacher permission model.">
           <ol className="space-y-3 text-sm text-muted-foreground">
             <li className="flex gap-2">
               <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold-foreground">1</span>
-              Copy the invite link above and send it to your teacher.
+              A teacher signs up via the invite link and gets a basic dashboard — no Pupils, no Scores.
             </li>
             <li className="flex gap-2">
               <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold-foreground">2</span>
-              They set a password and their account is created with the Teacher role.
+              Assign a <strong>class</strong> (one only) to unlock the Pupils section, scoped to that class.
             </li>
             <li className="flex gap-2">
               <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold-foreground">3</span>
-              They appear in the active teachers list below and can access the Teacher dashboard.
+              Assign <strong>subjects</strong> (one or more) to unlock Scores & Homework pages.
+            </li>
+            <li className="flex gap-2">
+              <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-medium text-gold-foreground">4</span>
+              Both are independent — a teacher can have neither, one, or both.
             </li>
           </ol>
         </SectionCard>
       </div>
 
       <div className="mt-6">
-        <SectionCard title="Active teachers" description="All teachers at your school.">
+        <SectionCard title="Active teachers" description="Assign classes and subjects to each teacher.">
           {loading ? (
             <div className="py-6 text-sm text-muted-foreground">Loading…</div>
           ) : !teachers || teachers.length === 0 ? (
@@ -110,32 +214,155 @@ function TeachersPage() {
               description="Teachers you invite will be listed here once they create their account."
             />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Phone</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {teachers.map((t) => (
-                  <TableRow key={t.userId}>
-                    <TableCell className="font-medium">{t.fullName ?? "—"}</TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {t.email ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Mail className="size-3" /> {t.email}
-                        </span>
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">{t.phone ?? "—"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="space-y-3">
+              {teachers.map((t) => {
+                const currentClassId = teacherClassId(t.userId);
+                const currentSubjects = teacherSubjects[t.userId] ?? [];
+                const isExpanded = expandedId === t.userId;
+                const assignedClass = (classes ?? []).find((c) => c.id === currentClassId);
+
+                return (
+                  <div
+                    key={t.userId}
+                    className="rounded-xl border border-hairline bg-secondary/20 overflow-hidden"
+                  >
+                    {/* Summary row */}
+                    <div
+                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 cursor-pointer hover:bg-secondary/40 transition-colors"
+                      onClick={() => setExpandedId(isExpanded ? null : t.userId)}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-foreground/10 text-sm font-medium">
+                          {(t.fullName ?? "?").charAt(0).toUpperCase()}
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-foreground">{t.fullName ?? "—"}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {t.email ? (
+                              <span className="inline-flex items-center gap-1">
+                                <Mail className="size-3" /> {t.email}
+                              </span>
+                            ) : "—"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs">
+                        {assignedClass ? (
+                          <span className="rounded-full bg-emerald/15 px-2.5 py-1 font-medium text-emerald-foreground">
+                            {assignedClass.name}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">
+                            No class
+                          </span>
+                        )}
+                        {currentSubjects.length > 0 ? (
+                          <span className="rounded-full bg-gold-soft px-2.5 py-1 font-medium text-gold-foreground">
+                            {currentSubjects.length} subject{currentSubjects.length > 1 ? "s" : ""}
+                          </span>
+                        ) : (
+                          <span className="rounded-full bg-muted px-2.5 py-1 text-muted-foreground">
+                            No subjects
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Expanded assignment panel */}
+                    {isExpanded && (
+                      <div className="border-t border-hairline px-5 py-5 space-y-5">
+                        {/* Class assignment */}
+                        <div>
+                          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
+                            Class assignment (one only — unlocks Pupils)
+                          </p>
+                          <Select
+                            value={currentClassId ?? "none"}
+                            onValueChange={(v) => handleClassChange(t.userId, v === "none" ? null : v)}
+                          >
+                            <SelectTrigger className="w-full sm:w-[280px]" disabled={busy}>
+                              <SelectValue placeholder="Select a class…" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="none">No class assigned</SelectItem>
+                              {(classes ?? []).map((c) => (
+                                <SelectItem key={c.id} value={c.id}>
+                                  {c.name}
+                                  {c.teacher_id && c.teacher_id !== t.userId ? " (taken)" : ""}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+
+                        {/* Subject assignment */}
+                        <div>
+                          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
+                            Subject assignments (unlocks Scores & Homework)
+                          </p>
+                          {subjects && subjects.length > 0 ? (
+                            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                              {subjects.map((s) => {
+                                const checked = currentSubjects.includes(s.id);
+                                return (
+                                  <label
+                                    key={s.id}
+                                    className="flex items-center gap-2.5 rounded-lg border border-hairline bg-secondary/30 px-3 py-2.5 cursor-pointer hover:bg-secondary/50 transition-colors"
+                                  >
+                                    <Checkbox
+                                      checked={checked}
+                                      onCheckedChange={(v) =>
+                                        handleSubjectToggle(t.userId, s.id, v === true)
+                                      }
+                                      disabled={busy}
+                                    />
+                                    <span className="text-sm text-foreground">{s.name}</span>
+                                    {s.code ? (
+                                      <span className="font-mono text-xs text-muted-foreground ml-auto">
+                                        {s.code}
+                                      </span>
+                                    ) : null}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="text-sm text-muted-foreground">
+                              No subjects yet.{" "}
+                              <a href="/principal/subjects" className="font-medium text-foreground underline">
+                                Create subjects first
+                              </a>
+                              .
+                            </p>
+                          )}
+                        </div>
+
+                        {/* Actions */}
+                        <div className="flex flex-wrap gap-2 pt-2 border-t border-hairline">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleUnassign(t.userId)}
+                            disabled={busy || (!currentClassId && currentSubjects.length === 0)}
+                          >
+                            <X className="size-3.5" /> Unassign all
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => handleDelete(t.userId, t.fullName ?? "this teacher")}
+                            disabled={busy}
+                          >
+                            <Trash2 className="size-3.5" /> Delete teacher
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </SectionCard>
       </div>

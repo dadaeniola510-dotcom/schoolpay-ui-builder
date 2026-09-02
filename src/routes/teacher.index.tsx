@@ -31,14 +31,15 @@ function MyClasses() {
   const classList = classes ?? [];
   const pupilList = pupils ?? [];
 
-  // Compute isClassTeacher inline instead of calling useTeacherFlags,
-  // which would fire duplicate useClasses + useSchoolHouses queries
-  // (the layout already fetches these via its own useTeacherFlags call).
-  const isClassTeacher = classList.some((c) => c.teacher_id === session?.userId);
+  // The teacher's assigned class (only one allowed)
+  const assignedClass = classList.find((c) => c.teacher_id === session?.userId) ?? null;
+  const isClassTeacher = !!assignedClass;
 
-  // Classes where this teacher is assigned as class teacher or teaches
-  const myClasses = classList;
-  const totalPupils = pupilList.length;
+  // If a class is assigned, scope pupils to that class only
+  const myClasses = assignedClass ? [assignedClass] : [];
+  const totalPupils = assignedClass
+    ? pupilList.filter((p) => p.class_id === assignedClass.id).length
+    : 0;
 
   return (
     <>
@@ -54,7 +55,7 @@ function MyClasses() {
           {
             label: "Class teacher of",
             value: isClassTeacher
-              ? myClasses.filter((c) => c.teacher_id === session?.userId).map((c) => c.name).join(", ") || "—"
+              ? assignedClass?.name ?? "—"
               : "—",
           },
         ].map((stat) => (

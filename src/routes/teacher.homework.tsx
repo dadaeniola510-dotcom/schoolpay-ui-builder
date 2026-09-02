@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth-context";
-import { useClasses, useHomework } from "@/lib/supabase-data";
+import { useClasses, useHomework, useTeacherFlags } from "@/lib/supabase-data";
 import { formatDate } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/teacher/homework")({
@@ -41,13 +41,18 @@ function HomeworkPage() {
   const schoolId = session?.schoolId ?? null;
   const { data: classes } = useClasses(schoolId);
   const { data: homework, loading } = useHomework(schoolId);
+  const flags = useTeacherFlags(schoolId, session?.userId ?? null);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [classId, setClassId] = useState("");
 
-  const classList = classes ?? [];
+  // Scope to assigned class only (or all classes if no class assigned but has subjects)
+  const allClasses = classes ?? [];
+  const classList = flags.assignedClassId
+    ? allClasses.filter((c) => c.id === flags.assignedClassId)
+    : allClasses;
   const homeworkList = homework ?? [];
 
   function publish() {

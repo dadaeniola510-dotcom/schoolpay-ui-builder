@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth-context";
-import { useClasses, useSchoolPupils, useReportCardSettings } from "@/lib/supabase-data";
+import { useClasses, useSchoolPupils, useReportCardSettings, useTeacherFlags } from "@/lib/supabase-data";
 import { waecGrade, TRAIT_CATEGORIES } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/teacher/scores")({
@@ -43,6 +43,7 @@ function ScoresPage() {
   const { data: classes } = useClasses(schoolId);
   const { data: pupils, loading } = useSchoolPupils(schoolId);
   const { data: settings } = useReportCardSettings(schoolId);
+  const flags = useTeacherFlags(schoolId, session?.userId ?? null);
 
   const gradingSplit = {
     ca: settings?.ca_weight ?? 40,
@@ -53,7 +54,11 @@ function ScoresPage() {
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const [traits, setTraits] = useState<Record<string, number>>({});
 
-  const classList = classes ?? [];
+  // Scope to assigned class only (or all classes if no class assigned but has subjects)
+  const allClasses = classes ?? [];
+  const classList = flags.assignedClassId
+    ? allClasses.filter((c) => c.id === flags.assignedClassId)
+    : allClasses;
   const selectedClass = classList.find((c) => c.id === classId) ?? classList[0];
   const roster = (pupils ?? []).filter((p) => !selectedClass || p.class_id === selectedClass.id);
 

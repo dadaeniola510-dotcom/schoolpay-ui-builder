@@ -13,6 +13,7 @@ import {
   GraduationCap,
   ClipboardList,
   Settings,
+  BookOpen,
 } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/principal")({
 const nav: NavItem[] = [
   { label: "Overview", to: "/principal", icon: LayoutDashboard },
   { label: "Teachers", to: "/principal/teachers", icon: Users },
+  { label: "Subjects", to: "/principal/subjects", icon: BookOpen },
   { label: "Finance Staff", to: "/principal/finance-staff", icon: Wallet },
   { label: "Fee Structures", to: "/principal/fee-structures", icon: ListChecks },
   { label: "Fee Overrides", to: "/principal/fee-overrides", icon: ShieldQuestion },
