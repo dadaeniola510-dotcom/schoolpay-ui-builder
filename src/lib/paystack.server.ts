@@ -199,7 +199,7 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
         .insert({
           school_id: data.schoolId,
           pupil_id: data.pupilId,
-          reference: `INV-${pupil.admission_no ?? data.pupilId.slice(0, 8)}-${Date.now().toString(36)}`,
+          reference: `INV-${sanitizePaystackReference(pupil.admission_no ?? data.pupilId.slice(0, 8))}-${Date.now().toString(36)}`,
           total_kobo: totalKobo,
           paid_kobo: 0,
           status: "unpaid",

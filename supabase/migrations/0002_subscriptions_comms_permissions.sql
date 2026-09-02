@@ -165,7 +165,29 @@ CREATE POLICY IF NOT EXISTS "subev_staff_read" ON subscription_events
 CREATE INDEX IF NOT EXISTS idx_subev_school ON subscription_events(school_id);
 
 -- ---------------------------------------------------------------------------
--- 8. Fee overrides (ensure table exists with the expected columns)
+-- 8b. Reminder log (tracks each reminder send — success/failure/duplicate)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS reminder_log (
+  id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id    uuid        NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  pupil_id     uuid        REFERENCES pupils(id) ON DELETE CASCADE,
+  channel      text        NOT NULL,
+  success      boolean     NOT NULL DEFAULT false,
+  error        text,
+  sent_at      timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE reminder_log ENABLE ROW LEVEL SECURITY;
+CREATE POLICY IF NOT EXISTS "remlog_staff_read" ON reminder_log
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = reminder_log.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  );
+CREATE INDEX IF NOT EXISTS idx_remlog_school_pupil ON reminder_log(school_id, pupil_id);
+
+-- ---------------------------------------------------------------------------
+-- 9. Fee overrides (ensure table exists with the expected columns)
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS fee_overrides (
   id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -81,12 +81,28 @@ export const getSchoolPaymentAccountServer = createServerFn({ method: "POST" })
     const auth = await requireOwner(data.schoolId);
     if (!auth.ok) return { ok: false, error: auth.error };
     const sb = svcClient();
-    const { data: school, error } = await sb
+
+    // Try the full column set (post-migration). If columns don't exist yet
+    // (migration 0002 not applied), fall back to just the school name.
+    let school: any = null;
+    const { data: full, error: fullErr } = await sb
       .from("schools")
       .select("name,paystack_subaccount_code,settlement_bank,account_number,account_name,paystack_connected")
       .eq("id", data.schoolId)
       .maybeSingle();
-    if (error || !school) return { ok: false, error: error?.message ?? "School not found." };
+    if (fullErr && /column.*does not exist|Could not find/i.test(fullErr.message)) {
+      const { data: basic, error: basicErr } = await sb
+        .from("schools")
+        .select("name")
+        .eq("id", data.schoolId)
+        .maybeSingle();
+      if (basicErr || !basic) return { ok: false, error: basicErr?.message ?? "School not found." };
+      school = basic;
+    } else if (fullErr || !full) {
+      return { ok: false, error: fullErr?.message ?? "School not found." };
+    } else {
+      school = full;
+    }
 
     const masked = school.account_number
       ? school.account_number.replace(/.(?=.{4})/g, "•")
@@ -203,11 +219,14 @@ export const testPaystackSubaccountServer = createServerFn({ method: "POST" })
     const k = secret();
     if (!k) return { ok: false, error: "Paystack is not configured." };
     const sb = svcClient();
-    const { data: school } = await sb
+    const { data: school, error: colErr } = await sb
       .from("schools")
       .select("paystack_subaccount_code")
       .eq("id", data.schoolId)
       .maybeSingle();
+    if (colErr && /column.*does not exist|Could not find/i.test(colErr.message)) {
+      return { ok: false, error: "No Paystack subaccount is connected yet." };
+    }
     const code = school?.paystack_subaccount_code;
     if (!code) return { ok: false, error: "No Paystack subaccount is connected yet." };
     const res = await fetch(`${PAYSTACK_BASE}/subaccount/${encodeURIComponent(code)}`, {

@@ -57,7 +57,7 @@ import {
   type PastQuestionRow,
   type SuperAdminRow,
 } from "@/lib/supabase-data";
-import { approveSchoolServer, rejectSchoolServer } from "@/lib/approve.server";
+import { approveSchoolServer, rejectSchoolServer, suspendSchoolServer, reactivateSchoolServer, confirmSubscriptionPaymentServer } from "@/lib/approve.server";
 import { naira, koboToNaira, formatDate, formatDateTime } from "@/lib/dashboard-utils";
 import { Chip, DocThumb, EmptyState, Panel, SectionHeader, statusTone, tierTone } from "./shared";
 
@@ -332,7 +332,14 @@ export function AllSchools() {
                   <td className={td}><Chip tone={statusTone(s.status ?? "")}>{s.status ?? "—"}</Chip></td>
                   <td className={td}><Chip tone={tierTone(s.plan ?? "")}>{s.plan ?? "—"}</Chip></td>
                   <td className={cn(td, "text-right")}>
-                    <Button variant="outline" size="sm">{s.status === "suspended" ? "Reactivate" : "Suspend"}</Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busyId === s.id}
+                      onClick={() => toggleSuspend(s.id, s.status === "suspended")}
+                    >
+                      {busyId === s.id ? "…" : s.status === "suspended" ? "Reactivate" : "Suspend"}
+                    </Button>
                   </td>
                 </tr>
               ))}
@@ -601,8 +608,8 @@ export function SubscriptionPayments() {
                   <td className={cn(td, "num text-right")}>{naira(koboToNaira(r.amount_kobo))}</td>
                   <td className={cn(td, "num text-muted-foreground")}>{r.reference ?? "—"}</td>
                   <td className={cn(td, "text-right")}>
-                    <Button size="sm" className="bg-deep-emerald text-primary-foreground hover:bg-deep-emerald/90" onClick={() => setConfirmedIds((prev) => new Set(prev).add(r.id))}>
-                      <Check className="mr-1.5 h-4 w-4" /> Confirm
+                    <Button size="sm" className="bg-deep-emerald text-primary-foreground hover:bg-deep-emerald/90" disabled={busyId === r.id} onClick={() => confirmPayment(r.id)}>
+                      <Check className="mr-1.5 h-4 w-4" /> {busyId === r.id ? "Confirming…" : "Confirm"}
                     </Button>
                   </td>
                 </tr>
@@ -758,6 +765,19 @@ export function ManageStaff() {
                 <tr key={s.user_id} className={rowBorder}>
                   <td className={cn(td, "num text-muted-foreground")}>{s.email}</td>
                   <td className={cn(td, "num text-muted-foreground")}>{formatDate(s.created_at.slice(0, 10))}</td>
+                  <td className={cn(td, "text-right")}>
+                    <Button variant="outline" size="sm" disabled><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Panel>
+    </div>
+  );
+}
+cn(td, "num text-muted-foreground")}>{formatDate(s.created_at.slice(0, 10))}</td>
                   <td className={cn(td, "text-right")}>
                     <Button variant="outline" size="sm" disabled><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
                   </td>

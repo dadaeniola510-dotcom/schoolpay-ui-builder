@@ -61,3 +61,84 @@ export const rejectSchoolServer = createServerFn({ method: "POST" })
     if (error) return { ok: false, error: error.message };
     return { ok: true };
   });
+
+export type SuspendInput = { schoolId: string };
+
+export const suspendSchoolServer = createServerFn({ method: "POST" })
+  .validator((input: SuspendInput) => input)
+  .handler(async ({ data }): Promise<SchoolDecisionResult> => {
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const { error } = await sb
+      .from("schools")
+      .update({ status: "suspended" })
+      .eq("id", data.schoolId);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  });
+
+export const reactivateSchoolServer = createServerFn({ method: "POST" })
+  .validator((input: SuspendInput) => input)
+  .handler(async ({ data }): Promise<SchoolDecisionResult> => {
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const { error } = await sb
+      .from("schools")
+      .update({ status: "active" })
+      .eq("id", data.schoolId);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  });
+
+export type ConfirmPaymentInput = { paymentId: string };
+
+export const confirmSubscriptionPaymentServer = createServerFn({ method: "POST" })
+  .validator((input: ConfirmPaymentInput) => input)
+  .handler(async ({ data }): Promise<SchoolDecisionResult> => {
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+
+    // 1. Mark the payment as success
+    const { data: payment, error: payErr } = await sb
+      .from("payments")
+      .select("id,school_id,reference,amount_kobo")
+      .eq("id", data.paymentId)
+      .maybeSingle();
+    if (payErr || !payment) return { ok: false, error: payErr?.message ?? "Payment not found." };
+
+    const { error: updErr } = await sb
+      .from("payments")
+      .update({ status: "success" })
+      .eq("id", data.paymentId);
+    if (updErr) return { ok: false, error: updErr.message };
+
+    // 2. Reactivate the subscription for this school
+    const now = new Date();
+    const renewsOn = new Date(now);
+    renewsOn.setMonth(renewsOn.getMonth() + 1);
+
+    await sb.from("subscriptions").upsert(
+      {
+        school_id: payment.school_id,
+        status: "active",
+        renews_on: renewsOn.toISOString().slice(0, 10),
+        current_period_end: renewsOn.toISOString().slice(0, 10),
+        suspended_at: null,
+        grace_until: null,
+      },
+      { onConflict: "school_id" },
+    ).then(() => undefined, () => undefined);
+
+    // 3. Audit event
+    await sb.from("subscription_events").insert({
+      school_id: payment.school_id,
+      event: "payment_received",
+      reference: payment.reference,
+      amount_kobo: payment.amount_kobo,
+    }).then(() => undefined, () => undefined);
+
+    return { ok: true };
+  });
