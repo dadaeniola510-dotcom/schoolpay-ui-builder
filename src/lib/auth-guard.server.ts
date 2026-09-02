@@ -196,7 +196,10 @@ export async function teacherSubjectsTableExists(): Promise<boolean> {
   const sb = svcClient();
   // Try a trivial select — if the table doesn't exist, PostgREST returns an error
   const { error } = await sb.from("teacher_subjects").select("id").limit(1);
-  _tableExists = !error || !error.message.includes("Does Not Exist") && !error.message.includes("does not exist");
+  // Table exists only if the probe succeeds. With the service-role key RLS is
+  // bypassed, so any error here means the table/column is genuinely missing —
+  // fall back to the app_metadata path until the migration is applied.
+  _tableExists = !error;
   return _tableExists;
 }
 

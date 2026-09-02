@@ -31,6 +31,7 @@ import { createClient } from "@supabase/supabase-js";
 import {
   generateInviteCode,
   inviteLinkFor,
+  useSchool,
   useSchoolPayments,
   useSchoolPupils,
   useSchoolStaff,
@@ -58,6 +59,7 @@ function OwnerIndex() {
   const { data: staff } = useSchoolStaff(schoolId);
   const { data: payments } = useSchoolPayments(schoolId);
   const { data: subscription } = useSchoolSubscription(schoolId);
+  const { data: school } = useSchool(schoolId);
 
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [newName, setNewName] = useState("");
