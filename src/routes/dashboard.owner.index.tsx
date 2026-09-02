@@ -27,7 +27,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { sendPrincipalInviteServer } from "@/lib/invite.server";
-import { createClient } from "@supabase/supabase-js";
+import { setPrincipalFeeAccessServer } from "@/lib/owner-settings.server";
+import { PaymentAccountSection } from "@/components/owner/PaymentAccountSection";
 import {
   generateInviteCode,
   inviteLinkFor,
@@ -89,15 +90,9 @@ function OwnerIndex() {
   async function toggleFeeAccess(enabled: boolean) {
     if (!schoolId) return;
     setFeeAccess(enabled);
-    // Update the school record via service-role server function
-    const url = process.env.SUPABASE_URL ?? "";
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-    const m = url.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/);
-    const apiUrl = m ? `https://${m[1]}.supabase.co` : url;
-    const sb = createClient(apiUrl, key, { auth: { persistSession: false } });
-    const { error } = await sb.from("schools").update({ principal_fee_access: enabled }).eq("id", schoolId);
-    if (error) {
-      toast.error("Could not update setting: " + error.message);
+    const r = await setPrincipalFeeAccessServer({ data: { schoolId, enabled } });
+    if (!r.ok) {
+      toast.error(r.error);
       setFeeAccess(!enabled); // revert
     } else {
       toast.success(enabled ? "Principal can now manage fees" : "Principal fee access revoked");
@@ -272,6 +267,8 @@ function OwnerIndex() {
               />
             </div>
           </SectionCard>
+
+          <PaymentAccountSection schoolId={schoolId ?? ""} businessName={school?.name} />
         </div>
       )}
     </div>

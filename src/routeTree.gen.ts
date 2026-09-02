@@ -34,6 +34,9 @@ import { Route as AdminSubscriptionsRouteImport } from './routes/admin.subscript
 import { Route as DashboardOwnerRouteImport } from './routes/dashboard.owner'
 import { Route as DashboardSuperAdminRouteImport } from './routes/dashboard.super-admin'
 import { Route as FinanceIndexRouteImport } from './routes/finance.index'
+import { Route as FinanceCommunicationSettingsRouteImport } from './routes/finance.communication-settings'
+import { Route as FinanceFeeOverridesRouteImport } from './routes/finance.fee-overrides'
+import { Route as FinanceFeeStructuresRouteImport } from './routes/finance.fee-structures'
 import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
 import { Route as FinanceSettingsRouteImport } from './routes/finance.settings'
 import { Route as ParentIndexRouteImport } from './routes/parent.index'
@@ -45,6 +48,7 @@ import { Route as ParentSchoolRouteImport } from './routes/parent.school'
 import { Route as ParentSettingsRouteImport } from './routes/parent.settings'
 import { Route as PrincipalIndexRouteImport } from './routes/principal.index'
 import { Route as PrincipalCalendarRouteImport } from './routes/principal.calendar'
+import { Route as PrincipalCommunicationSettingsRouteImport } from './routes/principal.communication-settings'
 import { Route as PrincipalCustomDomainRouteImport } from './routes/principal.custom-domain'
 import { Route as PrincipalFeeOverridesRouteImport } from './routes/principal.fee-overrides'
 import { Route as PrincipalFeeStructuresRouteImport } from './routes/principal.fee-structures'
@@ -203,6 +207,22 @@ const FinanceIndexRoute = FinanceIndexRouteImport.update({
   path: '/',
   getParentRoute: () => FinanceRoute,
 } as any)
+const FinanceCommunicationSettingsRoute =
+  FinanceCommunicationSettingsRouteImport.update({
+    id: '/communication-settings',
+    path: '/communication-settings',
+    getParentRoute: () => FinanceRoute,
+  } as any)
+const FinanceFeeOverridesRoute = FinanceFeeOverridesRouteImport.update({
+  id: '/fee-overrides',
+  path: '/fee-overrides',
+  getParentRoute: () => FinanceRoute,
+} as any)
+const FinanceFeeStructuresRoute = FinanceFeeStructuresRouteImport.update({
+  id: '/fee-structures',
+  path: '/fee-structures',
+  getParentRoute: () => FinanceRoute,
+} as any)
 const FinanceReportsRoute = FinanceReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -258,6 +278,12 @@ const PrincipalCalendarRoute = PrincipalCalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalCommunicationSettingsRoute =
+  PrincipalCommunicationSettingsRouteImport.update({
+    id: '/communication-settings',
+    path: '/communication-settings',
+    getParentRoute: () => PrincipalRoute,
+  } as any)
 const PrincipalCustomDomainRoute = PrincipalCustomDomainRouteImport.update({
   id: '/custom-domain',
   path: '/custom-domain',
@@ -445,6 +471,9 @@ export interface FileRoutesByFullPath {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
+  '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
+  '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
+  '/finance/fee-structures': typeof FinanceFeeStructuresRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/parent/fees': typeof ParentFeesRoute
@@ -454,6 +483,7 @@ export interface FileRoutesByFullPath {
   '/parent/school': typeof ParentSchoolRoute
   '/parent/settings': typeof ParentSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
+  '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
@@ -508,6 +538,9 @@ export interface FileRoutesByTo {
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
+  '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
+  '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
+  '/finance/fee-structures': typeof FinanceFeeStructuresRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/parent/fees': typeof ParentFeesRoute
@@ -517,6 +550,7 @@ export interface FileRoutesByTo {
   '/parent/school': typeof ParentSchoolRoute
   '/parent/settings': typeof ParentSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
+  '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
@@ -579,6 +613,9 @@ export interface FileRoutesById {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
+  '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
+  '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
+  '/finance/fee-structures': typeof FinanceFeeStructuresRoute
   '/finance/reports': typeof FinanceReportsRoute
   '/finance/settings': typeof FinanceSettingsRoute
   '/parent/fees': typeof ParentFeesRoute
@@ -588,6 +625,7 @@ export interface FileRoutesById {
   '/parent/school': typeof ParentSchoolRoute
   '/parent/settings': typeof ParentSettingsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
+  '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
@@ -651,6 +689,9 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/dashboard/owner'
     | '/dashboard/super-admin'
+    | '/finance/communication-settings'
+    | '/finance/fee-overrides'
+    | '/finance/fee-structures'
     | '/finance/reports'
     | '/finance/settings'
     | '/parent/fees'
@@ -660,6 +701,7 @@ export interface FileRouteTypes {
     | '/parent/school'
     | '/parent/settings'
     | '/principal/calendar'
+    | '/principal/communication-settings'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
@@ -714,6 +756,9 @@ export interface FileRouteTypes {
     | '/admin/staff'
     | '/admin/subscriptions'
     | '/dashboard/super-admin'
+    | '/finance/communication-settings'
+    | '/finance/fee-overrides'
+    | '/finance/fee-structures'
     | '/finance/reports'
     | '/finance/settings'
     | '/parent/fees'
@@ -723,6 +768,7 @@ export interface FileRouteTypes {
     | '/parent/school'
     | '/parent/settings'
     | '/principal/calendar'
+    | '/principal/communication-settings'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
@@ -784,6 +830,9 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/dashboard/owner'
     | '/dashboard/super-admin'
+    | '/finance/communication-settings'
+    | '/finance/fee-overrides'
+    | '/finance/fee-structures'
     | '/finance/reports'
     | '/finance/settings'
     | '/parent/fees'
@@ -793,6 +842,7 @@ export interface FileRouteTypes {
     | '/parent/school'
     | '/parent/settings'
     | '/principal/calendar'
+    | '/principal/communication-settings'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
@@ -1027,6 +1077,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinanceIndexRouteImport
       parentRoute: typeof FinanceRoute
     }
+    '/finance/communication-settings': {
+      id: '/finance/communication-settings'
+      path: '/communication-settings'
+      fullPath: '/finance/communication-settings'
+      preLoaderRoute: typeof FinanceCommunicationSettingsRouteImport
+      parentRoute: typeof FinanceRoute
+    }
+    '/finance/fee-overrides': {
+      id: '/finance/fee-overrides'
+      path: '/fee-overrides'
+      fullPath: '/finance/fee-overrides'
+      preLoaderRoute: typeof FinanceFeeOverridesRouteImport
+      parentRoute: typeof FinanceRoute
+    }
+    '/finance/fee-structures': {
+      id: '/finance/fee-structures'
+      path: '/fee-structures'
+      fullPath: '/finance/fee-structures'
+      preLoaderRoute: typeof FinanceFeeStructuresRouteImport
+      parentRoute: typeof FinanceRoute
+    }
     '/finance/reports': {
       id: '/finance/reports'
       path: '/reports'
@@ -1102,6 +1173,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/principal/calendar'
       preLoaderRoute: typeof PrincipalCalendarRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/communication-settings': {
+      id: '/principal/communication-settings'
+      path: '/communication-settings'
+      fullPath: '/principal/communication-settings'
+      preLoaderRoute: typeof PrincipalCommunicationSettingsRouteImport
       parentRoute: typeof PrincipalRoute
     }
     '/principal/custom-domain': {
@@ -1358,12 +1436,18 @@ const AdminRouteChildren: AdminRouteChildren = {
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface FinanceRouteChildren {
+  FinanceCommunicationSettingsRoute: typeof FinanceCommunicationSettingsRoute
+  FinanceFeeOverridesRoute: typeof FinanceFeeOverridesRoute
+  FinanceFeeStructuresRoute: typeof FinanceFeeStructuresRoute
   FinanceReportsRoute: typeof FinanceReportsRoute
   FinanceSettingsRoute: typeof FinanceSettingsRoute
   FinanceIndexRoute: typeof FinanceIndexRoute
 }
 
 const FinanceRouteChildren: FinanceRouteChildren = {
+  FinanceCommunicationSettingsRoute: FinanceCommunicationSettingsRoute,
+  FinanceFeeOverridesRoute: FinanceFeeOverridesRoute,
+  FinanceFeeStructuresRoute: FinanceFeeStructuresRoute,
   FinanceReportsRoute: FinanceReportsRoute,
   FinanceSettingsRoute: FinanceSettingsRoute,
   FinanceIndexRoute: FinanceIndexRoute,
@@ -1397,6 +1481,7 @@ const ParentRouteWithChildren =
 
 interface PrincipalRouteChildren {
   PrincipalCalendarRoute: typeof PrincipalCalendarRoute
+  PrincipalCommunicationSettingsRoute: typeof PrincipalCommunicationSettingsRoute
   PrincipalCustomDomainRoute: typeof PrincipalCustomDomainRoute
   PrincipalFeeOverridesRoute: typeof PrincipalFeeOverridesRoute
   PrincipalFeeStructuresRoute: typeof PrincipalFeeStructuresRoute
@@ -1415,6 +1500,7 @@ interface PrincipalRouteChildren {
 
 const PrincipalRouteChildren: PrincipalRouteChildren = {
   PrincipalCalendarRoute: PrincipalCalendarRoute,
+  PrincipalCommunicationSettingsRoute: PrincipalCommunicationSettingsRoute,
   PrincipalCustomDomainRoute: PrincipalCustomDomainRoute,
   PrincipalFeeOverridesRoute: PrincipalFeeOverridesRoute,
   PrincipalFeeStructuresRoute: PrincipalFeeStructuresRoute,

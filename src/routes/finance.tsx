@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { UserRoundPlus, FileBarChart, Settings } from "lucide-react";
+import { UserRoundPlus, FileBarChart, Settings, ListChecks, ShieldQuestion, MessageSquare } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";

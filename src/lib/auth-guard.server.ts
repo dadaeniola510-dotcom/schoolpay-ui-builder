@@ -211,8 +211,65 @@ let _feeAccessColExists: boolean | null = null;
 export async function principalFeeAccessColExists(): Promise<boolean> {
   if (_feeAccessColExists !== null) return _feeAccessColExists;
   const sb = svcClient();
-  // Try selecting the column — if it doesn't exist, we get an error
   const { error } = await sb.from("schools").select("principal_fee_access").limit(1);
-  _feeAccessColExists = !error || !error.message.includes("principal_fee_access") && !error.message.includes("Could not find");
+  // Column exists only if the probe succeeds with no error.
+  _feeAccessColExists = !error;
   return _feeAccessColExists;
+}
+
+/**
+ * Resolves the effective role for authorization. requireAuth() returns the
+ * RAW database role string ("finance", "principal", "owner", …). Finance staff
+ * are stored as "finance" in the DB but normalised to "finance_staff" in the
+ * browser session — server-side guards match the raw value.
+ */
+function rawRole(role: string): string {
+  return role === "finance_staff" ? "finance" : role;
+}
+
+/**
+ * Requires the caller to be authorised to manage school fees.
+ *
+ *   - Financial staff ("finance") and owners ("owner") always pass.
+ *   - Principals ("principal") pass ONLY when the school owner has turned on
+ *     `principal_fee_access` (default OFF). If the column does not exist yet
+ *     (migration 0002 not applied), principals are denied — safe default.
+ *
+ * This is enforced on the server, so a principal cannot bypass it by calling
+ * the API directly or opening a hidden URL.
+ */
+export async function requireFeeManager(
+  schoolId: string,
+): Promise<AuthResult> {
+  const auth = await requireAuth();
+  if (!auth.ok) return auth;
+
+  if (!auth.user.schoolId || auth.user.schoolId !== schoolId) {
+    return { ok: false, error: "You do not have access to this school." };
+  }
+
+  const role = rawRole(auth.user.role);
+
+  // Financial staff and owners always manage fees.
+  if (role === "finance" || role === "owner") return auth;
+
+  // Principals only when the owner has explicitly enabled it.
+  if (role === "principal") {
+    const sb = svcClient();
+    const { data, error } = await sb
+      .from("schools")
+      .select("principal_fee_access")
+      .eq("id", schoolId)
+      .maybeSingle();
+    if (error || !data?.principal_fee_access) {
+      return {
+        ok: false,
+        error:
+          "Fee management is restricted to Financial Staff. The school owner can enable principal access in Owner Settings.",
+      };
+    }
+    return auth;
+  }
+
+  return { ok: false, error: "You are not authorised to manage school fees." };
 }

@@ -11,6 +11,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
+import { requireFeeManager } from "./auth-guard.server";
+
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
   const key = process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "";
@@ -34,6 +36,10 @@ export type SaveFeeStructureResult =
 export const saveFeeStructureServer = createServerFn({ method: "POST" })
   .validator((input: SaveFeeStructureInput) => input)
   .handler(async ({ data }): Promise<SaveFeeStructureResult> => {
+    // Authorise: only finance staff / owner, or principal if owner enabled it.
+    const auth = await requireFeeManager(data.schoolId);
+    if (!auth.ok) return { ok: false, error: auth.error };
+
     const sb = svcClient();
 
     // 1. Delete existing line items for this class + term
