@@ -129,6 +129,20 @@ export const testSmsConnectionServer = createServerFn({ method: "POST" })
     }
   });
 
+/** Clear SMS configuration (removes stored secrets). */
+export const clearSmsConfigServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireCommsAdmin(data.schoolId);
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const { error } = await sb.from("sms_config")
+      .update({ provider: null, api_key: null, sender_id: null, base_url: null, connected: false, last_test_ok: null })
+      .eq("school_id", data.schoolId);
+    if (error) return isMissingTable(error) ? { ok: false, error: "SMS configuration requires migration 0002 to be applied." } : { ok: false, error: error.message };
+    return { ok: true };
+  });
+
 /* ============================ EMAIL ============================ */
 
 export type EmailConfigView = {
@@ -160,6 +174,8 @@ export const getEmailConfigServer = createServerFn({ method: "POST" })
         smtpUser: row?.smtp_user ?? null,
         passwordMasked: maskSecret(row?.smtp_password),
         fromAddress: row?.from_address ?? null,
+        fromName: row?.from_name ?? null,
+        secure: row?.secure ?? null,
         connected: row?.connected ?? false,
         lastTestedAt: row?.last_tested_at ?? null,
         lastTestOk: row?.last_test_ok ?? null,
@@ -195,7 +211,7 @@ export const testEmailConnectionServer = createServerFn({ method: "POST" })
     const auth = await requireCommsAdmin(data.schoolId);
     if (!auth.ok) return { ok: false, error: auth.error };
     const sb = svcClient();
-    const { data: row } = await sb.from("email_config").select("smtp_host,smtp_port,smtp_user,smtp_password").eq("school_id", data.schoolId).maybeSingle();
+    const { data: row } = await sb.from("email_config").select("smtp_host,smtp_port,smtp_user,smtp_password,secure").eq("school_id", data.schoolId).maybeSingle();
     if (!row?.smtp_host || !row?.smtp_user || !row?.smtp_password) {
       await markTest(sb, "email_config", data.schoolId, false);
       return { ok: false, error: "Email provider not configured. Enter SMTP host, user and password, then save." };
@@ -205,7 +221,7 @@ export const testEmailConnectionServer = createServerFn({ method: "POST" })
       const transporter = nodemailer.createTransport({
         host: row.smtp_host,
         port: Number(row.smtp_port) || 587,
-        secure: Number(row.smtp_port) === 465,
+        secure: row.secure ?? (Number(row.smtp_port) === 465),
         auth: { user: row.smtp_user, pass: row.smtp_password },
       });
       await transporter.verify(); // real SMTP login/connection test
@@ -328,6 +344,20 @@ export const testWhatsappConnectionServer = createServerFn({ method: "POST" })
     }
   });
 
+/** Clear WhatsApp configuration (removes stored secrets). */
+export const clearWhatsappConfigServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireCommsAdmin(data.schoolId);
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const { error } = await sb.from("whatsapp_config")
+      .update({ provider: null, api_key: null, phone_id: null, business_id: null, connected: false, last_test_ok: null })
+      .eq("school_id", data.schoolId);
+    if (error) return isMissingTable(error) ? { ok: false, error: "WhatsApp configuration requires migration 0002 to be applied." } : { ok: false, error: error.message };
+    return { ok: true };
+  });
+
 /* ============================ helpers ============================ */
 
 async function markTest(sb: ReturnType<typeof svcClient>, table: string, schoolId: string, ok: boolean) {
@@ -357,6 +387,10 @@ export const getAvailableChannelsServer = createServerFn({ method: "POST" })
         sms: !!sms.data?.connected,
         email: !!email.data?.connected,
         whatsapp: !!wa.data?.connected,
+      },
+    };
+  });
+       whatsapp: !!wa.data?.connected,
       },
     };
   });

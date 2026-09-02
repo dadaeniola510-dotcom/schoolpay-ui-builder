@@ -8,7 +8,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
 import { tierInfo, type PricingTier } from "./pricing";
-import { generatePaystackReference } from "./paystack-reference";
+import { generatePaystackReference, sanitizePaystackReference } from "./paystack-reference";
 
 const PAYSTACK_BASE = "https://api.paystack.co";
 
@@ -219,7 +219,7 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     const subaccountCode = school?.paystack_subaccount_code ?? null;
 
     // 4. Initialize the Paystack transaction
-    const reference = `SPL-FEE-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const reference = generatePaystackReference("SPL-FEE");
     const amountKobo = nairaToKobo(data.amountNaira);
 
     const suffix = process.env["BASE44_PUBLIC_HOST_SUFFIX"];

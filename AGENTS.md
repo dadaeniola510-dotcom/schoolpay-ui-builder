@@ -46,3 +46,37 @@ docker compose -f docker-compose.base44.yml up -d
 - `PAYSTACK_SECRET_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are server-only (used in
   `*.server.ts` files); they are never shipped to the browser.
 - Utility functions (grading, formatting) live in `src/lib/dashboard-utils.ts`.
+
+## Database Migrations
+
+**CRITICAL:** The migrations in `supabase/migrations/` must be applied to the
+live Supabase database for fee management, communication settings, subscription
+lifecycle, and payment accounts to work. A combined file is at
+`supabase/APPLY_ALL_MIGRATIONS.sql` — run it in the Supabase SQL Editor.
+
+Without the migrations:
+- `principal_fee_access` column is missing → Owner's fee-access toggle fails
+- `sms_config` / `email_config` / `whatsapp_config` tables missing → comms config can't save
+- Subscription lifecycle columns missing → trial/grace/suspension won't persist
+- `schools.paystack_subaccount_code` etc. missing → payment account can't save
+- `teacher_subjects` table missing → teacher-subject assignments fall back to app_metadata
+- `admin` enum value missing → creating admin accounts will fail
+
+## Test accounts (ogadap school)
+
+Passwords were reset to `Test1234!` for verification:
+- Principal: dadaeniola921@gmail.com
+- Finance: austinsapa@gmail.com
+- Owner: dadaeniola510@gmail.com
+- Teacher: micandretutors@gmail.com
+- Super Admin: avenixlabsadmin@gmail.com
+
+## Key architecture notes
+
+- All privileged server functions in `src/lib/*.server.ts` call `requireAuth()` /
+  `requireFeeManager()` / `requireSchoolAdmin()` / `requireCommsAdmin()` to verify
+  the caller's identity, role, and school_id — preventing cross-school access.
+- Paystack transaction references are generated via `generatePaystackReference()`
+  in `src/lib/paystack-reference.ts` to ensure only `[A-Za-z0-9-_.=]` characters.
+- Communication channel "Connected" status is only set after a real server-side
+  test (SMTP verify, SMS provider HTTP check, WhatsApp Cloud API lookup).

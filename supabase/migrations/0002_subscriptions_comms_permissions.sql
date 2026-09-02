@@ -81,6 +81,8 @@ CREATE TABLE IF NOT EXISTS email_config (
   smtp_user    text,
   smtp_password text,
   from_address text,
+  from_name    text,
+  secure       boolean,
   connected    boolean     NOT NULL DEFAULT false,
   last_tested_at timestamptz,
   last_test_ok boolean,

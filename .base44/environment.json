@@ -2,5 +2,11 @@
   "previewPort": 3000,
   "healthPath": "/",
   "startCommand": "docker compose -f docker-compose.base44.yml up -d",
-  "secrets": []
+  "secrets": [
+    { "name": "SUPABASE_URL", "description": "Supabase project URL (dashboard or API format)", "requiredAtBoot": true },
+    { "name": "SUPABASE_SERVICE_ROLE_KEY", "description": "Supabase service role key (server-only, never exposed to browser)", "requiredAtBoot": true },
+    { "name": "SUPABASE_ANON_KEY", "description": "Supabase anon/public key (safe for browser)", "requiredAtBoot": true },
+    { "name": "PAYSTACK_SECRET_KEY", "description": "Paystack secret key (server-only, for payment initialization/verification)", "requiredAtBoot": false },
+    { "name": "PAYSTACK_PUBLIC_KEY", "description": "Paystack public key (safe for browser)", "requiredAtBoot": false }
+  ]
 }

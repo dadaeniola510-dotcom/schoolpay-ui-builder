@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, CheckCircle2, XCircle, MessageSquare, Mail, MessageCircle } from "lucide-react";
+import { Loader2, CheckCircle2, XCircle, MessageSquare, Mail, MessageCircle, Trash2 } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, Pill } from "@/components/dashboard/primitives";
@@ -16,9 +16,9 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/lib/auth-context";
 import {
-  getSmsConfigServer, saveSmsConfigServer, testSmsConnectionServer,
-  getEmailConfigServer, saveEmailConfigServer, testEmailConnectionServer, sendTestEmailServer,
-  getWhatsappConfigServer, saveWhatsappConfigServer, testWhatsappConnectionServer,
+  getSmsConfigServer, saveSmsConfigServer, testSmsConnectionServer, clearSmsConfigServer,
+  getEmailConfigServer, saveEmailConfigServer, testEmailConnectionServer, sendTestEmailServer, clearEmailConfigServer,
+  getWhatsappConfigServer, saveWhatsappConfigServer, testWhatsappConnectionServer, clearWhatsappConfigServer,
 } from "@/lib/communication-config.server";
 
 function StatusBadge({ connected }: { connected: boolean | null }) {
@@ -63,22 +63,33 @@ function SmsTab({ schoolId }: { schoolId: string }) {
     toast.success("SMS connection test passed");
     reload();
   }
+  async function clear() {
+    if (!confirm("Remove SMS configuration? Saved credentials will be deleted.")) return;
+    const r = await clearSmsConfigServer({ data: { schoolId } });
+    if (!r.ok) return toast.error(r.error);
+    toast.success("SMS configuration cleared");
+    setProvider(""); setApiKey(""); setSenderId(""); setBaseUrl("");
+    reload();
+  }
 
+  const hasConfig = cfg?.apiKeyMasked || provider || apiKey;
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">Provider details are stored securely on the server.</p>
         <StatusBadge connected={cfg?.connected ?? null} />
       </div>
+      {!hasConfig && <p className="text-sm font-medium text-muted-foreground">SMS is not configured.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5"><Label>SMS Provider</Label><Input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="e.g. Termii, BulkSMS" /></div>
         <div className="space-y-1.5"><Label>Sender ID</Label><Input value={senderId} onChange={(e) => setSenderId(e.target.value)} placeholder="e.g. SCHLPAY" /></div>
         <div className="space-y-1.5"><Label>API Key{cfg?.apiKeyMasked ? ` (saved: ${cfg.apiKeyMasked})` : ""}</Label><Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={cfg?.apiKeyMasked ? "••••••••  (enter new to replace)" : "Enter API key"} /></div>
         <div className="space-y-1.5"><Label>Provider Base URL</Label><Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.yoursmsprovider.com" /></div>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button onClick={save} disabled={busy}>{busy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Save</Button>
         <Button variant="outline" onClick={test} disabled={testing}>{testing ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Test Connection</Button>
+        {hasConfig && <Button variant="destructive" onClick={clear} disabled={busy}><Trash2 className="mr-1.5 size-4" /> Remove</Button>}
       </div>
     </div>
   );
@@ -92,6 +103,8 @@ function EmailTab({ schoolId }: { schoolId: string }) {
   const [smtpUser, setSmtpUser] = useState("");
   const [smtpPassword, setSmtpPassword] = useState("");
   const [fromAddress, setFromAddress] = useState("");
+  const [fromName, setFromName] = useState("");
+  const [secure, setSecure] = useState(false);
   const [testTo, setTestTo] = useState("");
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -101,12 +114,13 @@ function EmailTab({ schoolId }: { schoolId: string }) {
     if (cfg) {
       setProvider(cfg.provider ?? ""); setSmtpHost(cfg.smtpHost ?? ""); setSmtpPort(String(cfg.smtpPort ?? 587));
       setSmtpUser(cfg.smtpUser ?? ""); setFromAddress(cfg.fromAddress ?? "");
+      setFromName(cfg.fromName ?? ""); setSecure(cfg.secure ?? (Number(cfg.smtpPort) === 465));
     }
   }, [cfg]);
 
   async function save() {
     setBusy(true);
-    const r = await saveEmailConfigServer({ data: { schoolId, provider, smtpHost, smtpPort: Number(smtpPort), smtpUser, smtpPassword, fromAddress } });
+    const r = await saveEmailConfigServer({ data: { schoolId, provider, smtpHost, smtpPort: Number(smtpPort), smtpUser, smtpPassword, fromAddress, fromName, secure } });
     setBusy(false);
     if (!r.ok) return toast.error(r.error);
     toast.success("Email settings saved"); setSmtpPassword(""); reload();
@@ -126,20 +140,36 @@ function EmailTab({ schoolId }: { schoolId: string }) {
     if (!r.ok) return toast.error(r.error);
     toast.success("Test email sent");
   }
+  async function clear() {
+    if (!confirm("Remove Email configuration? Saved credentials will be deleted.")) return;
+    const r = await clearEmailConfigServer({ data: { schoolId } });
+    if (!r.ok) return toast.error(r.error);
+    toast.success("Email configuration cleared");
+    setProvider(""); setSmtpHost(""); setSmtpPort("587"); setSmtpUser(""); setSmtpPassword("");
+    setFromAddress(""); setFromName(""); setSecure(false);
+    reload();
+  }
 
+  const hasConfig = cfg?.passwordMasked || smtpHost || smtpUser;
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">SMTP credentials are stored securely on the server.</p>
         <StatusBadge connected={cfg?.connected ?? null} />
       </div>
+      {!hasConfig && <p className="text-sm font-medium text-muted-foreground">Email is not configured.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5"><Label>Provider / Service</Label><Input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="e.g. Gmail, Mailgun, SendGrid" /></div>
+        <div className="space-y-1.5"><Label>From Name</Label><Input value={fromName} onChange={(e) => setFromName(e.target.value)} placeholder="e.g. SchoolPay Lite" /></div>
         <div className="space-y-1.5"><Label>From Address</Label><Input value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} placeholder="no-reply@school.edu.ng" /></div>
         <div className="space-y-1.5"><Label>SMTP Host</Label><Input value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.gmail.com" /></div>
         <div className="space-y-1.5"><Label>SMTP Port</Label><Input type="number" value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} placeholder="587" /></div>
         <div className="space-y-1.5"><Label>SMTP User</Label><Input value={smtpUser} onChange={(e) => setSmtpUser(e.target.value)} placeholder="username" /></div>
         <div className="space-y-1.5"><Label>Password{cfg?.passwordMasked ? ` (saved: ${cfg.passwordMasked})` : ""}</Label><Input type="password" value={smtpPassword} onChange={(e) => setSmtpPassword(e.target.value)} placeholder={cfg?.passwordMasked ? "••••••••  (enter new to replace)" : "Enter password"} /></div>
+        <div className="flex items-center gap-2 pt-6">
+          <input type="checkbox" id="smtp-secure" checked={secure} onChange={(e) => setSecure(e.target.checked)} className="size-4 rounded border-hairline" />
+          <Label htmlFor="smtp-secure" className="text-sm font-normal cursor-pointer">Use SSL/TLS (typically port 465)</Label>
+        </div>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1.5"><Label>Send test email to</Label><Input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="you@example.com" className="w-64" /></div>
@@ -148,6 +178,7 @@ function EmailTab({ schoolId }: { schoolId: string }) {
         <Button onClick={save} disabled={busy}>{busy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Save</Button>
         <Button variant="outline" onClick={test} disabled={testing}>{testing ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Test Connection</Button>
         <Button variant="outline" onClick={sendTest} disabled={sending}>{sending ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Send Test Email</Button>
+        {hasConfig && <Button variant="destructive" onClick={clear} disabled={busy}><Trash2 className="mr-1.5 size-4" /> Remove</Button>}
       </div>
     </div>
   );
@@ -180,22 +211,33 @@ function WhatsappTab({ schoolId }: { schoolId: string }) {
     if (!r.ok) return toast.error(r.error);
     toast.success("WhatsApp connection verified"); reload();
   }
+  async function clear() {
+    if (!confirm("Remove WhatsApp configuration? Saved credentials will be deleted.")) return;
+    const r = await clearWhatsappConfigServer({ data: { schoolId } });
+    if (!r.ok) return toast.error(r.error);
+    toast.success("WhatsApp configuration cleared");
+    setProvider("WhatsApp Cloud API"); setApiKey(""); setPhoneId(""); setBusinessId("");
+    reload();
+  }
 
+  const hasConfig = cfg?.apiKeyMasked || apiKey || phoneId;
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">Uses the WhatsApp Cloud API (Meta). Credentials are stored securely on the server.</p>
         <StatusBadge connected={cfg?.connected ?? null} />
       </div>
+      {!hasConfig && <p className="text-sm font-medium text-muted-foreground">WhatsApp is not configured.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5"><Label>Provider</Label><Input value={provider} onChange={(e) => setProvider(e.target.value)} /></div>
         <div className="space-y-1.5"><Label>Phone Number ID</Label><Input value={phoneId} onChange={(e) => setPhoneId(e.target.value)} placeholder="From Meta App dashboard" /></div>
         <div className="space-y-1.5"><Label>WhatsApp Business ID</Label><Input value={businessId} onChange={(e) => setBusinessId(e.target.value)} placeholder="Optional" /></div>
         <div className="space-y-1.5"><Label>Access Token{cfg?.apiKeyMasked ? ` (saved: ${cfg.apiKeyMasked})` : ""}</Label><Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={cfg?.apiKeyMasked ? "••••••••  (enter new to replace)" : "System user access token"} /></div>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button onClick={save} disabled={busy}>{busy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Save</Button>
         <Button variant="outline" onClick={test} disabled={testing}>{testing ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Test Connection</Button>
+        {hasConfig && <Button variant="destructive" onClick={clear} disabled={busy}><Trash2 className="mr-1.5 size-4" /> Remove</Button>}
       </div>
     </div>
   );

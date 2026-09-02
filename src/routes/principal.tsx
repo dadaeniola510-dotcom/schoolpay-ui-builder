@@ -14,6 +14,7 @@ import {
   ClipboardList,
   Settings,
   BookOpen,
+  MessageSquare,
 } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
@@ -35,6 +36,7 @@ const nav: NavItem[] = [
   { label: "Fee Structures", to: "/principal/fee-structures", icon: ListChecks },
   { label: "Fee Overrides", to: "/principal/fee-overrides", icon: ShieldQuestion },
   { label: "Reminder Settings", to: "/principal/reminders", icon: BellRing },
+  { label: "Communication Settings", to: "/principal/communication-settings", icon: MessageSquare },
   { label: "Custom Domain", to: "/principal/custom-domain", icon: Globe, locked: true },
   { label: "Report Card Settings", to: "/principal/report-card-settings", icon: FileSpreadsheet },
   { label: "House System", to: "/principal/house-system", icon: Flag },
