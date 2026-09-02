@@ -38,6 +38,8 @@ function LoginPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!identifier.trim()) return setError("Enter your email or Student ID.");
+    if (!password) return setError("Enter your password.");
     setBusy(true);
     const res = await signIn(identifier, password);
     setBusy(false);
