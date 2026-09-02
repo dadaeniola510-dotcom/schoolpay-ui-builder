@@ -390,7 +390,3 @@ export const getAvailableChannelsServer = createServerFn({ method: "POST" })
       },
     };
   });
-       whatsapp: !!wa.data?.connected,
-      },
-    };
-  });
