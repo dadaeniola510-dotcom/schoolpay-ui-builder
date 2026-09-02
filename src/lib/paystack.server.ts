@@ -8,6 +8,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
 import { tierInfo, type PricingTier } from "./pricing";
+import { generatePaystackReference } from "./paystack-reference";
 
 const PAYSTACK_BASE = "https://api.paystack.co";
 
@@ -126,20 +127,7 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
 
     if (paid && schoolId && plan && meta.payment_type !== "fees") {
       const sb = svcClient();
-      const renewsOn = new Date();
-      renewsOn.setMonth(renewsOn.getMonth() + 1);
-      await sb.from("subscriptions").upsert(
-        {
-          school_id: schoolId,
-          plan,
-          status: "active",
-          amount_kobo: result.amount ?? 0,
-          renews_on: renewsOn.toISOString().slice(0, 10),
-        },
-        { onConflict: "school_id" },
-      );
-      // Mirror into the school record so plan/status is consistent everywhere.
-      await sb.from("schools").update({ plan, status: "approved" }).eq("id", schoolId);
+      await confirmSubscriptionPayment(sb, result);
     }
 
     if (paid && meta.payment_type === "fees") {
@@ -324,6 +312,75 @@ async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: an
   }
 }
 
+/**
+ * Idempotently record a successful subscription payment and reactivate the
+ * school's subscription. Skips entirely if a payment with this reference
+ * already exists — so duplicate webhooks / double-verifies never double-credit.
+ */
+async function confirmSubscriptionPayment(sb: ReturnType<typeof svcClient>, eventData: any): Promise<void> {
+  const meta = eventData.metadata ?? {};
+  const reference = eventData.reference;
+  const schoolId = meta.school_id;
+  const plan = meta.plan;
+  const amountKobo = eventData.amount ?? 0;
+
+  // Idempotency: skip if already processed
+  const { data: existing } = await sb
+    .from("payments")
+    .select("id")
+    .eq("reference", reference)
+    .maybeSingle();
+  if (existing) return;
+
+  const now = new Date();
+  const renewsOn = new Date(now);
+  renewsOn.setMonth(renewsOn.getMonth() + 1);
+
+  // Reactivate the subscription (status active, push out the renewal date).
+  await sb.from("subscriptions").upsert(
+    {
+      school_id: schoolId,
+      plan,
+      status: "active",
+      amount_kobo: amountKobo,
+      renews_on: renewsOn.toISOString().slice(0, 10),
+      current_period_end: renewsOn.toISOString().slice(0, 10),
+      suspended_at: null,
+      grace_until: null,
+    },
+    { onConflict: "school_id" },
+  );
+
+  // Record the payment. Try with payment_type (post-migration); fall back
+  // without it (pre-migration) so the row is always recorded for idempotency.
+  const paymentRow: Record<string, unknown> = {
+    school_id: schoolId,
+    amount_kobo: amountKobo,
+    channel: "paystack",
+    reference,
+    status: "success",
+    paid_at: eventData.paid_at ?? now.toISOString(),
+  };
+  let recorded = false;
+  const withType = await sb.from("payments").insert({ ...paymentRow, payment_type: "subscription" });
+  if (!withType.error) recorded = true;
+  if (!recorded) {
+    const withoutType = await sb.from("payments").insert(paymentRow);
+    recorded = !withoutType.error;
+  }
+
+  // Audit event (best-effort; table may not exist yet)
+  await sb.from("subscription_events").insert({
+    school_id: schoolId,
+    event: "payment_received",
+    reference,
+    amount_kobo: amountKobo,
+  }).then(() => undefined, () => undefined);
+
+  // Mirror plan onto the school record.
+  await sb.from("schools").update({ plan, status: "approved" }).eq("id", schoolId);
+}
+
 export const verifyFeePayment = createServerFn({ method: "POST" })
   .validator((input: string) => input)
   .handler(async ({ data }): Promise<VerifyResult> => {
@@ -442,21 +499,9 @@ export async function handlePaystackWebhook(req: Request): Promise<Response> {
       const sb = svcClient();
       await confirmFeePayment(sb, eventData);
     } else if (meta.school_id && meta.plan) {
-      // Subscription payment — update subscription and school status
+      // Subscription payment — idempotently record + reactivate
       const sb = svcClient();
-      const renewsOn = new Date();
-      renewsOn.setMonth(renewsOn.getMonth() + 1);
-      await sb.from("subscriptions").upsert(
-        {
-          school_id: meta.school_id,
-          plan: meta.plan,
-          status: "active",
-          amount_kobo: eventData.amount ?? 0,
-          renews_on: renewsOn.toISOString().slice(0, 10),
-        },
-        { onConflict: "school_id" },
-      );
-      await sb.from("schools").update({ plan: meta.plan, status: "approved" }).eq("id", meta.school_id);
+      await confirmSubscriptionPayment(sb, eventData);
     }
   }
 

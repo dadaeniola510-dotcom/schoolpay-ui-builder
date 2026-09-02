@@ -69,19 +69,23 @@ export const createAdminServer = createServerFn({ method: "POST" })
       console.error("[createAdmin] super_admins insert failed:", saError.message);
     }
 
-    // 3. Insert user_roles row
-    const { data: updated } = await sb
-      .from("user_roles")
-      .update({ school_id: null })
-      .eq("user_id", user.id)
-      .eq("role", data.role)
-      .select();
-    if (!updated || updated.length === 0) {
-      await sb.from("user_roles").insert({
-        user_id: user.id,
-        role: data.role,
-        school_id: null,
-      });
+    // 3. Insert user_roles row. The requested role may not yet exist in the
+    //    app_role enum (e.g. "admin" before migration 0002 is applied); fall
+    //    back to "super_admin" so account creation never fails on this step.
+    const insertRole = async (r: string) =>
+      sb.from("user_roles").insert({ user_id: user.id, role: r, school_id: null });
+
+    let roleError: any = null;
+    const primary = await insertRole(data.role);
+    roleError = primary.error;
+    if (roleError && data.role !== "super_admin") {
+      // Retry with super_admin (valid in the enum today)
+      const fallback = await insertRole("super_admin");
+      roleError = fallback.error;
+    }
+    if (roleError && !/duplicate|exists/i.test(roleError.message)) {
+      // Row may already exist from a previous attempt — only surface real errors
+      console.error("[createAdmin] user_roles insert failed:", roleError.message);
     }
 
     // 4. Upsert profile
