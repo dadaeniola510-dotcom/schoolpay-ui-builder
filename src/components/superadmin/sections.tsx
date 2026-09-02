@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 import {
   useSchools,
@@ -645,14 +646,98 @@ export function SubscriptionPayments() {
 /* ----------------------- Manage Staff Accounts (Super Admin only) ----------------------- */
 
 export function ManageStaff() {
-  const { data: staff, loading } = useSuperAdmins();
+  const { data: staff, loading, reload } = useSuperAdmins();
+  const { data: allSchools } = useSchools();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState<"admin" | "super_admin">("admin");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleCreate() {
+    setError(null);
+    if (!name.trim()) { setError("Enter the admin's full name."); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError("Enter a valid email."); return; }
+    if (password.length < 8) { setError("Password must be at least 8 characters."); return; }
+
+    setBusy(true);
+    try {
+      const { createAdminServer } = await import("@/lib/admin.server");
+      const result = await createAdminServer({
+        data: { name: name.trim(), email: email.trim(), password, role },
+      });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      toast.success("Admin account created", { description: `${name} (${role})` });
+      setName(""); setEmail(""); setPassword(""); setRole("admin");
+      setCreateOpen(false);
+      reload();
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to create admin.");
+    }
+    setBusy(false);
+  }
 
   return (
     <div className="animate-load-in">
       <SectionHeader
         title="Manage Staff Accounts"
         description="Platform staff with Admin or Super Admin access. Super Admin only."
-        action={<Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90"><Plus className="mr-2 h-4 w-4" /> Create Admin</Button>}
+        action={
+          <Dialog open={createOpen} onOpenChange={(v) => { setCreateOpen(v); if (!v) setError(null); }}>
+            <DialogTrigger asChild>
+              <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90">
+                <Plus className="mr-2 h-4 w-4" /> Create Admin
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Create Platform Admin</DialogTitle>
+                <DialogDescription>
+                  Create a new admin account. They can sign in via the staff login page.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-name">Full name</Label>
+                  <Input id="admin-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Tolu Adigun" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-email">Email</Label>
+                  <Input id="admin-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@schoolpay.ng" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-password">Password</Label>
+                  <Input id="admin-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimum 8 characters" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Role</Label>
+                  <RadioGroup value={role} onValueChange={(v) => setRole(v as "admin" | "super_admin")}>
+                    <div className="flex items-center gap-2">
+                      <RadioGroupItem value="admin" id="role-admin" />
+                      <Label htmlFor="role-admin" className="text-sm font-normal">Admin — can manage schools, approvals, and payments</Label>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <RadioGroupItem value="super_admin" id="role-super" />
+                      <Label htmlFor="role-super" className="text-sm font-normal">Super Admin — full platform access including staff management</Label>
+                    </div>
+                  </RadioGroup>
+                </div>
+                {error ? <p className="text-xs text-destructive">{error}</p> : null}
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={busy}>Cancel</Button>
+                <Button onClick={handleCreate} disabled={busy} className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90">
+                  {busy ? "Creating…" : "Create admin"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        }
       />
       <Panel className="overflow-hidden">
         {loading ? (
@@ -674,7 +759,7 @@ export function ManageStaff() {
                   <td className={cn(td, "num text-muted-foreground")}>{s.email}</td>
                   <td className={cn(td, "num text-muted-foreground")}>{formatDate(s.created_at.slice(0, 10))}</td>
                   <td className={cn(td, "text-right")}>
-                    <Button variant="outline" size="sm"><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
+                    <Button variant="outline" size="sm" disabled><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
                   </td>
                 </tr>
               ))}

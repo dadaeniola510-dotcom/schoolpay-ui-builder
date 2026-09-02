@@ -48,7 +48,10 @@ function AttendancePage() {
   const { data: pupils, loading } = useSchoolPupils(schoolId);
   const flags = useTeacherFlags(schoolId, session?.userId ?? null);
 
-  const roster = (pupils ?? []).filter((p) => p.active !== false);
+  // Only show pupils in the teacher's assigned class
+  const roster = (pupils ?? []).filter(
+    (p) => p.active !== false && flags.assignedClassId && p.class_id === flags.assignedClassId,
+  );
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [marks, setMarks] = useState<Record<string, StatusKey>>({});
 

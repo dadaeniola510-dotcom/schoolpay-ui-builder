@@ -15,7 +15,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth-context";
-import { useClasses, useHomework, useTeacherFlags } from "@/lib/supabase-data";
+import { useClasses, useHomework, useSubjects, useTeacherFlags } from "@/lib/supabase-data";
+import { getSupabase } from "@/lib/supabase";
 import { formatDate } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/teacher/homework")({
@@ -41,7 +42,14 @@ function HomeworkPage() {
   const schoolId = session?.schoolId ?? null;
   const { data: classes } = useClasses(schoolId);
   const { data: homework, loading } = useHomework(schoolId);
+  const { data: allSubjects } = useSubjects(schoolId);
   const flags = useTeacherFlags(schoolId, session?.userId ?? null);
+
+  // Only show subjects this teacher is assigned to
+  const assignedSubjects = (allSubjects ?? []).filter((s) =>
+    flags.assignedSubjectIds.includes(s.id),
+  );
+  const [subjectId, setSubjectId] = useState("");
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -53,17 +61,48 @@ function HomeworkPage() {
   const classList = flags.assignedClassId
     ? allClasses.filter((c) => c.id === flags.assignedClassId)
     : allClasses;
-  const homeworkList = homework ?? [];
+  // Filter homework to only show items for the teacher's assigned class and subjects
+  const homeworkList = (homework ?? []).filter((h) => {
+    // Show homework for the teacher's assigned class
+    if (flags.assignedClassId && h.class_id === flags.assignedClassId) return true;
+    // Show homework for the teacher's assigned subjects
+    if (h.subject_id && flags.assignedSubjectIds.includes(h.subject_id)) return true;
+    // If no class/subjects assigned, show nothing
+    return false;
+  });
 
-  function publish() {
+  async function publish() {
     const cls = classList.find((c) => c.id === classId);
     if (!title.trim() || !dueDate || !cls) {
       toast.error("Add a title and a due date before publishing.");
       return;
     }
+    if (assignedSubjects.length > 0 && !subjectId) {
+      toast.error("Select a subject for this homework.");
+      return;
+    }
+    const sb = getSupabase();
+    if (!sb || !schoolId || !session?.userId) {
+      toast.error("Database not configured.");
+      return;
+    }
+    const { error } = await sb.from("homework").insert({
+      school_id: schoolId,
+      class_id: classId,
+      subject_id: subjectId || null,
+      title: title.trim(),
+      body: description.trim() || null,
+      due_on: dueDate,
+      created_by: session.userId,
+    });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
     setTitle("");
     setDescription("");
     setDueDate("");
+    setSubjectId("");
     toast.success("Homework published", {
       description: `${cls.name} — visible to pupils and parents now.`,
     });
@@ -124,6 +163,23 @@ function HomeworkPage() {
               className="mt-2 min-h-24 bg-parchment/60"
             />
           </div>
+          {assignedSubjects.length > 0 ? (
+            <div>
+              <Label className="text-xs text-slate-muted">Subject</Label>
+              <Select value={subjectId} onValueChange={setSubjectId}>
+                <SelectTrigger className="mt-2 bg-parchment/60">
+                  <SelectValue placeholder="Select subject…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {assignedSubjects.map((s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      {s.name}{s.code ? ` (${s.code})` : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <Label htmlFor="hw-due" className="text-xs text-slate-muted">

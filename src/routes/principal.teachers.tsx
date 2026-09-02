@@ -28,7 +28,10 @@ import {
   unassignTeacherServer,
   deleteTeacherServer,
   getAllTeacherSubjectsServer,
+  checkTeacherOrphanedServer,
+  cleanupOrphanedTeacherServer,
 } from "@/lib/teacher-assignments.server";
+import { deleteSubjectServer } from "@/lib/teacher-assignments.server";
 
 export const Route = createFileRoute("/principal/teachers")({
   head: () => ({
@@ -53,23 +56,35 @@ function TeachersPage() {
   const [teacherSubjects, setTeacherSubjects] = useState<Record<string, string[]>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [orphanedIds, setOrphanedIds] = useState<Set<string>>(new Set());
 
   const link = schoolId ? inviteLinkFor(inviteCode, schoolId) : "";
 
-  // Fetch assigned subjects for all teachers
+  // Fetch assigned subjects for all teachers + check for orphaned accounts
   useEffect(() => {
-    if (!teachers || teachers.length === 0) return;
+    if (!teachers || teachers.length === 0 || !schoolId) return;
     let cancelled = false;
     (async () => {
       const result = await getAllTeacherSubjectsServer({
-        data: { userIds: teachers.map((t) => t.userId) },
+        data: { userIds: teachers.map((t) => t.userId), schoolId },
       });
       if (!cancelled && result.ok) {
         setTeacherSubjects(result.data);
       }
+      // Check each teacher for orphaned auth accounts
+      const orphaned = new Set<string>();
+      for (const t of teachers) {
+        const check = await checkTeacherOrphanedServer({
+          data: { teacherUserId: t.userId, schoolId },
+        });
+        if (check.ok && check.orphaned) {
+          orphaned.add(t.userId);
+        }
+      }
+      if (!cancelled) setOrphanedIds(orphaned);
     })();
     return () => { cancelled = true; };
-  }, [teachers]);
+  }, [teachers, schoolId]);
 
   function regenerate() {
     setInviteCode(generateInviteCode("teacher"));
@@ -110,7 +125,7 @@ function TeachersPage() {
     setTeacherSubjects((prev) => ({ ...prev, [userId]: next }));
     setBusy(true);
     const result = await assignTeacherSubjectsServer({
-      data: { teacherUserId: userId, subjectIds: next },
+      data: { teacherUserId: userId, subjectIds: next, schoolId },
     });
     setBusy(false);
     if (!result.ok) {
@@ -150,6 +165,21 @@ function TeachersPage() {
       return;
     }
     toast.success("Teacher deleted", { description: name });
+  }
+
+  async function handleCleanupOrphaned(userId: string, name: string) {
+    if (!schoolId) return;
+    if (!confirm(`Clean up orphaned records for ${name}? This removes the stale user_roles and profiles rows. The auth account no longer exists.`)) return;
+    setBusy(true);
+    const result = await cleanupOrphanedTeacherServer({
+      data: { teacherUserId: userId, schoolId },
+    });
+    setBusy(false);
+    if (!result.ok) {
+      toast.error("Cleanup failed", { description: result.error });
+      return;
+    }
+    toast.success("Orphaned records cleaned up", { description: name });
   }
 
   return (
@@ -265,6 +295,11 @@ function TeachersPage() {
                             No subjects
                           </span>
                         )}
+                        {orphanedIds.has(t.userId) ? (
+                          <span className="rounded-full bg-destructive/15 px-2.5 py-1 font-medium text-destructive">
+                            Orphaned
+                          </span>
+                        ) : null}
                       </div>
                     </div>
 
@@ -347,6 +382,17 @@ function TeachersPage() {
                           >
                             <X className="size-3.5" /> Unassign all
                           </Button>
+                          {orphanedIds.has(t.userId) ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="text-destructive hover:text-destructive"
+                              onClick={() => handleCleanupOrphaned(t.userId, t.fullName ?? "this teacher")}
+                              disabled={busy}
+                            >
+                              <Trash2 className="size-3.5" /> Clean up orphaned records
+                            </Button>
+                          ) : null}
                           <Button
                             variant="ghost"
                             size="sm"

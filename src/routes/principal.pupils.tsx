@@ -16,6 +16,18 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useAuth } from "@/lib/auth-context";
 import { useSchoolPupils, useClasses, useInvoices, type PupilRow, type InvoiceRow, type ClassRow } from "@/lib/supabase-data";
 import { koboToNaira, outstanding } from "@/lib/dashboard-utils";
+import { assignPupilClassServer, bulkAssignPupilClassServer } from "@/lib/pupil-management.server";
+import { AlertCircle, UserPlus } from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import {
+  Select as AssignSelect,
+  SelectContent as AssignSelectContent,
+  SelectItem as AssignSelectItem,
+  SelectTrigger as AssignSelectTrigger,
+  SelectValue as AssignSelectValue,
+} from "@/components/ui/select";
 
 export const Route = createFileRoute("/principal/pupils")({
   head: () => ({
@@ -59,6 +71,9 @@ function PupilsPage() {
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState("All");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [assigningId, setAssigningId] = useState<string | null>(null);
+  const [bulkClassId, setBulkClassId] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const pupilList = pupils ?? [];
   const classList = classes ?? [];
@@ -101,6 +116,45 @@ function PupilsPage() {
   const totalPaid = rows.reduce((s, r) => s + r.paid, 0);
   const totalOutstanding = totalFee - totalPaid;
 
+  // Pupils without a class
+  const unassignedPupils = pupilList.filter((p) => !p.class_id);
+
+  async function handleAssignClass(pupilId: string, classId: string | null) {
+    if (!schoolId) return;
+    setAssigningId(pupilId);
+    const result = await assignPupilClassServer({
+      data: { pupilId, classId, schoolId },
+    });
+    setAssigningId(null);
+    if (!result.ok) {
+      toast.error("Could not assign class", { description: result.error });
+      return;
+    }
+    toast.success(classId ? "Pupil assigned to class" : "Pupil removed from class");
+    // Reload by triggering a state change (the parent component re-fetches)
+    window.location.reload();
+  }
+
+  async function handleBulkAssign() {
+    if (!schoolId || !bulkClassId || unassignedPupils.length === 0) return;
+    setBulkBusy(true);
+    const result = await bulkAssignPupilClassServer({
+      data: {
+        pupilIds: unassignedPupils.map((p) => p.id),
+        classId: bulkClassId,
+        schoolId,
+      },
+    });
+    setBulkBusy(false);
+    if (!result.ok) {
+      toast.error("Bulk assign failed", { description: result.error });
+      return;
+    }
+    toast.success(`${result.updated} pupils assigned to class`);
+    setBulkClassId("");
+    window.location.reload();
+  }
+
   return (
     <div>
       <PageHeader
@@ -114,6 +168,76 @@ function PupilsPage() {
         <StatCard label="Collected" value={<Money value={totalPaid} />} tone="emerald" className="stagger-3" />
         <StatCard label="Outstanding" value={<Money value={totalOutstanding} />} tone="gold" className="stagger-4" />
       </div>
+
+      {/* Unassigned Pupils Section */}
+      {unassignedPupils.length > 0 ? (
+        <div className="mt-6">
+          <SectionCard
+            title="Unassigned Pupils"
+            description={`${unassignedPupils.length} pupil${unassignedPupils.length > 1 ? "s" : ""} without a class. Assign them to the correct class below.`}
+          >
+            {/* Bulk assign */}
+            <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-gold-soft bg-gold-soft/20 p-4">
+              <AlertCircle className="size-4 text-gold" />
+              <span className="text-sm text-muted-foreground">Bulk assign all to:</span>
+              <AssignSelect value={bulkClassId} onValueChange={setBulkClassId}>
+                <AssignSelectTrigger className="w-[200px]">
+                  <AssignSelectValue placeholder="Select class…" />
+                </AssignSelectTrigger>
+                <AssignSelectContent>
+                  {classList.map((c) => (
+                    <AssignSelectItem key={c.id} value={c.id}>{c.name}</AssignSelectItem>
+                  ))}
+                </AssignSelectContent>
+              </AssignSelect>
+              <Button
+                onClick={handleBulkAssign}
+                disabled={!bulkClassId || bulkBusy}
+                size="sm"
+              >
+                <UserPlus className="mr-1.5 size-3.5" />
+                {bulkBusy ? "Assigning…" : `Assign all ${unassignedPupils.length}`}
+              </Button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Pupil</TableHead>
+                    <TableHead>Student ID</TableHead>
+                    <TableHead>Assign to class</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {unassignedPupils.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell className="font-medium">{pupilName(p)}</TableCell>
+                      <TableCell className="numeric text-muted-foreground">{p.admission_no ?? "—"}</TableCell>
+                      <TableCell>
+                        <AssignSelect
+                          value=""
+                          onValueChange={(v) => handleAssignClass(p.id, v)}
+                          disabled={assigningId === p.id}
+                        >
+                          <AssignSelectTrigger className="w-[200px]">
+                            <AssignSelectValue placeholder="Select class…" />
+                          </AssignSelectTrigger>
+                          <AssignSelectContent>
+                            {classList.map((c) => (
+                              <AssignSelectItem key={c.id} value={c.id}>{c.name}</AssignSelectItem>
+                            ))}
+                          </AssignSelectContent>
+                        </AssignSelect>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </SectionCard>
+        </div>
+      ) : null}
 
       <div className="mt-6">
         <SectionCard title="Pupil roster" description="Search and filter across the school.">
@@ -169,7 +293,23 @@ function PupilsPage() {
                     <TableRow key={r.pupil.id}>
                       <TableCell className="font-medium">{pupilName(r.pupil)}</TableCell>
                       <TableCell className="numeric text-muted-foreground">{r.pupil.admission_no ?? "—"}</TableCell>
-                      <TableCell>{r.className}</TableCell>
+                      <TableCell>
+                        <AssignSelect
+                          value={r.pupil.class_id ?? "none"}
+                          onValueChange={(v) => handleAssignClass(r.pupil.id, v === "none" ? null : v)}
+                          disabled={assigningId === r.pupil.id}
+                        >
+                          <AssignSelectTrigger className="w-[160px]">
+                            <AssignSelectValue placeholder="—" />
+                          </AssignSelectTrigger>
+                          <AssignSelectContent>
+                            <AssignSelectItem value="none">No class</AssignSelectItem>
+                            {classList.map((c) => (
+                              <AssignSelectItem key={c.id} value={c.id}>{c.name}</AssignSelectItem>
+                            ))}
+                          </AssignSelectContent>
+                        </AssignSelect>
+                      </TableCell>
                       <TableCell className="text-right"><Money value={r.feeTotal} /></TableCell>
                       <TableCell className="text-right"><Money value={r.paid} /></TableCell>
                       <TableCell className="text-right"><Money value={r.outstanding} /></TableCell>

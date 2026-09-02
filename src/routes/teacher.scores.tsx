@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth-context";
-import { useClasses, useSchoolPupils, useReportCardSettings, useTeacherFlags } from "@/lib/supabase-data";
+import { useClasses, useSchoolPupils, useReportCardSettings, useSubjects, useTeacherFlags } from "@/lib/supabase-data";
 import { waecGrade, TRAIT_CATEGORIES } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/teacher/scores")({
@@ -43,7 +43,13 @@ function ScoresPage() {
   const { data: classes } = useClasses(schoolId);
   const { data: pupils, loading } = useSchoolPupils(schoolId);
   const { data: settings } = useReportCardSettings(schoolId);
+  const { data: allSubjects } = useSubjects(schoolId);
   const flags = useTeacherFlags(schoolId, session?.userId ?? null);
+
+  // Only show subjects this teacher is assigned to
+  const assignedSubjects = (allSubjects ?? []).filter((s) =>
+    flags.assignedSubjectIds.includes(s.id),
+  );
 
   const gradingSplit = {
     ca: settings?.ca_weight ?? 40,
@@ -110,6 +116,21 @@ function ScoresPage() {
         <Mono>Exam {gradingSplit.exam}</Mono> = <Mono>100</Mono>. Grades follow the WAEC band and
         update as you type.
       </Notice>
+
+      {assignedSubjects.length > 0 ? (
+        <div className="my-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-slate-muted">Your subjects:</span>
+          {assignedSubjects.map((s) => (
+            <span key={s.id} className="rounded-full bg-brass/15 px-2.5 py-1 text-xs font-medium text-ink-navy">
+              {s.name}{s.code ? ` (${s.code})` : ""}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <Notice tone="gold">
+          You have no subjects assigned. Ask your principal to assign subjects to unlock score entry.
+        </Notice>
+      )}
 
       <div className="my-6 grid gap-3 sm:grid-cols-3">
         {[

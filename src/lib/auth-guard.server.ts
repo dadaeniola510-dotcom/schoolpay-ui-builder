@@ -1,0 +1,215 @@
+/**
+ * Server-side authorization guard for SchoolPay Lite server functions.
+ *
+ * Every privileged server function should call one of these helpers to:
+ *   1. Get the authenticated user's identity
+ *   2. Verify their role matches what's required
+ *   3. Verify they belong to the school they're trying to act on
+ *
+ * This prevents ID manipulation — a user from School A cannot act on
+ * School B's data even if they craft a request with School B's ID.
+ */
+import { createClient } from "@supabase/supabase-js";
+
+export type AuthUser = {
+  userId: string;
+  email: string;
+  role: string;
+  schoolId: string | null;
+};
+
+export type AuthResult =
+  | { ok: true; user: AuthUser }
+  | { ok: false; error: string };
+
+function svcClient() {
+  const url = process.env["SUPABASE_URL"] ?? "";
+  const key = process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "";
+  const m = url.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/);
+  const apiUrl = m ? `https://${m[1]}.supabase.co` : url;
+  return createClient(apiUrl, key, { auth: { persistSession: false } });
+}
+
+/**
+ * Extracts and verifies the authenticated user from a server function call.
+ * The getRequestEvent() is available inside TanStack Start server function handlers.
+ *
+ * Usage:
+ *   const auth = await requireAuth();
+ *   if (!auth.ok) return { ok: false, error: auth.error };
+ *   // auth.user.userId, auth.user.role, auth.user.schoolId
+ */
+export async function requireAuth(): Promise<AuthResult> {
+  // In TanStack Start, the request event is available via getRequestEvent().
+  // We use a dynamic import to avoid circular dependencies.
+  let event: any;
+  try {
+    const { getRequestEvent } = await import("@tanstack/react-start");
+    event = getRequestEvent();
+  } catch {
+    return { ok: false, error: "Server context unavailable." };
+  }
+
+  if (!event?.request) {
+    return { ok: false, error: "No request context." };
+  }
+
+  // Extract the Supabase access token from the request cookies/headers
+  const request = event.request as Request;
+  const authHeader = request.headers.get("authorization") ?? "";
+  const cookieHeader = request.headers.get("cookie") ?? "";
+
+  // Try to get the access token from the cookie (Supabase stores it as sb-<ref>-auth-token)
+  let accessToken: string | null = null;
+
+  // Check Authorization header first
+  if (authHeader.startsWith("Bearer ")) {
+    accessToken = authHeader.slice(7);
+  }
+
+  // Parse cookies for sb access token
+  if (!accessToken && cookieHeader) {
+    const cookies = cookieHeader.split(";").map((c) => c.trim());
+    for (const c of cookies) {
+      // Supabase stores tokens in cookies like "sb-<ref>-auth-token=..."
+      if (c.includes("-auth-token=") || c.includes("-auth-token.")) {
+        const val = c.split("=").slice(1).join("=");
+        // The cookie value might be URL-encoded JSON or a JWT
+        try {
+          const decoded = decodeURIComponent(val);
+          const parsed = JSON.parse(decoded);
+          if (parsed?.access_token) {
+            accessToken = parsed.access_token;
+            break;
+          }
+        } catch {
+          // Might be a plain JWT
+          if (val.split(".").length === 3) {
+            accessToken = val;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  if (!accessToken) {
+    return { ok: false, error: "Authentication required." };
+  }
+
+  // Verify the token and get the user
+  const sb = svcClient();
+  const { data: userData, error: userError } = await sb.auth.getUser(accessToken);
+  if (userError || !userData?.user) {
+    return { ok: false, error: "Invalid or expired session." };
+  }
+
+  const userId = userData.user.id;
+  const email = userData.user.email ?? "";
+
+  // Fetch role and school_id from user_roles
+  const { data: roleRow } = await sb
+    .from("user_roles")
+    .select("role, school_id")
+    .eq("user_id", userId)
+    .limit(1)
+    .maybeSingle();
+
+  if (!roleRow) {
+    return { ok: false, error: "No role assigned to this account." };
+  }
+
+  return {
+    ok: true,
+    user: {
+      userId,
+      email,
+      role: roleRow.role,
+      schoolId: roleRow.school_id,
+    },
+  };
+}
+
+/**
+ * Requires the user to be a principal or owner of the specified school.
+ * Prevents cross-school access by verifying school_id ownership.
+ */
+export async function requireSchoolAdmin(
+  schoolId: string,
+): Promise<AuthResult> {
+  const auth = await requireAuth();
+  if (!auth.ok) return auth;
+
+  if (!auth.user.schoolId || auth.user.schoolId !== schoolId) {
+    return { ok: false, error: "You do not have access to this school." };
+  }
+
+  if (!["principal", "owner"].includes(auth.user.role)) {
+    return { ok: false, error: "Only principals and owners can perform this action." };
+  }
+
+  return auth;
+}
+
+/**
+ * Requires the user to be a super_admin or admin.
+ */
+export async function requireSuperAdmin(): Promise<AuthResult> {
+  const auth = await requireAuth();
+  if (!auth.ok) return auth;
+
+  if (!["super_admin", "admin"].includes(auth.user.role)) {
+    return { ok: false, error: "Only platform admins can perform this action." };
+  }
+
+  return auth;
+}
+
+/**
+ * Requires the user to be a teacher at the specified school.
+ */
+export async function requireTeacher(
+  schoolId: string,
+): Promise<AuthResult> {
+  const auth = await requireAuth();
+  if (!auth.ok) return auth;
+
+  if (!auth.user.schoolId || auth.user.schoolId !== schoolId) {
+    return { ok: false, error: "You do not have access to this school." };
+  }
+
+  if (auth.user.role !== "teacher") {
+    return { ok: false, error: "Only teachers can perform this action." };
+  }
+
+  return auth;
+}
+
+/**
+ * Checks if the teacher_subjects table exists (i.e., the migration has been run).
+ * Cached after first check.
+ */
+let _tableExists: boolean | null = null;
+
+export async function teacherSubjectsTableExists(): Promise<boolean> {
+  if (_tableExists !== null) return _tableExists;
+  const sb = svcClient();
+  // Try a trivial select — if the table doesn't exist, PostgREST returns an error
+  const { error } = await sb.from("teacher_subjects").select("id").limit(1);
+  _tableExists = !error || !error.message.includes("Does Not Exist") && !error.message.includes("does not exist");
+  return _tableExists;
+}
+
+/**
+ * Checks if the principal_fee_access column exists on schools.
+ */
+let _feeAccessColExists: boolean | null = null;
+
+export async function principalFeeAccessColExists(): Promise<boolean> {
+  if (_feeAccessColExists !== null) return _feeAccessColExists;
+  const sb = svcClient();
+  // Try selecting the column — if it doesn't exist, we get an error
+  const { error } = await sb.from("schools").select("principal_fee_access").limit(1);
+  _feeAccessColExists = !error || !error.message.includes("principal_fee_access") && !error.message.includes("Could not find");
+  return _feeAccessColExists;
+}

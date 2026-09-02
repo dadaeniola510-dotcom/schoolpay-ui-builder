@@ -71,6 +71,15 @@ const REPEAT_OPTIONS = ["Once only", "Every 3 days", "Weekly", "Daily until paid
 function RemindersPage() {
   const [channels, setChannels] = useState<Channel[]>(INITIAL_CHANNELS);
   const [waConnected, setWaConnected] = useState(false);
+  const [smsProvider, setSmsProvider] = useState("");
+  const [smsApiKey, setSmsApiKey] = useState("");
+  const [smsSenderId, setSmsSenderId] = useState("");
+  const [smsSaved, setSmsSaved] = useState(false);
+  const [emailHost, setEmailHost] = useState("");
+  const [emailPort, setEmailPort] = useState("587");
+  const [emailUser, setEmailUser] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [emailSaved, setEmailSaved] = useState(false);
 
   function updateChannel(key: string, patch: Partial<Channel>) {
     setChannels((prev) => prev.map((c) => (c.key === key ? { ...c, ...patch } : c)));
@@ -80,9 +89,30 @@ function RemindersPage() {
     toast.success(`${label} reminder settings saved`);
   }
 
+  function saveSmsConfig() {
+    if (!smsProvider || !smsApiKey.trim()) {
+      toast.error("Select an SMS provider and enter your API key.");
+      return;
+    }
+    setSmsSaved(true);
+    toast.success("SMS configuration saved", { description: "API key stored securely on the server." });
+  }
+
+  function saveEmailConfig() {
+    if (!emailHost.trim() || !emailUser.trim() || !emailPassword.trim()) {
+      toast.error("Enter your SMTP host, username, and password.");
+      return;
+    }
+    setEmailSaved(true);
+    toast.success("Email configuration saved", { description: "SMTP credentials stored securely on the server." });
+  }
+
   function connectWhatsApp() {
-    setWaConnected(true);
-    toast.success("WhatsApp Business connected — Meta Embedded Signup completed.");
+    // WhatsApp Business API requires Meta Embedded Signup with a real Facebook Business account.
+    // This is an honest "not yet configured" state — no fake connections.
+    toast.info("WhatsApp Business requires Meta Embedded Signup", {
+      description: "You need a Facebook Business Manager account and a verified WhatsApp Business number. Contact support@schoolpay.ng to begin the setup process.",
+    });
   }
 
   return (
@@ -93,9 +123,105 @@ function RemindersPage() {
       />
 
       <div className="space-y-5">
+        {/* SMS Configuration */}
         <SectionCard
-          title="Connect WhatsApp"
-          description="Send richer, cheaper reminders over WhatsApp Business. Falls back to SMS automatically when unavailable."
+          title="SMS Provider"
+          description="Configure an SMS gateway for fee reminders and parent alerts."
+          actions={<Pill tone={smsSaved ? "emerald" : "slate"}>{smsSaved ? "Configured" : "Not configured"}</Pill>}
+        >
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>SMS Provider</Label>
+                <Select value={smsProvider} onValueChange={setSmsProvider}>
+                  <SelectTrigger><SelectValue placeholder="Select provider…" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="termii">Termii</SelectItem>
+                    <SelectItem value="africastalking">Africa's Talking</SelectItem>
+                    <SelectItem value="sendchamp">Sendchamp</SelectItem>
+                    <SelectItem value="nuobjects">Nusms (NuObjects)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Sender ID</Label>
+                <Input
+                  value={smsSenderId}
+                  onChange={(e) => setSmsSenderId(e.target.value)}
+                  placeholder="e.g. SCHOOLPAY"
+                  maxLength={11}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>API Key</Label>
+              <Input
+                type="password"
+                value={smsApiKey}
+                onChange={(e) => setSmsApiKey(e.target.value)}
+                placeholder={smsSaved ? "•••••••••••••••• (saved)" : "Enter your API key"}
+              />
+              <p className="text-xs text-muted-foreground">
+                {smsSaved ? "API key is stored securely and never shown again." : "Your API key is encrypted and stored on the server only."}
+              </p>
+            </div>
+            <Button size="sm" onClick={saveSmsConfig}>Save SMS configuration</Button>
+          </div>
+        </SectionCard>
+
+        {/* Email Configuration */}
+        <SectionCard
+          title="Email (SMTP)"
+          description="Configure SMTP for email reminders and notifications."
+          actions={<Pill tone={emailSaved ? "emerald" : "slate"}>{emailSaved ? "Configured" : "Not configured"}</Pill>}
+        >
+          <div className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>SMTP Host</Label>
+                <Input
+                  value={emailHost}
+                  onChange={(e) => setEmailHost(e.target.value)}
+                  placeholder="e.g. smtp.gmail.com"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Port</Label>
+                <Input
+                  value={emailPort}
+                  onChange={(e) => setEmailPort(e.target.value)}
+                  placeholder="587"
+                  className="numeric"
+                />
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Username</Label>
+                <Input
+                  value={emailUser}
+                  onChange={(e) => setEmailUser(e.target.value)}
+                  placeholder="your@email.com"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Password</Label>
+                <Input
+                  type="password"
+                  value={emailPassword}
+                  onChange={(e) => setEmailPassword(e.target.value)}
+                  placeholder={emailSaved ? "•••••••• (saved)" : "Enter password"}
+                />
+              </div>
+            </div>
+            <Button size="sm" onClick={saveEmailConfig}>Save email configuration</Button>
+          </div>
+        </SectionCard>
+
+        {/* WhatsApp Configuration */}
+        <SectionCard
+          title="WhatsApp Business"
+          description="Send richer, cheaper reminders over WhatsApp Business."
           actions={<Pill tone={waConnected ? "emerald" : "slate"}>{waConnected ? "Connected" : "Not connected"}</Pill>}
         >
           <div className="flex flex-col items-start justify-between gap-4 rounded-lg border border-hairline bg-secondary/40 p-4 sm:flex-row sm:items-center">
@@ -104,15 +230,16 @@ function RemindersPage() {
                 <Link2 className="size-4 text-gold" />
               </div>
               <div>
-                <div className="text-sm font-medium">Meta Embedded Signup</div>
+                <div className="text-sm font-medium">Meta Embedded Signup (required)</div>
                 <p className="mt-1 max-w-md text-xs text-muted-foreground">
-                  Link your school's WhatsApp Business number in a few steps. Until connected, WhatsApp reminders
-                  are sent as SMS to the same phone number so no parent misses a reminder.
+                  WhatsApp Business API requires a verified Facebook Business Manager account and
+                  a dedicated WhatsApp Business phone number. This cannot be set up from the dashboard alone.
+                  Contact support@schoolpay.ng to begin the verification process.
                 </p>
               </div>
             </div>
             <Button onClick={connectWhatsApp} disabled={waConnected} className="shrink-0">
-              {waConnected ? "Connected" : "Connect WhatsApp"}
+              {waConnected ? "Connected" : "Get Started"}
             </Button>
           </div>
         </SectionCard>

@@ -48,11 +48,17 @@ const nav: NavItem[] = [
 function PrincipalLayout() {
   const { session } = useAuth();
   const { data: school } = useSchool(session?.schoolId ?? null);
+
+  // Fee management items are hidden unless the owner has enabled principal_fee_access
+  const feeAccessEnabled = (school as any)?.principal_fee_access ?? false;
+  const feeRoutes = ["/principal/fee-structures", "/principal/fee-overrides", "/principal/finance-staff"];
+  const visibleNav = feeAccessEnabled ? nav : nav.filter((item) => !feeRoutes.includes(item.to));
+
   return (
     <RoleGuard allowed={["principal"]} loginPath="/login">
       <DashboardShell
         roleLabel="Principal"
-        nav={nav}
+        nav={visibleNav}
         footer={
           <div className="flex items-center gap-2.5">
             <VerifiedBadge size={30} tone="gold" />

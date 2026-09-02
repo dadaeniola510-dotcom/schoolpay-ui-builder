@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Building2,
   GraduationCap,
@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { sendPrincipalInviteServer } from "@/lib/invite.server";
+import { createClient } from "@supabase/supabase-js";
 import {
   generateInviteCode,
   inviteLinkFor,
@@ -35,6 +36,7 @@ import {
   useSchoolStaff,
   useSchoolSubscription,
 } from "@/lib/supabase-data";
+import { Switch } from "@/components/ui/switch";
 
 export const Route = createFileRoute("/dashboard/owner/")({
   component: OwnerIndex,
@@ -62,6 +64,8 @@ function OwnerIndex() {
   const [newEmail, setNewEmail] = useState("");
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [feeAccess, setFeeAccess] = useState(false);
+  const [feeAccessLoading, setFeeAccessLoading] = useState(true);
 
   const teachers = (staff ?? []).filter((s) => s.role === "teacher").length;
   const collectedKobo = (payments ?? [])
@@ -71,6 +75,32 @@ function OwnerIndex() {
   const principal = (staff ?? []).find((s) => s.role === "principal");
 
   const loading = pupils === null && staff === null;
+
+  // Load principal_fee_access from school record
+  useEffect(() => {
+    if (school) {
+      setFeeAccess((school as any).principal_fee_access ?? false);
+      setFeeAccessLoading(false);
+    }
+  }, [school]);
+
+  async function toggleFeeAccess(enabled: boolean) {
+    if (!schoolId) return;
+    setFeeAccess(enabled);
+    // Update the school record via service-role server function
+    const url = process.env.SUPABASE_URL ?? "";
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+    const m = url.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/);
+    const apiUrl = m ? `https://${m[1]}.supabase.co` : url;
+    const sb = createClient(apiUrl, key, { auth: { persistSession: false } });
+    const { error } = await sb.from("schools").update({ principal_fee_access: enabled }).eq("id", schoolId);
+    if (error) {
+      toast.error("Could not update setting: " + error.message);
+      setFeeAccess(!enabled); // revert
+    } else {
+      toast.success(enabled ? "Principal can now manage fees" : "Principal fee access revoked");
+    }
+  }
 
   async function replacePrincipal() {
     if (!schoolId) return;
@@ -221,6 +251,23 @@ function OwnerIndex() {
                   </DialogContent>
                 </Dialog>
               </div>
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Permissions" description="Control what your principal can access.">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-hairline bg-secondary/40 p-4">
+              <div className="flex-1">
+                <p className="text-sm font-medium">Allow Principal to manage school fees</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  When OFF, only Finance Staff and the Owner can manage fee structures, fee amounts,
+                  and fee overrides. When ON, the principal gets full fee management access.
+                </p>
+              </div>
+              <Switch
+                checked={feeAccess}
+                onCheckedChange={toggleFeeAccess}
+                disabled={feeAccessLoading}
+              />
             </div>
           </SectionCard>
         </div>
