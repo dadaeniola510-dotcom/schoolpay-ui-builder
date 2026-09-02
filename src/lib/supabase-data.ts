@@ -17,6 +17,7 @@ import type { Role } from "./app-state";
 import { getPendingApprovalsServer } from "./approvals-data.server";
 export type { ApprovalSchool } from "./approvals-data.server";
 import { getTeacherSubjectsServer } from "./teacher-assignments.server";
+import { getSubscriptionState } from "./subscription-lifecycle.server";
 
 /* ------------------------------------------------------------------ */
 /* Generic async hook                                                  */
@@ -323,6 +324,37 @@ export function useSchoolSubscription(
       .maybeSingle();
     if (error) throw error;
     return (data as SubscriptionRow) ?? null;
+  }, [schoolId]);
+}
+
+export type SubscriptionStateData = {
+  status: string;
+  plan: string | null;
+  daysRemaining: number;
+  trialEndsAt: string | null;
+  graceEndsAt: string | null;
+  renewsOn: string | null;
+  canUseApp: boolean;
+  message: string | null;
+};
+
+export function useSubscriptionState(
+  schoolId: string | null | undefined,
+): AsyncState<SubscriptionStateData | null> {
+  return useAsync(async () => {
+    if (!schoolId) return null;
+    const result = await getSubscriptionState({ data: { schoolId } });
+    if (!result.ok) throw new Error(result.error);
+    return {
+      status: result.status,
+      plan: result.plan,
+      daysRemaining: result.daysRemaining,
+      trialEndsAt: result.trialEndsAt,
+      graceEndsAt: result.graceEndsAt,
+      renewsOn: result.renewsOn,
+      canUseApp: result.canUseApp,
+      message: result.message,
+    };
   }, [schoolId]);
 }
 

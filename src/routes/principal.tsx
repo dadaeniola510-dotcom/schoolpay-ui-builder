@@ -21,6 +21,7 @@ import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardSh
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
+import { SubscriptionBanner } from "@/components/dashboard/SubscriptionBanner";
 import { useAuth } from "@/lib/auth-context";
 import { useSchool } from "@/lib/supabase-data";
 
@@ -71,6 +72,7 @@ function PrincipalLayout() {
           </div>
         }
       >
+        <SubscriptionBanner />
         <Outlet />
         <Toaster />
       </DashboardShell>

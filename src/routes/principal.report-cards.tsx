@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { getSupabase } from "@/lib/supabase";
-import { useAsync } from "@/lib/supabase-data";
+import { useAsync, useSubscriptionState } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/principal/report-cards")({
   head: () => ({
@@ -45,6 +45,7 @@ type ScoreRow = {
 function ReportCardsPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
+  const { data: subState } = useSubscriptionState(schoolId);
 
   const { data: drafts, loading, reload } = useAsync<DraftCard[]>(async () => {
     const sb = getSupabase();
@@ -126,6 +127,10 @@ function ReportCardsPage() {
   }, [scores]);
 
   async function publish(id: string) {
+    if (subState && !subState.canUseApp) {
+      toast.error("Cannot publish report cards — subscription is suspended. Pay to restore access.");
+      return;
+    }
     const sb = getSupabase();
     if (!sb) return;
     setPublishing(true);

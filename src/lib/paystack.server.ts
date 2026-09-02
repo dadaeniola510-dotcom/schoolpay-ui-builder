@@ -9,6 +9,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import { tierInfo, type PricingTier } from "./pricing";
 import { generatePaystackReference, sanitizePaystackReference } from "./paystack-reference";
+import { evaluateSubscriptionState } from "./subscription-lifecycle.server";
 
 const PAYSTACK_BASE = "https://api.paystack.co";
 
@@ -164,6 +165,12 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     if (!secret) return { ok: false, error: "Paystack is not configured." };
 
     const sb = svcClient();
+
+    // 0. Block fee payments if the school's subscription is suspended
+    const subState = await evaluateSubscriptionState(data.schoolId);
+    if (subState.ok && !subState.canUseApp) {
+      return { ok: false, error: "Fee payments are disabled because the school subscription is suspended. Please reactivate the subscription first." };
+    }
 
     // 1. Look up the pupil to get class_id and admission_no
     const { data: pupil, error: pupilErr } = await sb

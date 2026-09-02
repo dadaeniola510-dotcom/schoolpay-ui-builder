@@ -12,6 +12,7 @@ import {
   syntheticEmailFor,
   generatePassword,
 } from "./student-utils";
+import { evaluateSubscriptionState } from "./subscription-lifecycle.server";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -47,6 +48,12 @@ export const createStudentAccountServer = createServerFn({ method: "POST" })
   .validator((input: CreateStudentAccountInput) => input)
   .handler(async ({ data }): Promise<CreateStudentAccountResult> => {
     const sb = svcClient();
+
+    // Block student account creation if the school's subscription is suspended
+    const subState = await evaluateSubscriptionState(data.schoolId);
+    if (subState.ok && !subState.canUseApp) {
+      return { ok: false, error: "Cannot create student accounts — subscription is suspended. Pay to restore access." };
+    }
 
     const email = syntheticEmailFor(data.admissionNo);
     const password = generatePassword();
