@@ -197,10 +197,14 @@ export async function teacherSubjectsTableExists(): Promise<boolean> {
   // Try a trivial select — if the table doesn't exist, PostgREST returns an error
   const { error } = await sb.from("teacher_subjects").select("id").limit(1);
   // Table exists only if the probe succeeds. With the service-role key RLS is
-  // bypassed, so any error here means the table/column is genuinely missing —
-  // fall back to the app_metadata path until the migration is applied.
-  _tableExists = !error;
-  return _tableExists;
+  // bypassed, so any error here means the table/column is genuinely missing.
+  // Only cache a POSITIVE result — if the table doesn't exist yet, don't cache
+  // false so the next call retries (the migration may have been applied since).
+  if (!error) {
+    _tableExists = true;
+    return true;
+  }
+  return false;
 }
 
 /**
