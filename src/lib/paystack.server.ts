@@ -10,6 +10,7 @@ import { createClient } from "@supabase/supabase-js";
 import { tierInfo, type PricingTier } from "./pricing";
 import { generatePaystackReference, sanitizePaystackReference } from "./paystack-reference";
 import { evaluateSubscriptionState } from "./subscription-lifecycle.server";
+import { sendWhatsAppMessage } from "./whatsapp.server";
 
 const PAYSTACK_BASE = "https://api.paystack.co";
 
@@ -318,6 +319,41 @@ async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: an
     await sb.from("invoices")
       .update({ paid_kobo: newPaidKobo, status: newStatus })
       .eq("id", invoiceId);
+
+    // Send WhatsApp payment confirmation (best-effort — never blocks the flow)
+    try {
+      const { data: schoolRow } = await sb.from("schools").select("name").eq("id", schoolId).maybeSingle();
+      const schoolName = schoolRow?.name ?? "Your school";
+      const { data: pupilRow } = await sb.from("pupils")
+        .select("first_name,last_name,parent_id")
+        .eq("id", pupilId)
+        .maybeSingle();
+      const pupilName = pupilRow ? [pupilRow.first_name, pupilRow.last_name].filter(Boolean).join(" ") : "your child";
+
+      const amountNaira = Math.ceil(amountKobo / 100);
+      const balanceKobo = invoice.total_kobo - newPaidKobo;
+      const balanceNaira = Math.ceil(balanceKobo / 100);
+
+      let waMessage: string;
+      if (newStatus === "paid") {
+        waMessage = `✅ Payment Confirmation\n\n${schoolName}\n\nWe've received a payment of ₦${amountNaira.toLocaleString()} for ${pupilName}'s school fees. The fee has been fully paid. Thank you!\n\nReference: ${reference}`;
+      } else {
+        waMessage = `✅ Payment Received\n\n${schoolName}\n\nWe've received a payment of ₦${amountNaira.toLocaleString()} for ${pupilName}'s school fees. Remaining balance: ₦${balanceNaira.toLocaleString()}.\n\nReference: ${reference}`;
+      }
+
+      // Look up parent's phone number
+      if (pupilRow?.parent_id) {
+        const { data: parentRow } = await sb.from("profiles")
+          .select("phone")
+          .eq("id", pupilRow.parent_id)
+          .maybeSingle();
+        if (parentRow?.phone) {
+          await sendWhatsAppMessage(sb, schoolId, parentRow.phone, waMessage);
+        }
+      }
+    } catch {
+      // WhatsApp failure should never block payment confirmation
+    }
   }
 }
 

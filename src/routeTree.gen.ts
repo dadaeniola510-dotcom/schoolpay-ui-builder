@@ -62,6 +62,7 @@ import { Route as PrincipalSettingsRouteImport } from './routes/principal.settin
 import { Route as PrincipalSubjectsRouteImport } from './routes/principal.subjects'
 import { Route as PrincipalSubscriptionPaymentRouteImport } from './routes/principal.subscription-payment'
 import { Route as PrincipalTeachersRouteImport } from './routes/principal.teachers'
+import { Route as PrincipalWhatsappRouteImport } from './routes/principal.whatsapp'
 import { Route as ReceiptPaymentIdRouteImport } from './routes/receipt.$paymentId'
 import { Route as StudentIndexRouteImport } from './routes/student.index'
 import { Route as StudentAiAssistantRouteImport } from './routes/student.ai-assistant'
@@ -351,6 +352,11 @@ const PrincipalTeachersRoute = PrincipalTeachersRouteImport.update({
   path: '/teachers',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalWhatsappRoute = PrincipalWhatsappRouteImport.update({
+  id: '/whatsapp',
+  path: '/whatsapp',
+  getParentRoute: () => PrincipalRoute,
+} as any)
 const ReceiptPaymentIdRoute = ReceiptPaymentIdRouteImport.update({
   id: '/receipt/$paymentId',
   path: '/receipt/$paymentId',
@@ -497,6 +503,7 @@ export interface FileRoutesByFullPath {
   '/principal/subjects': typeof PrincipalSubjectsRoute
   '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
+  '/principal/whatsapp': typeof PrincipalWhatsappRoute
   '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
@@ -564,6 +571,7 @@ export interface FileRoutesByTo {
   '/principal/subjects': typeof PrincipalSubjectsRoute
   '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
+  '/principal/whatsapp': typeof PrincipalWhatsappRoute
   '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
@@ -639,6 +647,7 @@ export interface FileRoutesById {
   '/principal/subjects': typeof PrincipalSubjectsRoute
   '/principal/subscription-payment': typeof PrincipalSubscriptionPaymentRoute
   '/principal/teachers': typeof PrincipalTeachersRoute
+  '/principal/whatsapp': typeof PrincipalWhatsappRoute
   '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
@@ -715,6 +724,7 @@ export interface FileRouteTypes {
     | '/principal/subjects'
     | '/principal/subscription-payment'
     | '/principal/teachers'
+    | '/principal/whatsapp'
     | '/receipt/$paymentId'
     | '/student/ai-assistant'
     | '/student/assignments'
@@ -782,6 +792,7 @@ export interface FileRouteTypes {
     | '/principal/subjects'
     | '/principal/subscription-payment'
     | '/principal/teachers'
+    | '/principal/whatsapp'
     | '/receipt/$paymentId'
     | '/student/ai-assistant'
     | '/student/assignments'
@@ -856,6 +867,7 @@ export interface FileRouteTypes {
     | '/principal/subjects'
     | '/principal/subscription-payment'
     | '/principal/teachers'
+    | '/principal/whatsapp'
     | '/receipt/$paymentId'
     | '/student/ai-assistant'
     | '/student/assignments'
@@ -1273,6 +1285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalTeachersRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/principal/whatsapp': {
+      id: '/principal/whatsapp'
+      path: '/whatsapp'
+      fullPath: '/principal/whatsapp'
+      preLoaderRoute: typeof PrincipalWhatsappRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
     '/receipt/$paymentId': {
       id: '/receipt/$paymentId'
       path: '/receipt/$paymentId'
@@ -1495,6 +1514,7 @@ interface PrincipalRouteChildren {
   PrincipalSubjectsRoute: typeof PrincipalSubjectsRoute
   PrincipalSubscriptionPaymentRoute: typeof PrincipalSubscriptionPaymentRoute
   PrincipalTeachersRoute: typeof PrincipalTeachersRoute
+  PrincipalWhatsappRoute: typeof PrincipalWhatsappRoute
   PrincipalIndexRoute: typeof PrincipalIndexRoute
 }
 
@@ -1514,6 +1534,7 @@ const PrincipalRouteChildren: PrincipalRouteChildren = {
   PrincipalSubjectsRoute: PrincipalSubjectsRoute,
   PrincipalSubscriptionPaymentRoute: PrincipalSubscriptionPaymentRoute,
   PrincipalTeachersRoute: PrincipalTeachersRoute,
+  PrincipalWhatsappRoute: PrincipalWhatsappRoute,
   PrincipalIndexRoute: PrincipalIndexRoute,
 }
 

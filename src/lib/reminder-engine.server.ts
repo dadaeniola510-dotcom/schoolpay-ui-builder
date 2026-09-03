@@ -14,6 +14,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
 import { requireSchoolAdmin } from "./auth-guard.server";
+import { sendWhatsAppMessage } from "./whatsapp.server";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -117,25 +118,9 @@ async function sendEmail(cfg: any, to: string, subject: string, body: string): P
   }
 }
 
-async function sendWhatsapp(cfg: any, phone: string, message: string): Promise<{ ok: boolean; error: string | null }> {
-  if (!cfg?.api_key || !cfg?.phone_id) return { ok: false, error: "WhatsApp not configured" };
-  try {
-    const res = await fetch(`https://graph.facebook.com/v18.0/${cfg.phone_id}/messages`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${cfg.api_key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messaging_product: "whatsapp",
-        to: phone,
-        type: "text",
-        text: { body: message },
-      }),
-    });
-    const json: any = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: json?.error?.message ?? `HTTP ${res.status}` };
-    return { ok: true, error: null };
-  } catch (e: any) {
-    return { ok: false, error: e?.message ?? "Network error" };
-  }
+async function sendWhatsapp(sb: ReturnType<typeof svcClient>, schoolId: string, phone: string, message: string): Promise<{ ok: boolean; error: string | null }> {
+  const result = await sendWhatsAppMessage(sb, schoolId, phone, message);
+  return { ok: result.ok, error: result.error };
 }
 
 export type SendReminderResult =
@@ -223,7 +208,7 @@ export const sendFeeRemindersServer = createServerFn({ method: "POST" })
       let result: { ok: boolean; error: string | null };
 
       if (channel === "whatsapp" && parent?.phone) {
-        result = await sendWhatsapp(channels.whatsapp, parent.phone, message);
+        result = await sendWhatsapp(sb, data.schoolId, parent.phone, message);
       } else if (channel === "sms" && parent?.phone) {
         result = await sendSms(channels.sms, parent.phone, message);
       } else if (channel === "email" && parent?.email) {
