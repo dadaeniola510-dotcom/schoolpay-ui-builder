@@ -181,6 +181,14 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
       .single();
     if (pupilErr || !pupil) return { ok: false, error: "Pupil not found." };
 
+    // SAFETY: verify the pupil actually belongs to the school claimed in the
+    // request. This prevents a client from passing School A's pupilId with
+    // School B's schoolId, which would route the payment to the wrong
+    // subaccount. Abort immediately on any mismatch.
+    if (pupil.school_id !== data.schoolId) {
+      return { ok: false, error: "Payment rejected: pupil does not belong to the specified school." };
+    }
+
     // 2. Find an existing invoice for this pupil, or create one
     const { data: existingInvoice } = await sb
       .from("invoices")
@@ -221,12 +229,22 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
       invoiceId = newInvoice.id;
     }
 
-    // 3. Look up the school's Paystack subaccount code (if configured)
+    // 3. Look up the school's Paystack subaccount code.
+    // This query is scoped to data.schoolId, which we've already verified
+    // matches the pupil's school_id above. There is no cached value — this
+    // is a fresh DB lookup per request.
     const { data: school } = await sb.from("schools")
       .select("paystack_subaccount_code")
       .eq("id", data.schoolId)
       .maybeSingle();
     const subaccountCode = school?.paystack_subaccount_code ?? null;
+
+    // SAFETY: block the payment if the school has no connected subaccount.
+    // Without a subaccount, Paystack would settle to the platform-level
+    // account — we must never let a fee payment go to the wrong destination.
+    if (!subaccountCode) {
+      return { ok: false, error: "This school has not connected a settlement bank account. The school owner must connect a Paystack subaccount before fee payments can be accepted." };
+    }
 
     // 4. Initialize the Paystack transaction
     const reference = generatePaystackReference("SPL-FEE");
