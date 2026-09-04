@@ -7,6 +7,7 @@ import {
   Download,
   FileText,
   GripVertical,
+  Loader2,
   Pencil,
   Plus,
   Search,
@@ -467,13 +468,19 @@ export function SharedLibrary() {
   const [year, setYear] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const noteUploads = (uploads ?? []).filter((u) => u.kind === "note");
   const pastUploads = (uploads ?? []).filter((u) => u.kind === "past_question");
 
   async function handleUpload() {
+    setError(null);
     if (!file || !title.trim()) {
-      toast.error("Enter a title and choose a file.");
+      setError("Enter a title and choose a file.");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setError("That file is larger than 25 MB. Please choose a smaller file.");
       return;
     }
     setBusy(true);
@@ -498,6 +505,7 @@ export function SharedLibrary() {
         },
       });
       if (!res.ok) {
+        setError(res.error);
         toast.error(res.error);
         return;
       }
@@ -509,7 +517,9 @@ export function SharedLibrary() {
       setFile(null);
       reloadUploads();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Upload failed.");
+      const message = err instanceof Error ? err.message : "Upload failed. Please try again.";
+      setError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
@@ -550,7 +560,7 @@ export function SharedLibrary() {
         title="Shared Library"
         description="Teaching material every school on the platform can pull from."
         action={
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <Dialog open={dialogOpen} onOpenChange={(o) => { setDialogOpen(o); if (o) setError(null); }}>
             <DialogTrigger asChild>
               <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90">
                 <Upload className="mr-2 h-4 w-4" /> Upload New
@@ -601,10 +611,13 @@ export function SharedLibrary() {
                   {file && <p className="text-xs text-muted-foreground">{file.name}</p>}
                 </div>
               </div>
+              {error && (
+                <p className="text-sm font-medium text-destructive" role="alert">{error}</p>
+              )}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={busy}>Cancel</Button>
                 <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90" onClick={handleUpload} disabled={busy || !file || !title.trim()}>
-                  {busy ? "Uploading…" : "Upload"}
+                  {busy ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Uploading…</>) : "Upload"}
                 </Button>
               </DialogFooter>
             </DialogContent>

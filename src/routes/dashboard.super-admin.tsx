@@ -17,6 +17,7 @@ import { VerifiedBadge } from "@/components/brand/VerifiedBadgeSuperAdmin";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { useAuth } from "@/lib/auth-context";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Toaster } from "@/components/ui/sonner";
 import { DashboardHome } from "@/components/superadmin/overview";
 import {
   AllSchools,
@@ -192,6 +193,7 @@ function SuperAdminDashboard() {
           {active === "staff" && <ManageStaff />}
         </main>
       </div>
+      <Toaster />
     </div>
     </RoleGuard>
   );
