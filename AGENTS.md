@@ -76,6 +76,16 @@ Passwords were reset to `Test1234!` for verification:
 - All privileged server functions in `src/lib/*.server.ts` call `requireAuth()` /
   `requireFeeManager()` / `requireSchoolAdmin()` / `requireCommsAdmin()` to verify
   the caller's identity, role, and school_id — preventing cross-school access.
+- Server functions read the request via `getRequest()` from
+  `@tanstack/react-start/server` — `getRequestEvent()` does NOT exist in this
+  TanStack Start version and silently breaks every guarded action.
+- supabase-js stores sessions in localStorage (unreadable server-side), so
+  `AuthProvider` mirrors the access token into the `spl-auth-token` cookie
+  (`syncAuthCookie` in `src/lib/auth-context.tsx`); server-fn POSTs are
+  same-origin so the cookie reaches `requireAuth()`.
+- Every dashboard route must mount `<Toaster />` — `toast.error`/`toast.success`
+  are the ONLY feedback on many actions; a route without it makes failures look
+  like silent no-ops (this bit `/dashboard/super-admin` once).
 - Paystack transaction references are generated via `generatePaystackReference()`
   in `src/lib/paystack-reference.ts` to ensure only `[A-Za-z0-9-_.=]` characters.
 - Communication channel "Connected" status is only set after a real server-side

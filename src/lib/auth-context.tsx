@@ -97,6 +97,20 @@ async function resolveSession(
   };
 }
 
+/**
+ * Mirrors the Supabase access token into a cookie so server functions
+ * (same-origin POSTs) can authenticate the caller. supabase-js stores the
+ * session in localStorage, which the server cannot read.
+ */
+function syncAuthCookie(token: string | null | undefined) {
+  if (typeof document === "undefined") return;
+  if (token) {
+    document.cookie = `spl-auth-token=${token}; path=/; SameSite=Lax; max-age=3600`;
+  } else {
+    document.cookie = "spl-auth-token=; path=/; SameSite=Lax; max-age=0";
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession>(null);
   const [loading, setLoading] = useState(true);
@@ -114,6 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Restore existing session
     sb.auth.getSession().then(async ({ data }) => {
       if (cancelled) return;
+      syncAuthCookie(data.session?.access_token);
       const user = data.session?.user;
       if (user) {
         const resolved = await resolveSession(user.id, user.email ?? "");
@@ -129,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // resolving it again would fire duplicate user_roles/profiles queries.
     const { data: listener } = sb.auth.onAuthStateChange(async (event, sbSession) => {
       if (event === "INITIAL_SESSION") return;
+      syncAuthCookie(sbSession?.access_token);
       const user = sbSession?.user;
       if (!user) {
         setSession(null);

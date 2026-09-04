@@ -32,7 +32,7 @@ function svcClient() {
 
 /**
  * Extracts and verifies the authenticated user from a server function call.
- * The getRequestEvent() is available inside TanStack Start server function handlers.
+ * The current request is available inside TanStack Start server function handlers.
  *
  * Usage:
  *   const auth = await requireAuth();
@@ -40,22 +40,22 @@ function svcClient() {
  *   // auth.user.userId, auth.user.role, auth.user.schoolId
  */
 export async function requireAuth(): Promise<AuthResult> {
-  // In TanStack Start, the request event is available via getRequestEvent().
-  // We use a dynamic import to avoid circular dependencies.
-  let event: any;
+  // In this TanStack Start version the active request is available via
+  // getRequest() from "@tanstack/react-start/server" (getRequestEvent no
+  // longer exists). Dynamic import avoids circular dependencies.
+  let request: Request | null = null;
   try {
-    const { getRequestEvent } = await import("@tanstack/react-start");
-    event = getRequestEvent();
+    const { getRequest } = await import("@tanstack/react-start/server");
+    request = (getRequest() as Request | null) ?? null;
   } catch {
     return { ok: false, error: "Server context unavailable." };
   }
 
-  if (!event?.request) {
+  if (!request) {
     return { ok: false, error: "No request context." };
   }
 
   // Extract the Supabase access token from the request cookies/headers
-  const request = event.request as Request;
   const authHeader = request.headers.get("authorization") ?? "";
   const cookieHeader = request.headers.get("cookie") ?? "";
 
