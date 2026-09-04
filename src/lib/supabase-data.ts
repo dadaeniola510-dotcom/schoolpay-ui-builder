@@ -784,6 +784,32 @@ export function useAllNotes(): AsyncState<NoteRow[]> {
   }, []);
 }
 
+export type SharedLibraryFileRow = {
+  id: string;
+  kind: "note" | "past_question";
+  title: string;
+  subject: string | null;
+  year: number | null;
+  file_name: string;
+  file_url: string;
+  file_size: number | null;
+  created_at: string;
+};
+
+/** Platform-wide shared library uploads curated by the Super Admin. */
+export function useSharedLibraryFiles(): AsyncState<SharedLibraryFileRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from("shared_library_files")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as SharedLibraryFileRow[];
+  }, []);
+}
+
 /** Platform-wide past questions (for admin library). */
 export function useAllPastQuestions(): AsyncState<PastQuestionRow[]> {
   return useAsync(async () => {

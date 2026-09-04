@@ -9,6 +9,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import type { PricingTier } from "./pricing";
 import { seedDefaultClasses } from "./classes.server";
+import { requireSuperAdmin } from "./auth-guard.server";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";

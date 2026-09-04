@@ -48,6 +48,7 @@ import {
   useSchoolPayments,
   useAllNotes,
   useAllPastQuestions,
+  useSharedLibraryFiles,
   useSuperAdmins,
   type SchoolRow,
   type ApprovalSchool,
@@ -56,8 +57,10 @@ import {
   type NoteRow,
   type PastQuestionRow,
   type SuperAdminRow,
+  type SharedLibraryFileRow,
 } from "@/lib/supabase-data";
 import { approveSchoolServer, rejectSchoolServer, suspendSchoolServer, reactivateSchoolServer, confirmSubscriptionPaymentServer } from "@/lib/approve.server";
+import { uploadSharedLibraryFileServer } from "@/lib/shared-library.server";
 import { naira, koboToNaira, formatDate, formatDateTime } from "@/lib/dashboard-utils";
 import { Chip, DocThumb, EmptyState, Panel, SectionHeader, statusTone, tierTone } from "./shared";
 
@@ -277,9 +280,24 @@ export function PendingApprovals() {
 /* ---------------------------------- All Schools ---------------------------------- */
 
 export function AllSchools() {
-  const { data: schools, loading } = useSchools();
+  const { data: schools, loading, reload } = useSchools();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function toggleSuspend(schoolId: string, isSuspended: boolean) {
+    setBusyId(schoolId);
+    const res = isSuspended
+      ? await reactivateSchoolServer({ data: { schoolId } })
+      : await suspendSchoolServer({ data: { schoolId } });
+    setBusyId(null);
+    if (res.ok) {
+      toast.success(isSuspended ? "School reactivated" : "School suspended");
+      reload();
+    } else {
+      toast.error(res.error ?? "Something went wrong");
+    }
+  }
 
   const rows = useMemo(() => {
     return (schools ?? [])
@@ -441,6 +459,90 @@ export function AuditLog() {
 export function SharedLibrary() {
   const { data: notes, loading: notesLoading } = useAllNotes();
   const { data: pastQs, loading: pastLoading } = useAllPastQuestions();
+  const { data: uploads, loading: uploadsLoading, reload: reloadUploads } = useSharedLibraryFiles();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [kind, setKind] = useState<"note" | "past_question">("note");
+  const [title, setTitle] = useState("");
+  const [subject, setSubject] = useState("");
+  const [year, setYear] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const noteUploads = (uploads ?? []).filter((u) => u.kind === "note");
+  const pastUploads = (uploads ?? []).filter((u) => u.kind === "past_question");
+
+  async function handleUpload() {
+    if (!file || !title.trim()) {
+      toast.error("Enter a title and choose a file.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const fileBase64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result as string;
+          resolve(result.slice(result.indexOf(",") + 1));
+        };
+        reader.onerror = () => reject(new Error("Could not read the file."));
+        reader.readAsDataURL(file);
+      });
+      const res = await uploadSharedLibraryFileServer({
+        data: {
+          kind,
+          title: title.trim(),
+          subject: subject.trim() || undefined,
+          year: year ? Number(year) : undefined,
+          fileName: file.name,
+          fileBase64,
+        },
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("File uploaded to the shared library");
+      setDialogOpen(false);
+      setTitle("");
+      setSubject("");
+      setYear("");
+      setFile(null);
+      reloadUploads();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function uploadCard(f: SharedLibraryFileRow) {
+    return (
+      <Panel key={`upload-${f.id}`} className="p-4 transition-shadow hover:shadow-card">
+        <div className="flex items-start gap-3">
+          <div className="rounded-lg bg-parchment p-2 text-brass-gold"><FileText className="h-5 w-5" /></div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium leading-snug text-foreground">{f.title}</p>
+            <span className="num text-xs text-muted-foreground">
+              {f.kind === "past_question" ? `${f.subject ?? "—"} · ${f.year ?? "—"} · ` : ""}
+              {formatDate(f.created_at.slice(0, 10))}
+            </span>
+          </div>
+          <a
+            href={f.file_url}
+            target="_blank"
+            rel="noreferrer"
+            className="shrink-0 rounded-lg border border-border p-2 text-muted-foreground transition-colors hover:bg-parchment hover:text-foreground"
+            aria-label={`Download ${f.title}`}
+          >
+            <Download className="h-4 w-4" />
+          </a>
+        </div>
+      </Panel>
+    );
+  }
+
+  const notesEmpty = (notes ?? []).length === 0 && noteUploads.length === 0;
+  const pastEmpty = (pastQs ?? []).length === 0 && pastUploads.length === 0;
 
   return (
     <div className="animate-load-in">
@@ -448,9 +550,65 @@ export function SharedLibrary() {
         title="Shared Library"
         description="Teaching material every school on the platform can pull from."
         action={
-          <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90">
-            <Upload className="mr-2 h-4 w-4" /> Upload New
-          </Button>
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90">
+                <Upload className="mr-2 h-4 w-4" /> Upload New
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Upload to Shared Library</DialogTitle>
+                <DialogDescription>
+                  The file becomes available to every school on the platform.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-2">
+                <div className="space-y-2">
+                  <Label>Type</Label>
+                  <Select value={kind} onValueChange={(v) => setKind(v as "note" | "past_question")}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="note">Note</SelectItem>
+                      <SelectItem value="past_question">Past Question</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="sl-title">Title</Label>
+                  <Input id="sl-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Introduction to Photosynthesis" />
+                </div>
+                {kind === "past_question" && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-2">
+                      <Label htmlFor="sl-subject">Subject</Label>
+                      <Input id="sl-subject" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Biology" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="sl-year">Year</Label>
+                      <Input id="sl-year" type="number" value={year} onChange={(e) => setYear(e.target.value)} placeholder="e.g. 2025" />
+                    </div>
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <Label htmlFor="sl-file">File (PDF, image, or document · max 25 MB)</Label>
+                  <Input
+                    id="sl-file"
+                    type="file"
+                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,image/*"
+                  />
+                  {file && <p className="text-xs text-muted-foreground">{file.name}</p>}
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={busy}>Cancel</Button>
+                <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90" onClick={handleUpload} disabled={busy || !file || !title.trim()}>
+                  {busy ? "Uploading…" : "Upload"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         }
       />
       <Tabs defaultValue="notes">
@@ -459,7 +617,7 @@ export function SharedLibrary() {
           <TabsTrigger value="past">Past Questions</TabsTrigger>
         </TabsList>
         <TabsContent value="notes" className="mt-5 animate-load-in">
-          {notesLoading ? <p className="py-6 text-sm text-muted-foreground">Loading…</p> : (notes ?? []).length === 0 ? (
+          {notesLoading || uploadsLoading ? <p className="py-6 text-sm text-muted-foreground">Loading…</p> : notesEmpty ? (
             <EmptyState title="Nothing here yet" body="Upload the first file to share it with every school." />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -474,11 +632,12 @@ export function SharedLibrary() {
                   </div>
                 </Panel>
               ))}
+              {noteUploads.map(uploadCard)}
             </div>
           )}
         </TabsContent>
         <TabsContent value="past" className="mt-5 animate-load-in">
-          {pastLoading ? <p className="py-6 text-sm text-muted-foreground">Loading…</p> : (pastQs ?? []).length === 0 ? (
+          {pastLoading || uploadsLoading ? <p className="py-6 text-sm text-muted-foreground">Loading…</p> : pastEmpty ? (
             <EmptyState title="Nothing here yet" body="Upload the first file to share it with every school." />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -493,6 +652,7 @@ export function SharedLibrary() {
                   </div>
                 </Panel>
               ))}
+              {pastUploads.map(uploadCard)}
             </div>
           )}
         </TabsContent>
@@ -571,9 +731,23 @@ export function HomepageTemplates() {
 /* ------------------------------ Subscription Payments ------------------------------ */
 
 export function SubscriptionPayments() {
-  const { data: payments, loading } = useSchoolPayments(null);
+  const { data: payments, loading, reload } = useSchoolPayments(null);
   const { data: schools } = useSchools();
   const [confirmedIds, setConfirmedIds] = useState<Set<string>>(new Set());
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function confirmPayment(paymentId: string) {
+    setBusyId(paymentId);
+    const res = await confirmSubscriptionPaymentServer({ data: { paymentId } });
+    setBusyId(null);
+    if (res.ok) {
+      setConfirmedIds((prev) => new Set(prev).add(paymentId));
+      toast.success("Payment confirmed");
+      reload();
+    } else {
+      toast.error(res.error ?? "Something went wrong");
+    }
+  }
 
   const schoolMap = new Map((schools ?? []).map((s) => [s.id, s]));
   const allPayments = payments ?? [];
