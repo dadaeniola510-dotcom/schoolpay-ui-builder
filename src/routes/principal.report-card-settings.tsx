@@ -12,6 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { useAuth } from "@/lib/auth-context";
 import { getSupabase } from "@/lib/supabase";
 import { useAsync } from "@/lib/supabase-data";
+import { createSubjectServer, deleteSubjectServer } from "@/lib/teacher-assignments.server";
 
 export const Route = createFileRoute("/principal/report-card-settings")({
   head: () => ({
@@ -81,12 +82,10 @@ function ReportCardSettingsPage() {
   async function addSubject() {
     const label = newSubject.trim();
     if (!label || !schoolId) return;
-    const sb = getSupabase();
-    if (!sb) return;
     const code = label.slice(0, 3).toUpperCase();
-    const { error } = await sb.from("subjects").insert({ school_id: schoolId, name: label, code });
-    if (error) {
-      toast.error(error.message);
+    const result = await createSubjectServer({ data: { schoolId, name: label, code } });
+    if (!result.ok) {
+      toast.error(result.error);
       return;
     }
     setNewSubject("");
@@ -94,11 +93,12 @@ function ReportCardSettingsPage() {
   }
 
   async function removeSubject(id: string) {
-    const sb = getSupabase();
-    if (!sb) return;
-    const { error } = await sb.from("subjects").delete().eq("id", id);
-    if (error) toast.error(error.message);
-    else reloadSubjects();
+    const result = await deleteSubjectServer({ data: { subjectId: id, schoolId: schoolId ?? "" } });
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    reloadSubjects();
   }
 
   function moveSubject(index: number, dir: -1 | 1) {

@@ -55,7 +55,7 @@ function SubjectsPage() {
   }
 
   async function removeSubject(id: string, subjectName: string) {
-    const result = await deleteSubjectServer({ data: { subjectId: id } });
+    const result = await deleteSubjectServer({ data: { subjectId: id, schoolId: schoolId ?? "" } });
     if (!result.ok) {
       toast.error("Could not delete subject", { description: result.error });
       return;
