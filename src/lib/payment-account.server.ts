@@ -58,9 +58,13 @@ export const listPaystackBanksServer = createServerFn({ method: "POST" })
     });
     const json: any = await res.json();
     if (!json?.status) return { ok: false, error: json?.message ?? "Could not load banks." };
+    // Paystack's list contains banks that share a code (e.g. mobile variants
+    // of the same bank). Keep the first entry per code so React keys and
+    // Select values stay unique downstream.
     const banks: Bank[] = (json.data ?? [])
       .filter((b: any) => b.active !== false)
-      .map((b: any) => ({ name: b.name, code: b.code }));
+      .map((b: any) => ({ name: b.name, code: b.code }))
+      .filter((b: Bank, i: number, arr: Bank[]) => arr.findIndex((x) => x.code === b.code) === i);
     return { ok: true, banks };
   });
 

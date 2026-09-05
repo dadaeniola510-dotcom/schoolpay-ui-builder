@@ -615,11 +615,12 @@ export function useFeeOverrides(schoolId: string | null | undefined): AsyncState
   return useAsync(async () => {
     const sb = getSupabase();
     if (!sb || !schoolId) return [];
+    // NOTE: fee_overrides has no created_at column — do not order by it
+    // (PostgREST returns a 400: column does not exist).
     const { data, error } = await sb
       .from("fee_overrides")
       .select("*")
-      .eq("school_id", schoolId)
-      .order("created_at", { ascending: false });
+      .eq("school_id", schoolId);
     if (error) throw error;
     return (data ?? []) as FeeOverrideRow[];
   }, [schoolId]);
