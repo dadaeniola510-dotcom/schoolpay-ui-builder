@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { useSchoolPupils, useClasses, useInvoices, useSchoolPayments, type PupilRow, type InvoiceRow } from "@/lib/supabase-data";
 import { koboToNaira, outstanding, formatDate } from "@/lib/dashboard-utils";
+import { recordManualPaymentServer } from "@/lib/manual-payments.server";
 
 export const Route = createFileRoute("/finance/")({
   head: () => ({
@@ -27,7 +28,10 @@ export const Route = createFileRoute("/finance/")({
   component: FinanceRecordPayment,
 });
 
-const METHODS = ["Cash", "Bank transfer", "POS", "Online"];
+/** Offline methods only — online payments arrive via the Paystack flow. */
+const METHODS = ["Cash", "Bank transfer"];
+const METHOD_CHANNELS: Record<string, "cash" | "bank_transfer"> = { "Cash": "cash", "Bank transfer": "bank_transfer" };
+const CHANNEL_LABELS: Record<string, string> = { paystack: "Paystack", cash: "Cash", bank_transfer: "Bank transfer", ussd: "USSD" };
 
 function todayIso() { return new Date().toISOString().slice(0, 10); }
 
@@ -40,10 +44,13 @@ function FinanceRecordPayment() {
   const schoolId = session?.schoolId ?? null;
   const { data: pupils, loading } = useSchoolPupils(schoolId);
   const { data: classes } = useClasses(schoolId);
-  const { data: invoices } = useInvoices(schoolId);
-  const { data: payments } = useSchoolPayments(schoolId);
+  const { data: invoices, reload: reloadInvoices } = useInvoices(schoolId);
+  const { data: payments, reload: reloadPayments } = useSchoolPayments(schoolId);
 
   const [query, setQuery] = useState("");
+  const [classFilter, setClassFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("name-asc");
+  const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("Cash");
@@ -68,13 +75,26 @@ function FinanceRecordPayment() {
   }, [classes]);
 
   const results = useMemo(() => {
+    let list = pupilList;
+    if (classFilter !== "all") list = list.filter((p) => p.class_id === classFilter);
     const q = query.trim().toLowerCase();
-    if (!q) return [];
-    return pupilList.filter((p) =>
-      pupilName(p).toLowerCase().includes(q) ||
-      (p.admission_no ?? "").toLowerCase().includes(q),
-    ).slice(0, 8);
-  }, [query, pupilList]);
+    if (q) {
+      list = list.filter((p) =>
+        pupilName(p).toLowerCase().includes(q) ||
+        (p.admission_no ?? "").toLowerCase().includes(q),
+      );
+    }
+    const owed = (p: PupilRow) => {
+      const inv = invoiceByPupil.get(p.id);
+      return inv ? outstanding(koboToNaira(inv.total_kobo), koboToNaira(inv.paid_kobo)) : 0;
+    };
+    return [...list]
+      .sort((a, b) =>
+        sortBy === "name-desc" ? pupilName(b).localeCompare(pupilName(a))
+        : sortBy === "owed-desc" ? owed(b) - owed(a)
+        : pupilName(a).localeCompare(pupilName(b)))
+      .slice(0, 30);
+  }, [query, pupilList, classFilter, sortBy, invoiceByPupil]);
 
   const selected = pupilList.find((p) => p.id === selectedId);
   const selectedInv = selected ? invoiceByPupil.get(selected.id) : undefined;
@@ -87,6 +107,37 @@ function FinanceRecordPayment() {
 
   const balanceAfter = selected ? Math.max(outstanding(selectedFeeTotal, selectedPaid) - (Number(amount) || 0), 0) : 0;
 
+  async function record() {
+    if (!selected || !schoolId) return;
+    const amountNaira = Number(amount);
+    if (!amountNaira || amountNaira <= 0) return toast.error("Enter the amount received.");
+    const owed = outstanding(selectedFeeTotal, selectedPaid);
+    if (amountNaira > owed) return toast.error(`Amount exceeds the outstanding balance of ₦${owed.toLocaleString()}.`);
+    setBusy(true);
+    const r = await recordManualPaymentServer({
+      data: {
+        schoolId,
+        pupilId: selected.id,
+        amountKobo: Math.round(amountNaira * 100),
+        method: METHOD_CHANNELS[method] ?? "cash",
+        dateReceived: date,
+        reference: reference.trim() || null,
+        note: notes.trim() || null,
+      },
+    });
+    setBusy(false);
+    if (r.ok) {
+      toast.success("Payment recorded", { description: `Reference ${r.reference} — the pupil's balance has been updated.` });
+      setAmount("");
+      setReference("");
+      setNotes("");
+      reloadPayments();
+      reloadInvoices();
+    } else {
+      toast.error(r.error);
+    }
+  }
+
   return (
     <div>
       <PageHeader title="Record Payment" description="Search for a pupil and record a fee payment against their account." />
@@ -98,15 +149,38 @@ function FinanceRecordPayment() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.1fr_1.4fr]">
-        <SectionCard title="Find pupil" description="Search by name or student ID.">
-          <div className="relative">
+        <SectionCard title="Find pupil" description="Search by name or student ID, or narrow the list by class.">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Class</Label>
+              <Select value={classFilter} onValueChange={setClassFilter}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All classes</SelectItem>
+                  {(classes ?? []).map((c) => (<SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Sort by</Label>
+              <Select value={sortBy} onValueChange={setSortBy}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="name-asc">Name (A–Z)</SelectItem>
+                  <SelectItem value="name-desc">Name (Z–A)</SelectItem>
+                  <SelectItem value="owed-desc">Amount owed</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div className="relative mt-3">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. Chiamaka, SPL-2201" className="pl-9" />
           </div>
           {loading ? (
             <p className="mt-4 text-sm text-muted-foreground">Loading pupils…</p>
-          ) : query.trim() === "" ? (
-            <p className="mt-4 text-sm text-muted-foreground">Start typing to find a pupil.</p>
+          ) : query.trim() === "" && classFilter === "all" ? (
+            <p className="mt-4 text-sm text-muted-foreground">Start typing or pick a class to find a pupil.</p>
           ) : results.length === 0 ? (
             <div className="mt-4"><EmptyState icon={Users} title="No pupils found" description="Try a different name or student ID." /></div>
           ) : (
@@ -167,7 +241,7 @@ function FinanceRecordPayment() {
                   <Label htmlFor="notes">Notes</Label>
                   <Textarea id="notes" className="mt-1.5" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional note about this payment" />
                 </div>
-                <Button onClick={() => toast.success("Payment recorded")} className="w-full">Record payment</Button>
+                <Button onClick={record} disabled={busy} className="w-full">{busy ? "Recording…" : "Record payment"}</Button>
               </div>
               <div className="rounded-xl border border-hairline bg-secondary/40 p-4">
                 <h3 className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">Summary</h3>
@@ -202,7 +276,7 @@ function FinanceRecordPayment() {
                   {paymentList.slice(0, 20).map((r) => (
                     <tr key={r.id} className="border-b border-hairline last:border-0">
                       <td className="numeric py-2.5 pr-4">{r.reference ?? "—"}</td>
-                      <td className="py-2.5 pr-4">{r.channel ?? "—"}</td>
+                      <td className="py-2.5 pr-4">{CHANNEL_LABELS[r.channel ?? ""] ?? r.channel ?? "—"}</td>
                       <td className="numeric py-2.5 pr-4">{r.paid_at ? formatDate(r.paid_at.slice(0, 10)) : "—"}</td>
                       <td className="py-2.5 pr-4 text-right"><Money value={koboToNaira(r.amount_kobo)} className="text-emerald" /></td>
                     </tr>

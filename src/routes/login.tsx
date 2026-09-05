@@ -13,7 +13,7 @@ export const Route = createFileRoute("/login")({
       {
         name: "description",
         content:
-          "Sign in to SchoolPay Lite. For owners, principals, finance staff, teachers, students and parents of approved Nigerian private schools.",
+          "Sign in to SchoolPay Lite. For owners, principals, finance staff, teachers, pupils and parents of approved Nigerian private schools.",
       },
       { property: "og:title", content: "Sign in — SchoolPay Lite" },
       {
@@ -55,7 +55,7 @@ function LoginPage() {
           Welcome back
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          Sign in to your school. Owners, principals, finance staff, teachers, students and parents.
+          Sign in to your school. Owners, principals, finance staff, teachers, pupils and parents.
         </p>
 
         <form

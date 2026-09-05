@@ -107,7 +107,9 @@ function mapPupilToChild(
       ? "Bank transfer"
       : p.channel === "ussd"
         ? "USSD"
-        : "Card") as "Card" | "Bank transfer" | "USSD",
+        : p.channel === "cash"
+          ? "Cash"
+          : "Card") as "Card" | "Bank transfer" | "USSD" | "Cash",
     status: (p.status === "success"
       ? "Successful"
       : p.status === "pending"

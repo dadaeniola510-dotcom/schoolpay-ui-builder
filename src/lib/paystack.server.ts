@@ -146,6 +146,111 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
 /* Fee payments                                                        */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Shared helper — finds the pupil's latest fee invoice, or creates one from
+ * the class's fee structures (total only, paid 0). Used by the online
+ * Paystack flow AND manual payments recorded by finance staff, so both
+ * paths operate on the same invoice records.
+ */
+export async function findOrCreateInvoice(
+  sb: ReturnType<typeof svcClient>,
+  opts: { schoolId: string; pupilId: string; classId: string | null; admissionNo: string | null },
+): Promise<{ ok: true; invoiceId: string; totalKobo: number; paidKobo: number } | { ok: false; error: string }> {
+  const { data: existingInvoice } = await sb
+    .from("invoices")
+    .select("id, total_kobo, paid_kobo")
+    .eq("pupil_id", opts.pupilId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (existingInvoice) {
+    return { ok: true, invoiceId: existingInvoice.id, totalKobo: existingInvoice.total_kobo, paidKobo: existingInvoice.paid_kobo };
+  }
+
+  // No invoice yet — total the class's fee structures, like the online flow.
+  const { data: feeStructures } = await sb
+    .from("fee_structures")
+    .select("amount_kobo")
+    .eq("school_id", opts.schoolId)
+    .eq("class_id", opts.classId);
+
+  const totalKobo = (feeStructures ?? []).reduce((sum: number, f: any) => sum + f.amount_kobo, 0);
+
+  const { data: newInvoice, error: invErr } = await sb
+    .from("invoices")
+    .insert({
+      school_id: opts.schoolId,
+      pupil_id: opts.pupilId,
+      reference: `INV-${sanitizePaystackReference(opts.admissionNo ?? opts.pupilId.slice(0, 8))}-${Date.now().toString(36)}`,
+      total_kobo: totalKobo,
+      paid_kobo: 0,
+      status: "unpaid",
+    })
+    .select("id, total_kobo, paid_kobo")
+    .single();
+
+  if (invErr || !newInvoice) return { ok: false, error: "Could not create invoice." };
+  return { ok: true, invoiceId: newInvoice.id, totalKobo: newInvoice.total_kobo, paidKobo: newInvoice.paid_kobo };
+}
+
+/**
+ * Shared helper — creates a payments row and applies it to the invoice's
+ * paid_kobo/status. The single write path for BOTH Paystack-confirmed
+ * payments (webhook/verify) and manual payments recorded by finance staff,
+ * so balances and payment history are identical however a payment arrived.
+ * Callers handle reference uniqueness/idempotency.
+ */
+export async function applyFeePayment(
+  sb: ReturnType<typeof svcClient>,
+  params: {
+    schoolId: string;
+    invoiceId: string | null;
+    pupilId: string | null;
+    paidBy: string | null;
+    amountKobo: number;
+    channel: string;
+    reference: string;
+    paidAt: string;
+  },
+): Promise<{
+  paymentId: string | null;
+  invoice: { id: string; total_kobo: number; paid_kobo: number } | null;
+  newPaidKobo: number | null;
+  newStatus: string | null;
+}> {
+  const { data: payment } = await sb.from("payments").insert({
+    school_id: params.schoolId,
+    invoice_id: params.invoiceId,
+    pupil_id: params.pupilId,
+    paid_by: params.paidBy,
+    amount_kobo: params.amountKobo,
+    channel: params.channel,
+    reference: params.reference,
+    status: "success",
+    paid_at: params.paidAt,
+  }).select("id").single();
+
+  if (!payment) return { paymentId: null, invoice: null, newPaidKobo: null, newStatus: null };
+  if (!params.invoiceId) return { paymentId: payment.id, invoice: null, newPaidKobo: null, newStatus: null };
+
+  const { data: invoice } = await sb
+    .from("invoices")
+    .select("id, total_kobo, paid_kobo")
+    .eq("id", params.invoiceId)
+    .single();
+
+  if (!invoice) return { paymentId: payment.id, invoice: null, newPaidKobo: null, newStatus: null };
+
+  const newPaidKobo = (invoice.paid_kobo ?? 0) + params.amountKobo;
+  const newStatus = newPaidKobo >= invoice.total_kobo ? "paid" : "part_paid";
+  await sb.from("invoices")
+    .update({ paid_kobo: newPaidKobo, status: newStatus })
+    .eq("id", params.invoiceId);
+
+  return { paymentId: payment.id, invoice, newPaidKobo, newStatus };
+}
+
 export type InitFeePaymentInput = {
   pupilId: string;
   schoolId: string;
@@ -190,44 +295,14 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     }
 
     // 2. Find an existing invoice for this pupil, or create one
-    const { data: existingInvoice } = await sb
-      .from("invoices")
-      .select("id, total_kobo, paid_kobo")
-      .eq("pupil_id", data.pupilId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    let invoiceId: string;
-
-    if (existingInvoice) {
-      invoiceId = existingInvoice.id;
-    } else {
-      // Calculate total from fee_structures for the pupil's class
-      const { data: feeStructures } = await sb
-        .from("fee_structures")
-        .select("amount_kobo")
-        .eq("school_id", data.schoolId)
-        .eq("class_id", pupil.class_id);
-
-      const totalKobo = (feeStructures ?? []).reduce((sum: number, f: any) => sum + f.amount_kobo, 0);
-
-      const { data: newInvoice, error: invErr } = await sb
-        .from("invoices")
-        .insert({
-          school_id: data.schoolId,
-          pupil_id: data.pupilId,
-          reference: `INV-${sanitizePaystackReference(pupil.admission_no ?? data.pupilId.slice(0, 8))}-${Date.now().toString(36)}`,
-          total_kobo: totalKobo,
-          paid_kobo: 0,
-          status: "unpaid",
-        })
-        .select("id")
-        .single();
-
-      if (invErr || !newInvoice) return { ok: false, error: "Could not create invoice." };
-      invoiceId = newInvoice.id;
-    }
+    const inv = await findOrCreateInvoice(sb, {
+      schoolId: data.schoolId,
+      pupilId: data.pupilId,
+      classId: pupil.class_id,
+      admissionNo: pupil.admission_no,
+    });
+    if (!inv.ok) return { ok: false, error: inv.error };
+    const invoiceId = inv.invoiceId;
 
     // 3. Look up the school's Paystack subaccount code.
     // This query is scoped to data.schoolId, which we've already verified
@@ -311,32 +386,19 @@ async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: an
     .maybeSingle();
   if (existing) return;
 
-  // Create payment record
-  await sb.from("payments").insert({
-    school_id: schoolId,
-    invoice_id: invoiceId,
-    pupil_id: pupilId,
-    paid_by: paidBy,
-    amount_kobo: amountKobo,
+  // Apply the payment through the shared write path (row + invoice update)
+  const result = await applyFeePayment(sb, {
+    schoolId,
+    invoiceId,
+    pupilId,
+    paidBy,
+    amountKobo,
     channel: "paystack",
-    reference: reference,
-    status: "success",
-    paid_at: eventData.paid_at ?? new Date().toISOString(),
+    reference,
+    paidAt: eventData.paid_at ?? new Date().toISOString(),
   });
 
-  // Update invoice paid_kobo and status
-  const { data: invoice } = await sb
-    .from("invoices")
-    .select("id, total_kobo, paid_kobo")
-    .eq("id", invoiceId)
-    .single();
-
-  if (invoice) {
-    const newPaidKobo = (invoice.paid_kobo ?? 0) + amountKobo;
-    const newStatus = newPaidKobo >= invoice.total_kobo ? "paid" : "part_paid";
-    await sb.from("invoices")
-      .update({ paid_kobo: newPaidKobo, status: newStatus })
-      .eq("id", invoiceId);
+  if (result.invoice) {
 
     // Send WhatsApp payment confirmation (best-effort — never blocks the flow)
     try {
@@ -349,11 +411,11 @@ async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: an
       const pupilName = pupilRow ? [pupilRow.first_name, pupilRow.last_name].filter(Boolean).join(" ") : "your child";
 
       const amountNaira = Math.ceil(amountKobo / 100);
-      const balanceKobo = invoice.total_kobo - newPaidKobo;
+      const balanceKobo = result.invoice.total_kobo - (result.newPaidKobo ?? 0);
       const balanceNaira = Math.ceil(balanceKobo / 100);
 
       let waMessage: string;
-      if (newStatus === "paid") {
+      if (result.newStatus === "paid") {
         waMessage = `✅ Payment Confirmation\n\n${schoolName}\n\nWe've received a payment of ₦${amountNaira.toLocaleString()} for ${pupilName}'s school fees. The fee has been fully paid. Thank you!\n\nReference: ${reference}`;
       } else {
         waMessage = `✅ Payment Received\n\n${schoolName}\n\nWe've received a payment of ₦${amountNaira.toLocaleString()} for ${pupilName}'s school fees. Remaining balance: ₦${balanceNaira.toLocaleString()}.\n\nReference: ${reference}`;
