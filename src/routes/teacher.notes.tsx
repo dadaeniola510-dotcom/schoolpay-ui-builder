@@ -23,12 +23,12 @@ export const Route = createFileRoute("/teacher/notes")({
       { title: "Notes — SchoolPay Lite" },
       {
         name: "description",
-        content: "Share lesson notes and handouts with pupils through the Student Portal.",
+        content: "Share lesson notes and handouts with pupils through the Pupil Portal.",
       },
       { property: "og:title", content: "Notes — SchoolPay Lite" },
       {
         property: "og:description",
-        content: "Share lesson notes and handouts with pupils through the Student Portal.",
+        content: "Share lesson notes and handouts with pupils through the Pupil Portal.",
       },
     ],
   }),
@@ -54,7 +54,7 @@ function NotesPage() {
       />
 
       <Notice tone="gold">
-        Uploaded notes appear in the Student Portal for the selected class as soon as they finish
+        Uploaded notes appear in the Pupil Portal for the selected class as soon as they finish
         uploading.
       </Notice>
 
@@ -81,7 +81,7 @@ function NotesPage() {
             e.preventDefault();
             if (!e.dataTransfer.files?.length || !classId) return;
             toast.success("Note uploaded", {
-              description: `${classOptions.find((c) => c.id === classId)?.name ?? "Class"} — now visible in the Student Portal.`,
+              description: `${classOptions.find((c) => c.id === classId)?.name ?? "Class"} — now visible in the Pupil Portal.`,
             });
           }}
           className="flex flex-col items-center rounded-xl border border-dashed border-hairline bg-parchment/60 px-6 py-10 text-center transition-colors hover:border-brass/50"
@@ -97,7 +97,7 @@ function NotesPage() {
             onChange={(e) => {
               if (e.target.files?.length && classId) {
                 toast.success("Note uploaded", {
-                  description: `${classOptions.find((c) => c.id === classId)?.name ?? "Class"} — now visible in the Student Portal.`,
+                  description: `${classOptions.find((c) => c.id === classId)?.name ?? "Class"} — now visible in the Pupil Portal.`,
                 });
               }
             }}

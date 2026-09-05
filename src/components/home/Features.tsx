@@ -29,7 +29,7 @@ const FEATURES = [
   },
   {
     label: "06",
-    title: "Student portal",
+    title: "Pupil portal",
     body: "Parents and pupils check balances, receipts, attendance and results without calling the bursar.",
   },
   {

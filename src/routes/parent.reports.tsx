@@ -145,7 +145,7 @@ function ReportsPage() {
               </div>
               <dl className="divide-y divide-slate/15 px-5 py-2 text-sm">
                 {[
-                  ["Student", child.name],
+                  ["Pupil", child.name],
                   ["Student ID", child.studentId],
                   ["Class", child.className],
                   ["Average", `${openReport.average}%`],

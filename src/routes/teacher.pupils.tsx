@@ -153,11 +153,11 @@ function PupilsPage() {
 
     if (acct.ok) {
       setCredentials({ id: admissionNo, password: acct.password });
-      toast.success("Student account created", {
+      toast.success("Pupil account created", {
         description: "Login credentials generated — share them with the student.",
       });
     } else {
-      toast.error("Student account creation failed", { description: acct.error });
+      toast.error("Pupil account creation failed", { description: acct.error });
     }
 
     reload();
@@ -234,7 +234,7 @@ function PupilsPage() {
             </div>
             {credentials ? (
               <div className="mt-4 rounded-lg border border-brass/30 bg-parchment/60 p-4">
-                <p className="text-xs font-medium text-ink-navy">Student login credentials</p>
+                <p className="text-xs font-medium text-ink-navy">Pupil login credentials</p>
                 <p className="mt-2 text-xs text-slate-muted">
                   Username: <Mono className="text-ink-navy">{credentials.id}</Mono>
                 </p>

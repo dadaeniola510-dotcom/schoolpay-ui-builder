@@ -37,7 +37,7 @@ export const PRICING_TIERS: TierInfo[] = [
     foundingPrice: 0,
     minPupils: 0,
     maxPupils: 50,
-    highlights: ["Fee collection", "Payment reminders", "Student portal"],
+    highlights: ["Fee collection", "Payment reminders", "Pupil portal"],
   },
   {
     name: "Starter",

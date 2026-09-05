@@ -22,7 +22,7 @@ const TIERS: Tier[] = [
     price: "₦0",
     cadence: "free forever",
     note: "Core features only. Limited to our first 10 schools.",
-    points: ["Fee collection", "Payment reminders", "Student portal"],
+    points: ["Fee collection", "Payment reminders", "Pupil portal"],
   },
   {
     name: "Starter",

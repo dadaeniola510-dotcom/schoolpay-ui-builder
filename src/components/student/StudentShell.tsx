@@ -65,14 +65,14 @@ function SidebarBody({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
         </Link>
 
         <p className="mt-6 mb-2 px-3 text-[11px] tracking-[0.14em] text-parchment/40 uppercase">
-          Student
+          Pupil
         </p>
         <NavList onNavigate={onNavigate} />
       </div>
 
       <div className="rounded-2xl border border-parchment/10 bg-parchment/5 p-4">
         <p className="text-sm font-medium text-parchment">
-          {pupil ? `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim() : "Student"}
+          {pupil ? `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim() : "Pupil"}
         </p>
         <p className="text-xs text-parchment/60">{className ?? "Not assigned"}</p>
         <p className="mt-2 font-mono text-[11px] tracking-tight text-brass-gold-soft">

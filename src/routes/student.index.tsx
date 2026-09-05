@@ -24,13 +24,13 @@ import {
 export const Route = createFileRoute("/student/")({
   head: () => ({
     meta: [
-      { title: "Student Dashboard — SchoolPay Lite" },
+      { title: "Pupil Dashboard — SchoolPay Lite" },
       {
         name: "description",
         content:
           "Your class notes, assignments, past questions, study assistant and calculator in one place.",
       },
-      { property: "og:title", content: "Student Dashboard — SchoolPay Lite" },
+      { property: "og:title", content: "Pupil Dashboard — SchoolPay Lite" },
       {
         property: "og:description",
         content: "Notes, assignments, past questions and study tools for students.",
@@ -82,7 +82,7 @@ function StudentHome() {
   const { data: houses } = useSchoolHouses(schoolId);
   const { data: calendarEvents } = useCalendarEvents(schoolId);
 
-  const firstName = pupil?.first_name ?? "Student";
+  const firstName = pupil?.first_name ?? "Pupil";
   const studentId = pupil?.admission_no ?? "—";
   const houseSystemEnabled = (houses ?? []).length > 0;
 

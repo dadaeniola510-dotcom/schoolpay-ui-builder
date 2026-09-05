@@ -75,7 +75,7 @@ function LoginPage() {
             className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
           />
           <p className="mt-1.5 text-xs text-muted-foreground">
-            Students sign in with their Student ID.
+            Pupils sign in with their Student ID.
           </p>
 
           <label

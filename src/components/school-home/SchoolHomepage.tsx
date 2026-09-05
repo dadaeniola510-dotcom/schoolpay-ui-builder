@@ -249,7 +249,7 @@ function Hero({ data, onSignIn }: { data: SchoolSiteData; onSignIn: () => void }
 function StatsBand({ data }: { data: SchoolSiteData }) {
   const stats = [
     { value: data.statYears, label: "Years of excellence" },
-    { value: data.statStudents, label: "Students enrolled" },
+    { value: data.statStudents, label: "Pupils enrolled" },
     { value: data.statRatio, label: "Student : teacher ratio" },
   ];
   return (

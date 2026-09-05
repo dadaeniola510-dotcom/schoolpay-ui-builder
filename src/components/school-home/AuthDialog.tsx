@@ -51,7 +51,7 @@ export function AuthDialog({
         <DialogHeader>
           <DialogTitle>Sign in to {schoolName}</DialogTitle>
           <DialogDescription>
-            For parents, students, teachers and school staff. You'll land on
+            For parents, pupils, teachers and school staff. You'll land on
             your dashboard after signing in.
           </DialogDescription>
         </DialogHeader>

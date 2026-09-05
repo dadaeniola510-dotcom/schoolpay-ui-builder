@@ -287,7 +287,7 @@ export function HomepageSettings() {
               <Input id="hp-stat-years" value={form.statYears} onChange={(e) => set("statYears", e.target.value)} placeholder="25" maxLength={12} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hp-stat-students">Students enrolled</Label>
+              <Label htmlFor="hp-stat-students">Pupils enrolled</Label>
               <Input id="hp-stat-students" value={form.statStudents} onChange={(e) => set("statStudents", e.target.value)} placeholder="1,200+" maxLength={12} />
             </div>
             <div className="space-y-1.5">

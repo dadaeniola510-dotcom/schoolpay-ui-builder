@@ -186,7 +186,7 @@ function ReceiptPage() {
           <dl className="divide-y divide-slate/12 px-6 py-2 text-sm">
             {[
               ["Receipt no.", payment.reference ?? "—"],
-              ["Student name", pupilName],
+              ["Pupil name", pupilName],
               ["Student ID", admissionNo],
               ["Class", className ?? "—"],
               ["Payment method", method],
