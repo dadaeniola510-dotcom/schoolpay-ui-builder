@@ -11,6 +11,7 @@ import { Loader2, Building2, Plug, CheckCircle2, XCircle, ShieldCheck, RefreshCw
 
 import { SectionCard, Pill } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -74,7 +75,6 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
   }
 
   async function disconnect() {
-    if (!confirm("Disconnect the school's Paystack subaccount? Fee payments will no longer settle to this account until reconnected.")) return;
     setBusy(true);
     const r = await disconnectSchoolPaymentAccountServer({ data: { schoolId } });
     setBusy(false);
@@ -129,7 +129,9 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
               <>
                 <Button variant="outline" onClick={test} disabled={testing}>{testing ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <ShieldCheck className="mr-1.5 size-4" />} Test Connection</Button>
                 <Button onClick={connect} disabled={busy}>{busy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <RefreshCw className="mr-1.5 size-4" />} Update / Reconnect</Button>
-                <Button variant="destructive" onClick={disconnect} disabled={busy}><Plug className="mr-1.5 size-4" /> Disconnect</Button>
+                <ConfirmButton variant="destructive" onConfirm={disconnect} busy={busy} busyLabel="Disconnecting…" confirmLabel="Click again to disconnect">
+                  <Plug className="mr-1.5 size-4" /> Disconnect
+                </ConfirmButton>
               </>
             ) : (
               <Button onClick={connect} disabled={busy}>{busy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <Building2 className="mr-1.5 size-4" />} Connect Account</Button>

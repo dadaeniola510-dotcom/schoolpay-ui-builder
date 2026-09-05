@@ -83,7 +83,7 @@ function SmsTab({ schoolId }: { schoolId: string }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5"><Label>SMS Provider</Label><Input value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="e.g. Termii, BulkSMS" /></div>
         <div className="space-y-1.5"><Label>Sender ID</Label><Input value={senderId} onChange={(e) => setSenderId(e.target.value)} placeholder="e.g. SCHLPAY" /></div>
-        <div className="space-y-1.5"><Label>API Key{cfg?.apiKeyMasked ? ` (saved: ${cfg.apiKeyMasked})` : ""}</Label><Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={cfg?.apiKeyMasked ? "••••••••  (enter new to replace)" : "Enter API key"} /></div>
+        <div className="space-y-1.5"><Label>API Key{cfg?.apiKeyMasked ? ` (saved: ${cfg.apiKeyMasked})` : ""}</Label><Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={cfg?.apiKeyMasked ? "Leave blank to keep the current key" : "Enter API key"} /></div>
         <div className="space-y-1.5"><Label>Provider Base URL</Label><Input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://api.yoursmsprovider.com" /></div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -168,7 +168,7 @@ function EmailTab({ schoolId }: { schoolId: string }) {
         <div className="space-y-1.5"><Label>SMTP Host</Label><Input value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.gmail.com" /></div>
         <div className="space-y-1.5"><Label>SMTP Port</Label><Input type="number" value={smtpPort} onChange={(e) => setSmtpPort(e.target.value)} placeholder="587" /></div>
         <div className="space-y-1.5"><Label>SMTP User</Label><Input value={smtpUser} onChange={(e) => setSmtpUser(e.target.value)} placeholder="username" /></div>
-        <div className="space-y-1.5"><Label>Password{cfg?.passwordMasked ? ` (saved: ${cfg.passwordMasked})` : ""}</Label><Input type="password" value={smtpPassword} onChange={(e) => setSmtpPassword(e.target.value)} placeholder={cfg?.passwordMasked ? "••••••••  (enter new to replace)" : "Enter password"} /></div>
+        <div className="space-y-1.5"><Label>Password{cfg?.passwordMasked ? ` (saved: ${cfg.passwordMasked})` : ""}</Label><Input type="password" value={smtpPassword} onChange={(e) => setSmtpPassword(e.target.value)} placeholder={cfg?.passwordMasked ? "Leave blank to keep the current password" : "Enter password"} /></div>
         <div className="flex items-center gap-2 pt-6">
           <input type="checkbox" id="smtp-secure" checked={secure} onChange={(e) => setSecure(e.target.checked)} className="size-4 rounded border-hairline" />
           <Label htmlFor="smtp-secure" className="text-sm font-normal cursor-pointer">Use SSL/TLS (typically port 465)</Label>
@@ -238,12 +238,16 @@ function WhatsappTab({ schoolId }: { schoolId: string }) {
         <div className="space-y-1.5"><Label>Provider</Label><Input value={provider} onChange={(e) => setProvider(e.target.value)} /></div>
         <div className="space-y-1.5"><Label>Phone Number ID</Label><Input value={phoneId} onChange={(e) => setPhoneId(e.target.value)} placeholder="From Meta App dashboard" /></div>
         <div className="space-y-1.5"><Label>WhatsApp Business ID</Label><Input value={businessId} onChange={(e) => setBusinessId(e.target.value)} placeholder="Optional" /></div>
-        <div className="space-y-1.5"><Label>Access Token{cfg?.apiKeyMasked ? ` (saved: ${cfg.apiKeyMasked})` : ""}</Label><Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={cfg?.apiKeyMasked ? "••••••••  (enter new to replace)" : "System user access token"} /></div>
+        <div className="space-y-1.5"><Label>Access Token{cfg?.apiKeyMasked ? ` (saved: ${cfg.apiKeyMasked})` : ""}</Label><Input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={cfg?.apiKeyMasked ? "Leave blank to keep the current token" : "System user access token"} /></div>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button onClick={save} disabled={busy}>{busy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Save</Button>
         <Button variant="outline" onClick={test} disabled={testing}>{testing ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Test Connection</Button>
-        {hasConfig && <Button variant="destructive" onClick={clear} disabled={busy}><Trash2 className="mr-1.5 size-4" /> Remove</Button>}
+        {hasConfig && (
+          <ConfirmButton variant="destructive" onConfirm={clear} busy={busy} busyLabel="Removing…" confirmLabel="Click again to remove">
+            <Trash2 className="mr-1.5 size-4" /> Remove
+          </ConfirmButton>
+        )}
       </div>
     </div>
   );

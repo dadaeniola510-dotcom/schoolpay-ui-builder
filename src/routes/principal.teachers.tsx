@@ -6,6 +6,7 @@ import { Copy, RefreshCw, Check, Users, Mail, X, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, DataToggleNote } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -154,7 +155,6 @@ function TeachersPage() {
 
   async function handleDelete(userId: string, name: string) {
     if (!schoolId) return;
-    if (!confirm(`Delete ${name}? This permanently removes their account, profile, and role. This cannot be undone.`)) return;
     setBusy(true);
     const result = await deleteTeacherServer({
       data: { teacherUserId: userId, schoolId },
@@ -169,7 +169,6 @@ function TeachersPage() {
 
   async function handleCleanupOrphaned(userId: string, name: string) {
     if (!schoolId) return;
-    if (!confirm(`Clean up orphaned records for ${name}? This removes the stale user_roles and profiles rows. The auth account no longer exists.`)) return;
     setBusy(true);
     const result = await cleanupOrphanedTeacherServer({
       data: { teacherUserId: userId, schoolId },
@@ -383,25 +382,27 @@ function TeachersPage() {
                             <X className="size-3.5" /> Unassign all
                           </Button>
                           {orphanedIds.has(t.userId) ? (
-                            <Button
+                            <ConfirmButton
                               variant="outline"
                               size="sm"
                               className="text-destructive hover:text-destructive"
-                              onClick={() => handleCleanupOrphaned(t.userId, t.fullName ?? "this teacher")}
+                              onConfirm={() => handleCleanupOrphaned(t.userId, t.fullName ?? "this teacher")}
+                              confirmLabel="Click again to clean up"
                               disabled={busy}
                             >
                               <Trash2 className="size-3.5" /> Clean up orphaned records
-                            </Button>
+                            </ConfirmButton>
                           ) : null}
-                          <Button
+                          <ConfirmButton
                             variant="ghost"
                             size="sm"
                             className="text-destructive hover:text-destructive"
-                            onClick={() => handleDelete(t.userId, t.fullName ?? "this teacher")}
+                            onConfirm={() => handleDelete(t.userId, t.fullName ?? "this teacher")}
+                            confirmLabel="Click again to permanently delete"
                             disabled={busy}
                           >
                             <Trash2 className="size-3.5" /> Delete teacher
-                          </Button>
+                          </ConfirmButton>
                         </div>
                       </div>
                     )}

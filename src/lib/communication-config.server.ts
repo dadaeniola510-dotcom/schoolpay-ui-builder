@@ -282,6 +282,24 @@ export const sendTestEmailServer = createServerFn({ method: "POST" })
     }
   });
 
+/** Clear email configuration (removes stored secrets). */
+export const clearEmailConfigServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireCommsAdmin(data.schoolId);
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const { error } = await sb.from("email_config")
+      .update({
+        provider: null, smtp_host: null, smtp_port: null, smtp_user: null,
+        smtp_password: null, from_address: null, from_name: null, secure: null,
+        connected: false, last_test_ok: null,
+      })
+      .eq("school_id", data.schoolId);
+    if (error) return isMissingTable(error) ? { ok: false, error: "Email configuration requires migration 0002 to be applied." } : { ok: false, error: error.message };
+    return { ok: true };
+  });
+
 /* ============================ WHATSAPP ============================ */
 
 export type WhatsappConfigView = {

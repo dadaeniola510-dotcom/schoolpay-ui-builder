@@ -260,9 +260,13 @@ export function WhatsAppIntegration() {
                       type="password"
                       value={accessToken}
                       onChange={(e) => setAccessToken(e.target.value)}
-                      placeholder={isConnected ? "••••••••••••  (enter new token to replace)" : "Paste your Meta system user access token"}
+                      placeholder={isConnected ? "Leave blank to keep the current token" : "Paste your Meta system user access token"}
                     />
-                    <p className="text-xs text-muted-foreground">Your token is encrypted at rest and never shown again after saving.</p>
+                    <p className="text-xs text-muted-foreground">
+                      {isConnected
+                        ? "Leave blank to keep your current token — enter a new one only to replace it. Tokens are encrypted at rest and never shown again after saving."
+                        : "Your token is encrypted at rest and never shown again after saving."}
+                    </p>
                   </div>
                 </div>
 
