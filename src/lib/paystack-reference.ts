@@ -7,8 +7,9 @@
  * character outside the allowed set so a stray space, slash or emoji can
  * never produce Paystack's "Invalid character in transaction reference" error.
  */
-import { randomUUID } from "node:crypto";
-
+// Uses the cross-runtime Web Crypto API (globalThis.crypto.randomUUID),
+// not node:crypto — this module is imported transitively by client code
+// (payment-flow → paystack.server), so node:crypto would crash the browser.
 /** Characters Paystack rejects in a transaction reference. */
 const DISALLOWED = /[^A-Za-z0-9\-_.=]/g;
 
@@ -19,7 +20,7 @@ const DISALLOWED = /[^A-Za-z0-9\-_.=]/g;
 export function generatePaystackReference(prefix = "SPL"): string {
   const cleanPrefix = (prefix || "SPL").replace(DISALLOWED, "").toUpperCase() || "SPL";
   const ts = Date.now().toString(36);
-  const uid = randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
+  const uid = crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
   return `${cleanPrefix}-${ts}-${uid}`;
 }
 
