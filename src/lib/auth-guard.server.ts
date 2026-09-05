@@ -106,6 +106,7 @@ export async function requireAuth(): Promise<AuthResult> {
 
   const userId = userData.user.id;
   const email = userData.user.email ?? "";
+  const metaSchoolId = (userData.user.user_metadata?.["school_id"] as string) ?? null;
 
   // Fetch all role rows — a DB trigger may create one with school_id=null
   // before the invite-acceptance code sets the real school_id. Prefer the
@@ -127,7 +128,7 @@ export async function requireAuth(): Promise<AuthResult> {
       userId,
       email,
       role: roleRow.role,
-      schoolId: roleRow.school_id,
+      schoolId: roleRow.school_id ?? metaSchoolId,
     },
   };
 }

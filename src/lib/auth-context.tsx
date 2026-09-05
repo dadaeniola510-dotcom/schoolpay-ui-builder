@@ -75,6 +75,7 @@ function normalizeRole(r: string | null | undefined): Role {
 async function resolveSession(
   userId: string,
   email: string,
+  userMeta?: Record<string, unknown> | null,
 ): Promise<AuthSession> {
   const sb = getSupabase();
   if (!sb) return null;
@@ -94,11 +95,16 @@ async function resolveSession(
   const roleRow = roleRows.find((r) => r.school_id) ?? roleRows[0];
   const profileRow = profileRes.data?.[0];
 
+  // Final fallback: user_metadata.school_id (set during invite). The DB
+  // trigger may have created a user_roles row with school_id=null and the
+  // invite-acceptance UPDATE/INSERT may not have run yet (or failed).
+  const metaSchoolId = (userMeta?.["school_id"] as string) ?? null;
+
   return {
     role: normalizeRole(roleRow?.role),
     name: profileRow?.full_name ?? email,
     email,
-    schoolId: roleRow?.school_id ?? profileRow?.school_id ?? null,
+    schoolId: roleRow?.school_id ?? profileRow?.school_id ?? metaSchoolId ?? null,
     userId,
   };
 }
@@ -137,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       syncAuthCookie(data.session?.access_token);
       const user = data.session?.user;
       if (user) {
-        const resolved = await resolveSession(user.id, user.email ?? "");
+        const resolved = await resolveSession(user.id, user.email ?? "", user.user_metadata);
         if (!cancelled) setSession(resolved);
       }
       if (!cancelled) setLoading(false);
@@ -156,7 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(null);
         return;
       }
-      const resolved = await resolveSession(user.id, user.email ?? "");
+      const resolved = await resolveSession(user.id, user.email ?? "", user.user_metadata);
       if (!cancelled) setSession(resolved);
     });
 
@@ -183,7 +189,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const user = data.user;
     if (!user) return { ok: false, error: "Sign-in failed." };
 
-    const resolved = await resolveSession(user.id, user.email ?? email);
+    const resolved = await resolveSession(user.id, user.email ?? email, user.user_metadata);
     setSession(resolved);
     if (!resolved) return { ok: false, error: "Could not resolve your account." };
     return { ok: true, role: resolved.role };
@@ -199,7 +205,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const user = data.user;
     if (!user) return { ok: false, error: "Sign-in failed." };
 
-    const resolved = await resolveSession(user.id, user.email ?? email);
+    const resolved = await resolveSession(user.id, user.email ?? email, user.user_metadata);
     setSession(resolved);
     if (!resolved) return { ok: false, error: "Could not resolve your account." };
     if (!STAFF_ROLES.includes(resolved.role))
@@ -295,7 +301,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (!result.ok) return { ok: false, error: result.error };
 
-      const resolved = await resolveSession(user.id, user.email ?? "");
+      const resolved = await resolveSession(user.id, user.email ?? "", user.user_metadata);
       if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
         const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
         setSession(fallback);

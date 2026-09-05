@@ -97,14 +97,15 @@ export const assignTeacherClassServer = createServerFn({ method: "POST" })
       }
     }
 
-    // Verify the teacher belongs to the same school
-    const { data: teacherRole } = await sb
+    // Verify the teacher belongs to the same school — fetch all rows
+    // and check for a match (trigger may create a null-school_id row).
+    const { data: teacherRoles } = await sb
       .from("user_roles")
       .select("school_id, role")
       .eq("user_id", data.teacherUserId)
-      .eq("role", "teacher")
-      .maybeSingle();
-    if (!teacherRole || teacherRole.school_id !== data.schoolId) {
+      .eq("role", "teacher");
+    const teacherRole = (teacherRoles ?? []).find((r) => r.school_id === data.schoolId);
+    if (!teacherRole) {
       return { ok: false, error: "Teacher does not belong to this school." };
     }
 
@@ -144,14 +145,15 @@ export const assignTeacherSubjectsServer = createServerFn({ method: "POST" })
 
     const sb = svcClient();
 
-    // Verify the teacher belongs to the same school
-    const { data: teacherRole } = await sb
+    // Verify the teacher belongs to the same school — fetch all rows
+    // and check for a match (trigger may create a null-school_id row).
+    const { data: teacherRoles } = await sb
       .from("user_roles")
       .select("school_id, role")
       .eq("user_id", data.teacherUserId)
-      .eq("role", "teacher")
-      .maybeSingle();
-    if (!teacherRole || teacherRole.school_id !== data.schoolId) {
+      .eq("role", "teacher");
+    const teacherRole = (teacherRoles ?? []).find((r) => r.school_id === data.schoolId);
+    if (!teacherRole) {
       return { ok: false, error: "Teacher does not belong to this school." };
     }
 
