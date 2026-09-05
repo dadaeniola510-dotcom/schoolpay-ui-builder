@@ -47,6 +47,23 @@ function maskSecret(v: string | null | undefined): string | null {
   return v.slice(0, 3) + "•".repeat(Math.max(4, v.length - 6)) + v.slice(-3);
 }
 
+/**
+ * The save forms leave the secret field blank to keep a stored secret
+ * ("enter new to replace"). When blank, the previously stored secret is
+ * preserved instead of being overwritten with null — otherwise updating a
+ * non-secret field (e.g. Phone Number ID) would silently destroy the saved
+ * credentials.
+ */
+async function preservedSecret(
+  sb: ReturnType<typeof svcClient>,
+  table: "sms_config" | "email_config" | "whatsapp_config",
+  column: "api_key" | "smtp_password",
+  schoolId: string,
+): Promise<string> {
+  const { data: row } = await sb.from(table).select(column).eq("school_id", schoolId).maybeSingle();
+  return (row as Record<string, string> | null)?.[column] ?? "";
+}
+
 function isMissingTable(err: any): boolean {
   const m = (err?.message ?? "").toString();
   return /Could not find the table|relation .* does not exist|PGRST205/i.test(m);
@@ -92,11 +109,12 @@ export const saveSmsConfigServer = createServerFn({ method: "POST" })
     const auth = await requireCommsAdmin(data.schoolId);
     if (!auth.ok) return { ok: false, error: auth.error };
     const sb = svcClient();
+    const apiKey = data.apiKey || await preservedSecret(sb, "sms_config", "api_key", data.schoolId);
     const { error } = await sb.from("sms_config").upsert(
       {
         school_id: data.schoolId,
         provider: data.provider || null,
-        api_key: data.apiKey || null,
+        api_key: apiKey || null,
         sender_id: data.senderId || null,
         base_url: data.baseUrl || null,
       },
@@ -191,6 +209,7 @@ export const saveEmailConfigServer = createServerFn({ method: "POST" })
     const auth = await requireCommsAdmin(data.schoolId);
     if (!auth.ok) return { ok: false, error: auth.error };
     const sb = svcClient();
+    const smtpPassword = data.smtpPassword || await preservedSecret(sb, "email_config", "smtp_password", data.schoolId);
     const { error } = await sb.from("email_config").upsert(
       {
         school_id: data.schoolId,
@@ -198,7 +217,7 @@ export const saveEmailConfigServer = createServerFn({ method: "POST" })
         smtp_host: data.smtpHost || null,
         smtp_port: data.smtpPort || 587,
         smtp_user: data.smtpUser || null,
-        smtp_password: data.smtpPassword || null,
+        smtp_password: smtpPassword || null,
         from_address: data.fromAddress || null,
       },
       { onConflict: "school_id" },
@@ -303,11 +322,12 @@ export const saveWhatsappConfigServer = createServerFn({ method: "POST" })
     const auth = await requireCommsAdmin(data.schoolId);
     if (!auth.ok) return { ok: false, error: auth.error };
     const sb = svcClient();
+    const apiKey = data.apiKey || await preservedSecret(sb, "whatsapp_config", "api_key", data.schoolId);
     const { error } = await sb.from("whatsapp_config").upsert(
       {
         school_id: data.schoolId,
         provider: data.provider || null,
-        api_key: data.apiKey || null,
+        api_key: apiKey || null,
         phone_id: data.phoneId || null,
         business_id: data.businessId || null,
       },

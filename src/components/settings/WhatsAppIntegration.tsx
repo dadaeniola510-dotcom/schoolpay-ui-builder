@@ -26,6 +26,7 @@ import { SectionCard, Pill } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { useAuth } from "@/lib/auth-context";
 import {
   getWhatsAppStatusServer,
@@ -107,8 +108,8 @@ export function WhatsAppIntegration() {
   }, [schoolId]);
 
   async function connect() {
-    if (!accessToken.trim()) { toast.error("Access Token is required."); return; }
     if (!phoneNumberId.trim()) { toast.error("Phone Number ID is required."); return; }
+    if (!accessToken.trim() && !isConnected) { toast.error("Access Token is required."); return; }
     setConnecting(true);
     const r = await connectWhatsAppServer({
       data: {
@@ -145,7 +146,6 @@ export function WhatsAppIntegration() {
   }
 
   async function disconnect() {
-    if (!confirm("Disconnect WhatsApp? Fee reminders and announcements will no longer be sent via WhatsApp until you reconnect.")) return;
     setDisconnecting(true);
     const r = await disconnectWhatsAppServer({ data: { schoolId } });
     setDisconnecting(false);
@@ -157,7 +157,6 @@ export function WhatsAppIntegration() {
 
   const isConnected = status?.state === "connected";
   const hasConfig = status?.phoneNumberId || accessToken || phoneNumberId;
-  const showCredentialsForm = !isConnected || accessToken; // show form if not connected OR user is entering a new token
 
   return (
     <div>
@@ -214,8 +213,8 @@ export function WhatsAppIntegration() {
             </div>
           ) : null}
 
-          {/* Credentials form */}
-          {showCredentialsForm ? (
+          {/* Credentials form — always editable so stale credentials
+              can be corrected without disconnecting first */}
             <SectionCard
               title={isConnected ? "Update credentials" : "Connect WhatsApp Business API"}
               description="Enter your Meta WhatsApp credentials below. The access token is sent securely to the server and never exposed to the browser."
@@ -282,7 +281,6 @@ export function WhatsAppIntegration() {
                 </div>
               </div>
             </SectionCard>
-          ) : null}
 
           {/* Test message */}
           {isConnected ? (
@@ -326,14 +324,15 @@ export function WhatsAppIntegration() {
           {/* Disconnect */}
           {hasConfig && isConnected ? (
             <SectionCard title="Manage Connection" description="Disconnect the WhatsApp integration. You can reconnect at any time.">
-              <Button variant="destructive" onClick={disconnect} disabled={disconnecting}>
-                {disconnecting ? (
-                  <Loader2 className="mr-1.5 size-4 animate-spin" />
-                ) : (
-                  <Plug className="mr-1.5 size-4" />
-                )}
-                Disconnect WhatsApp
-              </Button>
+              <ConfirmButton
+                variant="destructive"
+                onConfirm={disconnect}
+                busy={disconnecting}
+                busyLabel="Disconnecting…"
+                confirmLabel="Click again to disconnect"
+              >
+                <Plug className="mr-1.5 size-4" /> Disconnect WhatsApp
+              </ConfirmButton>
             </SectionCard>
           ) : null}
 

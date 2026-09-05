@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { useAuth } from "@/lib/auth-context";
 import {
   getSmsConfigServer, saveSmsConfigServer, testSmsConnectionServer, clearSmsConfigServer,
@@ -64,7 +65,6 @@ function SmsTab({ schoolId }: { schoolId: string }) {
     reload();
   }
   async function clear() {
-    if (!confirm("Remove SMS configuration? Saved credentials will be deleted.")) return;
     const r = await clearSmsConfigServer({ data: { schoolId } });
     if (!r.ok) return toast.error(r.error);
     toast.success("SMS configuration cleared");
@@ -89,7 +89,11 @@ function SmsTab({ schoolId }: { schoolId: string }) {
       <div className="flex flex-wrap gap-2">
         <Button onClick={save} disabled={busy}>{busy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Save</Button>
         <Button variant="outline" onClick={test} disabled={testing}>{testing ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Test Connection</Button>
-        {hasConfig && <Button variant="destructive" onClick={clear} disabled={busy}><Trash2 className="mr-1.5 size-4" /> Remove</Button>}
+        {hasConfig && (
+          <ConfirmButton variant="destructive" onConfirm={clear} busy={busy} busyLabel="Removing…" confirmLabel="Click again to remove">
+            <Trash2 className="mr-1.5 size-4" /> Remove
+          </ConfirmButton>
+        )}
       </div>
     </div>
   );
@@ -141,7 +145,6 @@ function EmailTab({ schoolId }: { schoolId: string }) {
     toast.success("Test email sent");
   }
   async function clear() {
-    if (!confirm("Remove Email configuration? Saved credentials will be deleted.")) return;
     const r = await clearEmailConfigServer({ data: { schoolId } });
     if (!r.ok) return toast.error(r.error);
     toast.success("Email configuration cleared");
@@ -178,7 +181,11 @@ function EmailTab({ schoolId }: { schoolId: string }) {
         <Button onClick={save} disabled={busy}>{busy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Save</Button>
         <Button variant="outline" onClick={test} disabled={testing}>{testing ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Test Connection</Button>
         <Button variant="outline" onClick={sendTest} disabled={sending}>{sending ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null} Send Test Email</Button>
-        {hasConfig && <Button variant="destructive" onClick={clear} disabled={busy}><Trash2 className="mr-1.5 size-4" /> Remove</Button>}
+        {hasConfig && (
+          <ConfirmButton variant="destructive" onConfirm={clear} busy={busy} busyLabel="Removing…" confirmLabel="Click again to remove">
+            <Trash2 className="mr-1.5 size-4" /> Remove
+          </ConfirmButton>
+        )}
       </div>
     </div>
   );
@@ -212,7 +219,6 @@ function WhatsappTab({ schoolId }: { schoolId: string }) {
     toast.success("WhatsApp connection verified"); reload();
   }
   async function clear() {
-    if (!confirm("Remove WhatsApp configuration? Saved credentials will be deleted.")) return;
     const r = await clearWhatsappConfigServer({ data: { schoolId } });
     if (!r.ok) return toast.error(r.error);
     toast.success("WhatsApp configuration cleared");

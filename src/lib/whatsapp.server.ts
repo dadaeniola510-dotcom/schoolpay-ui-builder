@@ -211,11 +211,20 @@ export const connectWhatsAppServer = createServerFn({ method: "POST" })
     const auth = await requireSchoolAdmin(data.schoolId);
     if (!auth.ok) return { ok: false, error: auth.error };
 
-    if (!data.accessToken?.trim()) return { ok: false, error: "Access Token is required." };
     if (!data.phoneNumberId?.trim()) return { ok: false, error: "Phone Number ID is required." };
 
+    // When the token field is left blank, reuse the stored token — the user
+    // is updating the Phone Number ID / Business ID without re-pasting it.
+    const sb0 = svcClient();
+    let accessToken = data.accessToken?.trim() ?? "";
+    if (!accessToken) {
+      const existing = await getConfig(sb0, data.schoolId).catch(() => null);
+      accessToken = existing?.api_key ?? "";
+      if (!accessToken) return { ok: false, error: "Access Token is required." };
+    }
+
     // Validate against Meta API before saving
-    const probe = await probePhoneNumber(data.accessToken.trim(), data.phoneNumberId.trim());
+    const probe = await probePhoneNumber(accessToken, data.phoneNumberId.trim());
 
     if (!probe.ok) {
       return {
@@ -230,7 +239,7 @@ export const connectWhatsAppServer = createServerFn({ method: "POST" })
       {
         school_id: data.schoolId,
         provider: "meta_cloud",
-        api_key: data.accessToken.trim(),
+        api_key: accessToken,
         phone_id: data.phoneNumberId.trim(),
         business_id: data.businessAccountId?.trim() || null,
         connected: true,
