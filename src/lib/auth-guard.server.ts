@@ -107,13 +107,15 @@ export async function requireAuth(): Promise<AuthResult> {
   const userId = userData.user.id;
   const email = userData.user.email ?? "";
 
-  // Fetch role and school_id from user_roles
-  const { data: roleRow } = await sb
+  // Fetch all role rows — a DB trigger may create one with school_id=null
+  // before the invite-acceptance code sets the real school_id. Prefer the
+  // row that has school_id set.
+  const { data: roleRows } = await sb
     .from("user_roles")
     .select("role, school_id")
-    .eq("user_id", userId)
-    .limit(1)
-    .maybeSingle();
+    .eq("user_id", userId);
+
+  const roleRow = (roleRows ?? []).find((r) => r.school_id) ?? (roleRows ?? [])[0];
 
   if (!roleRow) {
     return { ok: false, error: "No role assigned to this account." };

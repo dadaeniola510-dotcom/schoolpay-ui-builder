@@ -79,13 +79,19 @@ async function resolveSession(
   const sb = getSupabase();
   if (!sb) return null;
 
-  // Fetch role from user_roles + profile from profiles in parallel
+  // Fetch ALL role rows + profile in parallel. A DB trigger may create a
+  // user_roles row with school_id=null before the invite-acceptance code
+  // inserts/updates one with the real school_id. We must prefer the row
+  // that has school_id set, not just take the first one (.limit(1) was
+  // non-deterministic and sometimes picked the null row).
   const [roleRes, profileRes] = await Promise.all([
-    sb.from("user_roles").select("role,school_id").eq("user_id", userId).limit(1),
+    sb.from("user_roles").select("role,school_id").eq("user_id", userId),
     sb.from("profiles").select("full_name,school_id").eq("id", userId).limit(1),
   ]);
 
-  const roleRow = roleRes.data?.[0];
+  const roleRows = roleRes.data ?? [];
+  // Prefer a row with a non-null school_id; fall back to the first row.
+  const roleRow = roleRows.find((r) => r.school_id) ?? roleRows[0];
   const profileRow = profileRes.data?.[0];
 
   return {
