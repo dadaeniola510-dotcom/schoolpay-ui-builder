@@ -3,6 +3,26 @@
  * These are NOT data — they are formatting / grading helpers.
  */
 
+/**
+ * Title-cases a person's name for DISPLAY ONLY (stored data stays as typed).
+ * "david joe" -> "David Joe", "DAVID JOE" -> "David Joe",
+ * but mixed-case words like "McDonald" or "O'Brien" are preserved as typed.
+ */
+export function titleCaseName(name: string | null | undefined): string {
+  if (!name) return "";
+  return name
+    .split(/(\s+)/)
+    .map((word) => {
+      if (!/^[A-Za-z]+$/.test(word)) return word; // punctuation / whitespace untouched
+      if (word === word.toLowerCase())
+        return word.charAt(0).toUpperCase() + word.slice(1);
+      if (word === word.toUpperCase())
+        return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+      return word; // mixed case as typed — don't mangle "McDonald"
+    })
+    .join("");
+}
+
 /** Formats an ISO date string (YYYY-MM-DD) as e.g. "04 Sep 2026". */
 export function formatDate(iso: string): string {
   if (!iso) return "—";

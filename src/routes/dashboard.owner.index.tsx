@@ -26,6 +26,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
+import { titleCaseName } from "@/lib/dashboard-utils";
 import { sendPrincipalInviteServer } from "@/lib/invite.server";
 import { setPrincipalFeeAccessServer } from "@/lib/owner-settings.server";
 import { PaymentAccountSection } from "@/components/owner/PaymentAccountSection";
@@ -202,7 +203,9 @@ function OwnerIndex() {
                   <Building2 className="size-4 text-navy-foreground" />
                 </span>
                 <div>
-                  <p className="text-sm font-medium">{principal?.fullName ?? "No principal assigned"}</p>
+                  <p className="text-sm font-medium">
+                    {principal ? titleCaseName(principal.fullName) : "No principal assigned"}
+                  </p>
                   <p className="text-xs text-muted-foreground">{principal?.email ?? "—"}</p>
                 </div>
               </div>
@@ -210,12 +213,12 @@ function OwnerIndex() {
                 <Dialog open={replaceOpen} onOpenChange={setReplaceOpen}>
                   <DialogTrigger asChild>
                     <Button variant="destructive" size="sm">
-                      <UserRoundX className="size-4" /> Replace Principal
+                      <UserRoundX className="size-4" /> {principal ? "Replace Principal" : "Assign Principal"}
                     </Button>
                   </DialogTrigger>
                   <DialogContent>
                     <DialogHeader>
-                      <DialogTitle className="font-display">Replace Principal</DialogTitle>
+                      <DialogTitle className="font-display">{principal ? "Replace Principal" : "Assign Principal"}</DialogTitle>
                       <DialogDescription>
                         Generate a new Principal invite link. The current principal's access is revoked
                         separately by platform admin. All school records remain intact.

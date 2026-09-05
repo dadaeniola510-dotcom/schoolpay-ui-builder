@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth-context";
+import { titleCaseName } from "@/lib/dashboard-utils";
 import { useSchool, useSchoolStaff } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/dashboard/owner/staff")({
@@ -116,7 +117,7 @@ function OwnerStaff() {
               <TableBody>
                 {filtered.map((s) => (
                   <TableRow key={s.userId} className="border-hairline">
-                    <TableCell className="font-medium">{s.fullName ?? "—"}</TableCell>
+                    <TableCell className="font-medium">{s.fullName ? titleCaseName(s.fullName) : "—"}</TableCell>
                     <TableCell>{ROLE_LABEL[s.role] ?? s.role}</TableCell>
                     <TableCell className="text-muted-foreground">{s.email ?? "—"}</TableCell>
                     <TableCell>
