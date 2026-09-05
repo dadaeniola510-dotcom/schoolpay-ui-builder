@@ -61,6 +61,15 @@ type AuthContextValue = {
 
 const Ctx = createContext<AuthContextValue | null>(null);
 
+/**
+ * Module-level session cache. Survives across route navigations within the
+ * same SPA session so we don't re-fetch user_roles + profiles (~600ms of
+ * Supabase round-trips) on every page mount. Cleared on sign-out or when
+ * the auth user changes.
+ */
+let cachedSession: AuthSession = null;
+let cachedUserId: string | null = null;
+
 /** Staff-only roles for platform admin sign-in. */
 const STAFF_ROLES: Role[] = ["admin", "super_admin"];
 
@@ -110,6 +119,26 @@ async function resolveSession(
 }
 
 /**
+ * Cached wrapper around resolveSession. Returns the cached session if the
+ * user hasn't changed, avoiding 2 Supabase queries (~600ms) on every page
+ * navigation. The cache is module-level (survives route changes) and cleared
+ * on sign-out or when the auth user changes.
+ */
+async function resolveSessionCached(
+  userId: string,
+  email: string,
+  userMeta?: Record<string, unknown> | null,
+): Promise<AuthSession> {
+  if (cachedSession && cachedUserId === userId) {
+    return cachedSession;
+  }
+  const resolved = await resolveSession(userId, email, userMeta);
+  cachedSession = resolved;
+  cachedUserId = userId;
+  return resolved;
+}
+
+/**
  * Mirrors the Supabase access token into a cookie so server functions
  * (same-origin POSTs) can authenticate the caller. supabase-js stores the
  * session in localStorage, which the server cannot read.
@@ -143,8 +172,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       syncAuthCookie(data.session?.access_token);
       const user = data.session?.user;
       if (user) {
-        const resolved = await resolveSession(user.id, user.email ?? "", user.user_metadata);
+        const resolved = await resolveSessionCached(user.id, user.email ?? "", user.user_metadata);
         if (!cancelled) setSession(resolved);
+      } else {
+        cachedSession = null;
+        cachedUserId = null;
       }
       if (!cancelled) setLoading(false);
     }).catch(() => {
@@ -159,10 +191,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       syncAuthCookie(sbSession?.access_token);
       const user = sbSession?.user;
       if (!user) {
+        cachedSession = null;
+        cachedUserId = null;
         setSession(null);
         return;
       }
-      const resolved = await resolveSession(user.id, user.email ?? "", user.user_metadata);
+      // Skip re-resolving if the user matches the cache (e.g. TOKEN_REFRESHED,
+      // SIGNED_IN after signIn callback already resolved). Only re-resolve
+      // when the user changed or the cache was cleared.
+      if (cachedSession && cachedUserId === user.id) return;
+      const resolved = await resolveSessionCached(user.id, user.email ?? "", user.user_metadata);
       if (!cancelled) setSession(resolved);
     });
 
@@ -189,7 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const user = data.user;
     if (!user) return { ok: false, error: "Sign-in failed." };
 
-    const resolved = await resolveSession(user.id, user.email ?? email, user.user_metadata);
+    const resolved = await resolveSessionCached(user.id, user.email ?? email, user.user_metadata);
     setSession(resolved);
     if (!resolved) return { ok: false, error: "Could not resolve your account." };
     return { ok: true, role: resolved.role };
@@ -205,7 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const user = data.user;
     if (!user) return { ok: false, error: "Sign-in failed." };
 
-    const resolved = await resolveSession(user.id, user.email ?? email, user.user_metadata);
+    const resolved = await resolveSessionCached(user.id, user.email ?? email, user.user_metadata);
     setSession(resolved);
     if (!resolved) return { ok: false, error: "Could not resolve your account." };
     if (!STAFF_ROLES.includes(resolved.role))
@@ -229,7 +267,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
       if (signInError) return { ok: false, error: signInError.message };
 
-      const resolved = await resolveSession(result.userId, email);
+      const resolved = await resolveSessionCached(result.userId, email);
       setSession(resolved);
       return { ok: true };
     },
@@ -259,7 +297,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
       if (signInError) return { ok: false, error: signInError.message };
 
-      const resolved = await resolveSession(result.userId, email);
+      const resolved = await resolveSessionCached(result.userId, email);
       if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
         const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
         setSession(fallback);
@@ -301,7 +339,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       if (!result.ok) return { ok: false, error: result.error };
 
-      const resolved = await resolveSession(user.id, user.email ?? "", user.user_metadata);
+      const resolved = await resolveSessionCached(user.id, user.email ?? "", user.user_metadata);
       if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
         const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
         setSession(fallback);
@@ -317,6 +355,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const sb = getSupabase();
     if (sb) await sb.auth.signOut();
+    cachedSession = null;
+    cachedUserId = null;
     setSession(null);
   }, []);
 
