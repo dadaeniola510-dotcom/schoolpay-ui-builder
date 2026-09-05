@@ -25,7 +25,6 @@ import { Route as WaitingRoomRouteImport } from './routes/waiting-room'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminApprovalsRouteImport } from './routes/admin.approvals'
 import { Route as AdminAuditRouteImport } from './routes/admin.audit'
-import { Route as AdminHomepageTemplateRouteImport } from './routes/admin.homepage-template'
 import { Route as AdminLibraryRouteImport } from './routes/admin.library'
 import { Route as AdminPaymentSettingsRouteImport } from './routes/admin.payment-settings'
 import { Route as AdminSchoolsRouteImport } from './routes/admin.schools'
@@ -53,6 +52,7 @@ import { Route as PrincipalCustomDomainRouteImport } from './routes/principal.cu
 import { Route as PrincipalFeeOverridesRouteImport } from './routes/principal.fee-overrides'
 import { Route as PrincipalFeeStructuresRouteImport } from './routes/principal.fee-structures'
 import { Route as PrincipalFinanceStaffRouteImport } from './routes/principal.finance-staff'
+import { Route as PrincipalHomepageRouteImport } from './routes/principal.homepage'
 import { Route as PrincipalHouseSystemRouteImport } from './routes/principal.house-system'
 import { Route as PrincipalPupilsRouteImport } from './routes/principal.pupils'
 import { Route as PrincipalRemindersRouteImport } from './routes/principal.reminders'
@@ -64,6 +64,7 @@ import { Route as PrincipalSubscriptionPaymentRouteImport } from './routes/princ
 import { Route as PrincipalTeachersRouteImport } from './routes/principal.teachers'
 import { Route as PrincipalWhatsappRouteImport } from './routes/principal.whatsapp'
 import { Route as ReceiptPaymentIdRouteImport } from './routes/receipt.$paymentId'
+import { Route as SSchoolSlugRouteImport } from './routes/s.$schoolSlug'
 import { Route as StudentIndexRouteImport } from './routes/student.index'
 import { Route as StudentAiAssistantRouteImport } from './routes/student.ai-assistant'
 import { Route as StudentAssignmentsRouteImport } from './routes/student.assignments'
@@ -161,11 +162,6 @@ const AdminApprovalsRoute = AdminApprovalsRouteImport.update({
 const AdminAuditRoute = AdminAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminHomepageTemplateRoute = AdminHomepageTemplateRouteImport.update({
-  id: '/homepage-template',
-  path: '/homepage-template',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminLibraryRoute = AdminLibraryRouteImport.update({
@@ -305,6 +301,11 @@ const PrincipalFinanceStaffRoute = PrincipalFinanceStaffRouteImport.update({
   path: '/finance-staff',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalHomepageRoute = PrincipalHomepageRouteImport.update({
+  id: '/homepage',
+  path: '/homepage',
+  getParentRoute: () => PrincipalRoute,
+} as any)
 const PrincipalHouseSystemRoute = PrincipalHouseSystemRouteImport.update({
   id: '/house-system',
   path: '/house-system',
@@ -360,6 +361,11 @@ const PrincipalWhatsappRoute = PrincipalWhatsappRouteImport.update({
 const ReceiptPaymentIdRoute = ReceiptPaymentIdRouteImport.update({
   id: '/receipt/$paymentId',
   path: '/receipt/$paymentId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SSchoolSlugRoute = SSchoolSlugRouteImport.update({
+  id: '/s/$schoolSlug',
+  path: '/s/$schoolSlug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StudentIndexRoute = StudentIndexRouteImport.update({
@@ -469,7 +475,6 @@ export interface FileRoutesByFullPath {
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
-  '/admin/homepage-template': typeof AdminHomepageTemplateRoute
   '/admin/library': typeof AdminLibraryRoute
   '/admin/payment-settings': typeof AdminPaymentSettingsRoute
   '/admin/schools': typeof AdminSchoolsRoute
@@ -494,6 +499,7 @@ export interface FileRoutesByFullPath {
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/homepage': typeof PrincipalHomepageRoute
   '/principal/house-system': typeof PrincipalHouseSystemRoute
   '/principal/pupils': typeof PrincipalPupilsRoute
   '/principal/reminders': typeof PrincipalRemindersRoute
@@ -505,6 +511,7 @@ export interface FileRoutesByFullPath {
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/principal/whatsapp': typeof PrincipalWhatsappRoute
   '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
+  '/s/$schoolSlug': typeof SSchoolSlugRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/calculator': typeof StudentCalculatorRoute
@@ -538,7 +545,6 @@ export interface FileRoutesByTo {
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
-  '/admin/homepage-template': typeof AdminHomepageTemplateRoute
   '/admin/library': typeof AdminLibraryRoute
   '/admin/payment-settings': typeof AdminPaymentSettingsRoute
   '/admin/schools': typeof AdminSchoolsRoute
@@ -562,6 +568,7 @@ export interface FileRoutesByTo {
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/homepage': typeof PrincipalHomepageRoute
   '/principal/house-system': typeof PrincipalHouseSystemRoute
   '/principal/pupils': typeof PrincipalPupilsRoute
   '/principal/reminders': typeof PrincipalRemindersRoute
@@ -573,6 +580,7 @@ export interface FileRoutesByTo {
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/principal/whatsapp': typeof PrincipalWhatsappRoute
   '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
+  '/s/$schoolSlug': typeof SSchoolSlugRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/calculator': typeof StudentCalculatorRoute
@@ -613,7 +621,6 @@ export interface FileRoutesById {
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
-  '/admin/homepage-template': typeof AdminHomepageTemplateRoute
   '/admin/library': typeof AdminLibraryRoute
   '/admin/payment-settings': typeof AdminPaymentSettingsRoute
   '/admin/schools': typeof AdminSchoolsRoute
@@ -638,6 +645,7 @@ export interface FileRoutesById {
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
+  '/principal/homepage': typeof PrincipalHomepageRoute
   '/principal/house-system': typeof PrincipalHouseSystemRoute
   '/principal/pupils': typeof PrincipalPupilsRoute
   '/principal/reminders': typeof PrincipalRemindersRoute
@@ -649,6 +657,7 @@ export interface FileRoutesById {
   '/principal/teachers': typeof PrincipalTeachersRoute
   '/principal/whatsapp': typeof PrincipalWhatsappRoute
   '/receipt/$paymentId': typeof ReceiptPaymentIdRoute
+  '/s/$schoolSlug': typeof SSchoolSlugRoute
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/calculator': typeof StudentCalculatorRoute
@@ -690,7 +699,6 @@ export interface FileRouteTypes {
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
-    | '/admin/homepage-template'
     | '/admin/library'
     | '/admin/payment-settings'
     | '/admin/schools'
@@ -715,6 +723,7 @@ export interface FileRouteTypes {
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
+    | '/principal/homepage'
     | '/principal/house-system'
     | '/principal/pupils'
     | '/principal/reminders'
@@ -726,6 +735,7 @@ export interface FileRouteTypes {
     | '/principal/teachers'
     | '/principal/whatsapp'
     | '/receipt/$paymentId'
+    | '/s/$schoolSlug'
     | '/student/ai-assistant'
     | '/student/assignments'
     | '/student/calculator'
@@ -759,7 +769,6 @@ export interface FileRouteTypes {
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
-    | '/admin/homepage-template'
     | '/admin/library'
     | '/admin/payment-settings'
     | '/admin/schools'
@@ -783,6 +792,7 @@ export interface FileRouteTypes {
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
+    | '/principal/homepage'
     | '/principal/house-system'
     | '/principal/pupils'
     | '/principal/reminders'
@@ -794,6 +804,7 @@ export interface FileRouteTypes {
     | '/principal/teachers'
     | '/principal/whatsapp'
     | '/receipt/$paymentId'
+    | '/s/$schoolSlug'
     | '/student/ai-assistant'
     | '/student/assignments'
     | '/student/calculator'
@@ -833,7 +844,6 @@ export interface FileRouteTypes {
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
-    | '/admin/homepage-template'
     | '/admin/library'
     | '/admin/payment-settings'
     | '/admin/schools'
@@ -858,6 +868,7 @@ export interface FileRouteTypes {
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
+    | '/principal/homepage'
     | '/principal/house-system'
     | '/principal/pupils'
     | '/principal/reminders'
@@ -869,6 +880,7 @@ export interface FileRouteTypes {
     | '/principal/teachers'
     | '/principal/whatsapp'
     | '/receipt/$paymentId'
+    | '/s/$schoolSlug'
     | '/student/ai-assistant'
     | '/student/assignments'
     | '/student/calculator'
@@ -910,6 +922,7 @@ export interface RootRouteChildren {
   DashboardOwnerRoute: typeof DashboardOwnerRouteWithChildren
   DashboardSuperAdminRoute: typeof DashboardSuperAdminRoute
   ReceiptPaymentIdRoute: typeof ReceiptPaymentIdRoute
+  SSchoolSlugRoute: typeof SSchoolSlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1024,13 +1037,6 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/admin/audit'
       preLoaderRoute: typeof AdminAuditRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/homepage-template': {
-      id: '/admin/homepage-template'
-      path: '/homepage-template'
-      fullPath: '/admin/homepage-template'
-      preLoaderRoute: typeof AdminHomepageTemplateRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/library': {
@@ -1222,6 +1228,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalFinanceStaffRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/principal/homepage': {
+      id: '/principal/homepage'
+      path: '/homepage'
+      fullPath: '/principal/homepage'
+      preLoaderRoute: typeof PrincipalHomepageRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
     '/principal/house-system': {
       id: '/principal/house-system'
       path: '/house-system'
@@ -1297,6 +1310,13 @@ declare module '@tanstack/react-router' {
       path: '/receipt/$paymentId'
       fullPath: '/receipt/$paymentId'
       preLoaderRoute: typeof ReceiptPaymentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/s/$schoolSlug': {
+      id: '/s/$schoolSlug'
+      path: '/s/$schoolSlug'
+      fullPath: '/s/$schoolSlug'
+      preLoaderRoute: typeof SSchoolSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/student/': {
@@ -1431,7 +1451,6 @@ declare module '@tanstack/react-router' {
 interface AdminRouteChildren {
   AdminApprovalsRoute: typeof AdminApprovalsRoute
   AdminAuditRoute: typeof AdminAuditRoute
-  AdminHomepageTemplateRoute: typeof AdminHomepageTemplateRoute
   AdminLibraryRoute: typeof AdminLibraryRoute
   AdminPaymentSettingsRoute: typeof AdminPaymentSettingsRoute
   AdminSchoolsRoute: typeof AdminSchoolsRoute
@@ -1443,7 +1462,6 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminApprovalsRoute: AdminApprovalsRoute,
   AdminAuditRoute: AdminAuditRoute,
-  AdminHomepageTemplateRoute: AdminHomepageTemplateRoute,
   AdminLibraryRoute: AdminLibraryRoute,
   AdminPaymentSettingsRoute: AdminPaymentSettingsRoute,
   AdminSchoolsRoute: AdminSchoolsRoute,
@@ -1505,6 +1523,7 @@ interface PrincipalRouteChildren {
   PrincipalFeeOverridesRoute: typeof PrincipalFeeOverridesRoute
   PrincipalFeeStructuresRoute: typeof PrincipalFeeStructuresRoute
   PrincipalFinanceStaffRoute: typeof PrincipalFinanceStaffRoute
+  PrincipalHomepageRoute: typeof PrincipalHomepageRoute
   PrincipalHouseSystemRoute: typeof PrincipalHouseSystemRoute
   PrincipalPupilsRoute: typeof PrincipalPupilsRoute
   PrincipalRemindersRoute: typeof PrincipalRemindersRoute
@@ -1525,6 +1544,7 @@ const PrincipalRouteChildren: PrincipalRouteChildren = {
   PrincipalFeeOverridesRoute: PrincipalFeeOverridesRoute,
   PrincipalFeeStructuresRoute: PrincipalFeeStructuresRoute,
   PrincipalFinanceStaffRoute: PrincipalFinanceStaffRoute,
+  PrincipalHomepageRoute: PrincipalHomepageRoute,
   PrincipalHouseSystemRoute: PrincipalHouseSystemRoute,
   PrincipalPupilsRoute: PrincipalPupilsRoute,
   PrincipalRemindersRoute: PrincipalRemindersRoute,
@@ -1623,6 +1643,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardOwnerRoute: DashboardOwnerRouteWithChildren,
   DashboardSuperAdminRoute: DashboardSuperAdminRoute,
   ReceiptPaymentIdRoute: ReceiptPaymentIdRoute,
+  SSchoolSlugRoute: SSchoolSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -18,6 +18,8 @@ import { getPendingApprovalsServer } from "./approvals-data.server";
 export type { ApprovalSchool } from "./approvals-data.server";
 import { getTeacherSubjectsServer } from "./teacher-assignments.server";
 import { getSubscriptionState } from "./subscription-lifecycle.server";
+import type { SchoolHomepageSettingsRow } from "./school-homepage";
+export type { SchoolHomepageSettingsRow } from "./school-homepage";
 
 /* ------------------------------------------------------------------ */
 /* Generic async hook                                                  */
@@ -217,6 +219,23 @@ export function useSchool(schoolId: string | null | undefined): AsyncState<Schoo
       .maybeSingle();
     if (error) throw error;
     return (data as SchoolRow) ?? null;
+  }, [schoolId]);
+}
+
+/** Per-school homepage settings (public read via RLS policy). */
+export function useSchoolHomepageSettings(
+  schoolId: string | null | undefined,
+): AsyncState<SchoolHomepageSettingsRow | null> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return null;
+    const { data, error } = await sb
+      .from("school_homepage_settings")
+      .select("*")
+      .eq("school_id", schoolId)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as SchoolHomepageSettingsRow) ?? null;
   }, [schoolId]);
 }
 
@@ -491,15 +510,6 @@ export type AttendanceRow = {
   note: string | null;
 };
 
-export type HomepageTemplateRow = {
-  id: string;
-  headline: string | null;
-  subheadline: string | null;
-  body: string | null;
-  updated_by: string | null;
-  updated_at: string | null;
-};
-
 export type SuperAdminRow = {
   user_id: string;
   email: string;
@@ -684,20 +694,6 @@ export function useAttendance(schoolId: string | null | undefined): AsyncState<A
     if (error) throw error;
     return (data ?? []) as AttendanceRow[];
   }, [schoolId]);
-}
-
-export function useHomepageTemplate(): AsyncState<HomepageTemplateRow | null> {
-  return useAsync(async () => {
-    const sb = getSupabase();
-    if (!sb) return null;
-    const { data, error } = await sb
-      .from("homepage_template")
-      .select("*")
-      .limit(1)
-      .maybeSingle();
-    if (error) throw error;
-    return (data as HomepageTemplateRow) ?? null;
-  }, []);
 }
 
 export function useSuperAdmins(): AsyncState<SuperAdminRow[]> {

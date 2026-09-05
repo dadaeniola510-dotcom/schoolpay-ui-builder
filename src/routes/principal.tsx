@@ -13,6 +13,7 @@ import {
   GraduationCap,
   ClipboardList,
   Settings,
+  Palette,
   BookOpen,
   MessageSquare,
   MessageCircle,
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/principal")({
 
 const nav: NavItem[] = [
   { label: "Overview", to: "/principal", icon: LayoutDashboard },
+  { label: "Homepage", to: "/principal/homepage", icon: Palette },
   { label: "Teachers", to: "/principal/teachers", icon: Users },
   { label: "Subjects", to: "/principal/subjects", icon: BookOpen },
   { label: "Finance Staff", to: "/principal/finance-staff", icon: Wallet },

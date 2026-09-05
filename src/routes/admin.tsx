@@ -6,7 +6,6 @@ import {
   Wallet,
   ScrollText,
   Library,
-  LayoutTemplate,
   Users,
 } from "lucide-react";
 
@@ -27,7 +26,6 @@ const nav: NavItem[] = [
   { label: "Payment Settings", to: "/admin/payment-settings", icon: Wallet },
   { label: "Audit Log", to: "/admin/audit", icon: ScrollText },
   { label: "Shared Library", to: "/admin/library", icon: Library },
-  { label: "Homepage Template", to: "/admin/homepage-template", icon: LayoutTemplate },
   { label: "Manage Staff", to: "/admin/staff", icon: Users, locked: true },
 ];
 

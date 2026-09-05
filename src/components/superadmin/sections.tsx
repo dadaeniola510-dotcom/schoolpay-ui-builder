@@ -6,7 +6,6 @@ import {
   Check,
   Download,
   FileText,
-  GripVertical,
   Loader2,
   Pencil,
   Plus,
@@ -670,73 +669,6 @@ export function SharedLibrary() {
           )}
         </TabsContent>
       </Tabs>
-    </div>
-  );
-}
-
-/* ------------------------------- Homepage Templates ------------------------------- */
-
-const homepageSections = ["Hero", "About", "Why Choose Us", "Gallery", "Contact"];
-
-export function HomepageTemplates() {
-  const [order, setOrder] = useState(homepageSections);
-  const move = (i: number, dir: -1 | 1) => {
-    const j = i + dir;
-    if (j < 0 || j >= order.length) return;
-    const next = order.slice();
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    setOrder(next);
-  };
-
-  return (
-    <div className="animate-load-in">
-      <SectionHeader title="Homepage Templates" description="Section order applied to every generated school homepage." />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
-        <Panel className="p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Section order</p>
-          <ul className="mt-4 space-y-2">
-            {order.map((s, i) => (
-              <li key={s} className="flex items-center gap-3 rounded-xl border border-border bg-parchment px-3 py-2.5 transition-colors hover:bg-secondary">
-                <GripVertical className="h-4 w-4 text-slate" />
-                <span className="num text-xs text-muted-foreground">{i + 1}</span>
-                <span className="flex-1 text-sm font-medium">{s}</span>
-                <Button variant="ghost" size="icon" onClick={() => move(i, -1)} aria-label={`Move ${s} up`}><ArrowUp className="h-4 w-4" /></Button>
-                <Button variant="ghost" size="icon" onClick={() => move(i, 1)} aria-label={`Move ${s} down`}><ArrowDown className="h-4 w-4" /></Button>
-              </li>
-            ))}
-          </ul>
-          <Button className="mt-5 w-full bg-brass-gold text-accent-foreground hover:bg-brass-gold/90">Save template</Button>
-        </Panel>
-        <Panel className="overflow-hidden">
-          <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-slate/30" />
-            <span className="h-2.5 w-2.5 rounded-full bg-slate/30" />
-            <span className="num ml-2 text-xs text-muted-foreground">preview · generic-school.schoolpay.ng</span>
-          </div>
-          <div className="max-h-[560px] space-y-3 overflow-y-auto bg-parchment p-4">
-            {order.map((s) => (
-              <div key={s} className="rounded-xl border border-border bg-card p-4">
-                <p className="text-[11px] uppercase tracking-wide text-brass-gold">{s}</p>
-                {s === "Hero" ? (
-                  <>
-                    <p className="mt-2 font-display text-xl font-semibold">Generic School, Lagos</p>
-                    <p className="mt-1 text-sm text-muted-foreground">Excellence, character, and a place for every child.</p>
-                  </>
-                ) : s === "Gallery" ? (
-                  <div className="mt-3 grid grid-cols-3 gap-2">
-                    {[0, 1, 2].map((i) => (<div key={i} className="h-16 rounded-lg bg-secondary" />))}
-                  </div>
-                ) : (
-                  <div className="mt-3 space-y-1.5">
-                    <div className="h-1.5 w-5/6 rounded-full bg-secondary" />
-                    <div className="h-1.5 w-2/3 rounded-full bg-secondary" />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
     </div>
   );
 }

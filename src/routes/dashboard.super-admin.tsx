@@ -5,7 +5,6 @@ import {
   ClipboardCheck,
   CreditCard,
   LayoutDashboard,
-  LayoutTemplate,
   Menu,
   ScrollText,
   School,
@@ -22,7 +21,6 @@ import { DashboardHome } from "@/components/superadmin/overview";
 import {
   AllSchools,
   AuditLog,
-  HomepageTemplates,
   ManageStaff,
   PendingApprovals,
   PlatformTotals,
@@ -59,7 +57,6 @@ const nav = [
   { key: "payments", label: "Subscriptions", icon: CreditCard },
   { key: "audit", label: "Audit Log", icon: ScrollText },
   { key: "library", label: "Shared Library", icon: BookOpen },
-  { key: "templates", label: "Homepage Template", icon: LayoutTemplate },
 ] as const;
 
 type NavKey = (typeof nav)[number]["key"] | "staff";
@@ -188,7 +185,6 @@ function SuperAdminDashboard() {
           {active === "totals" && <PlatformTotals />}
           {active === "audit" && <AuditLog />}
           {active === "library" && <SharedLibrary />}
-          {active === "templates" && <HomepageTemplates />}
           {active === "payments" && <SubscriptionPayments />}
           {active === "staff" && <ManageStaff />}
         </main>
