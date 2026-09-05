@@ -56,7 +56,7 @@ export const DEFAULT_STAT_STUDENTS = "1,200+";
 export const DEFAULT_STAT_RATIO = "15:1";
 
 export const DEFAULT_HERO_IMAGE =
-  "https://images.unsplash.com/photo-1523050854058-8df90710aca7?auto=format&fit=crop&w=1600&q=80";
+  "https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1600&q=80";
 export const DEFAULT_CAMPUS_PHOTOS = [
   "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80",
   "https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=1200&q=80",
