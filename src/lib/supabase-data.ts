@@ -459,6 +459,7 @@ export type CalendarEventRow = {
   id: string;
   school_id: string;
   title: string;
+  type: string | null;
   description: string | null;
   starts_at: string;
   ends_at: string | null;

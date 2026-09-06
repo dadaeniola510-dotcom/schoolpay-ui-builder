@@ -3,11 +3,9 @@
  * shipped to the browser). Uses the Supabase service role key to bypass
  * RLS and insert into calendar_events.
  *
- * The calendar_events table has no dedicated `type` column (we cannot add
- * one without DDL access from the sandbox). Event type is stored in the
- * `description` field using the convention `"type — description"` (or just
- * `"type"` when no description is provided). The calendar page parses
- * this to extract the type for pill colouring and the description for display.
+ * The calendar_events table has a dedicated `type` column (text, default
+ * 'Event'). We insert the type directly into that column and the
+ * description as a plain description — no parsing convention.
  */
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
@@ -42,18 +40,14 @@ export const createCalendarEvent = createServerFn({ method: "POST" })
     if (!data.startsAt) return { ok: false, error: "Start date is required." };
     if (!data.schoolId) return { ok: false, error: "School ID is required." };
 
-    // Combine type and description into the description column
-    const desc = data.description?.trim()
-      ? `${data.type} — ${data.description.trim()}`
-      : data.type;
-
     const sb = svcClient();
     const { data: event, error } = await sb
       .from("calendar_events")
       .insert({
         school_id: data.schoolId,
         title: data.title.trim(),
-        description: desc,
+        type: data.type,
+        description: data.description?.trim() || null,
         starts_at: data.startsAt,
         ends_at: data.endsAt || null,
         created_by: data.userId,

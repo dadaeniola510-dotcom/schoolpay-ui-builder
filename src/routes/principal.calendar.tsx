@@ -46,14 +46,6 @@ const typeTone: Record<string, "gold" | "emerald" | "slate" | "navy" | "danger">
   Deadline: "slate",
 };
 
-/** Parses the type from the description field (stored as "type — description"). */
-function parseEventType(desc: string | null): { type: string; description: string | null } {
-  if (!desc) return { type: "Event", description: null };
-  const idx = desc.indexOf(" — ");
-  if (idx === -1) return { type: desc, description: null };
-  return { type: desc.slice(0, idx), description: desc.slice(idx + 3) };
-}
-
 function monthLabel(y: number, m: number) {
   return new Date(y, m, 1).toLocaleDateString("en-NG", { month: "long", year: "numeric" });
 }
@@ -309,7 +301,7 @@ function CalendarPage() {
                   <div className="numeric text-xs text-muted-foreground">{day}</div>
                   <div className="mt-1 space-y-1">
                     {dayEvents.slice(0, 2).map((ev) => {
-                      const { type } = parseEventType(ev.description);
+                      const type = ev.type ?? "Event";
                       const tone = typeTone[type] ?? "gold";
                       return (
                         <div
@@ -339,7 +331,8 @@ function CalendarPage() {
         <SectionCard title="All events">
           <div className="space-y-2.5">
             {sorted.map((ev) => {
-              const { type, description: evDesc } = parseEventType(ev.description);
+              const type = ev.type ?? "Event";
+              const evDesc = ev.description;
               return (
                 <div key={ev.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-hairline px-3.5 py-3">
                   <div>
