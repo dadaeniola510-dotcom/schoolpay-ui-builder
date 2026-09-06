@@ -91,7 +91,19 @@ export function SubscriptionPaymentPage() {
 
   const status = subscription?.status;
   const plan = subscription?.plan;
+  const isActive = status === "active";
+  const currentPlanName = isActive ? plan : null;
   const amountNaira = (PRICING_TIERS.find((t) => t.name === selected)?.price ?? 0) / (founding ? 2 : 1);
+
+  // When subscription is active, default to a different plan in the switch grid
+  useEffect(() => {
+    if (isActive && currentPlanName && selected === currentPlanName) {
+      const alt = PRICING_TIERS.find(
+        (t) => t.name !== "Free" && t.name !== "Custom" && t.name !== currentPlanName,
+      );
+      if (alt) setSelected(alt.name);
+    }
+  }, [isActive, currentPlanName, selected]);
 
   return (
     <div>
@@ -155,68 +167,148 @@ export function SubscriptionPaymentPage() {
         )}
       </SectionCard>
 
-      <div className="mt-6">
-        <SectionCard
-          title="Choose a plan"
-          description="Founding School Program members get 50% off the first 3 months."
-          actions={
-            <button
-              type="button"
-              onClick={() => setFounding((v) => !v)}
-              className="text-xs font-medium text-muted-foreground underline"
-            >
-              {founding ? "Founding price (50% off)" : "Regular price"}
-            </button>
-          }
-        >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {PRICING_TIERS.filter((t) => t.name !== "Free" && t.name !== "Custom").map((t) => {
-              const price = founding ? t.foundingPrice : t.price;
-              const active = selected === t.name;
-              return (
-                <button
-                  key={t.name}
-                  type="button"
-                  onClick={() => setSelected(t.name)}
-                  className={
-                    active
-                      ? "rounded-xl border-2 border-navy bg-secondary/40 p-4 text-left"
-                      : "rounded-xl border border-hairline bg-card p-4 text-left hover:border-navy/40"
-                  }
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-display text-base font-semibold">{t.name}</span>
-                    {active ? <Crown className="size-4 text-gold" /> : null}
-                  </div>
-                  <p className="mt-2 text-2xl font-semibold numeric">{formatNaira(price)}</p>
-                  <p className="text-xs text-muted-foreground">{t.pupils}</p>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-secondary/40 px-4 py-3.5">
-            <div>
-              <p className="text-sm font-medium">{selected} plan</p>
-              <p className="text-xs text-muted-foreground">
-                {founding ? "Founding price — first 3 months" : "Regular monthly price"}
-              </p>
+      {isActive ? (
+        <div className="mt-6">
+          <SectionCard
+            title="Your active plan"
+            description="Your subscription is active. Select a different tier below to switch plans."
+          >
+            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-emerald/40 bg-emerald-soft/40 px-5 py-4">
+              <CheckCircle2 className="size-6 text-emerald" />
+              <div>
+                <p className="font-display text-lg font-semibold">{currentPlanName} plan</p>
+                <p className="text-sm text-muted-foreground">
+                  Status: <span className="font-medium text-emerald">Active</span>
+                  {subscription?.renews_on ? ` · Renews on ${subscription.renews_on}` : ""}
+                </p>
+              </div>
             </div>
-            <Money value={amountNaira} className="text-xl font-semibold" />
-            <Button onClick={pay} disabled={busy}>
-              {busy ? (
-                <>
-                  <Loader2 className="mr-1.5 size-4 animate-spin" /> Redirecting…
-                </>
-              ) : (
-                <>
-                  <CreditCard className="mr-1.5 size-4" /> Pay with Paystack
-                </>
-              )}
-            </Button>
-          </div>
-        </SectionCard>
-      </div>
+
+            <div className="mt-5">
+              <p className="text-sm font-medium text-muted-foreground mb-3">Switch to a different plan</p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {PRICING_TIERS.filter((t) => t.name !== "Free" && t.name !== "Custom" && t.name !== currentPlanName).map((t) => {
+                  const price = founding ? t.foundingPrice : t.price;
+                  const active = selected === t.name;
+                  return (
+                    <button
+                      key={t.name}
+                      type="button"
+                      onClick={() => setSelected(t.name)}
+                      className={
+                        active
+                          ? "rounded-xl border-2 border-navy bg-secondary/40 p-4 text-left"
+                          : "rounded-xl border border-hairline bg-card p-4 text-left hover:border-navy/40"
+                      }
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-display text-base font-semibold">{t.name}</span>
+                        {active ? <Crown className="size-4 text-gold" /> : null}
+                      </div>
+                      <p className="mt-2 text-2xl font-semibold numeric">{formatNaira(price)}</p>
+                      <p className="text-xs text-muted-foreground">{t.pupils}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-secondary/40 px-4 py-3.5">
+                <div>
+                  <p className="text-sm font-medium">Switch to {selected}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {founding ? "Founding price — first 3 months" : "Regular monthly price"}
+                  </p>
+                </div>
+                <Money value={amountNaira} className="text-xl font-semibold" />
+                <Button onClick={pay} disabled={busy}>
+                  {busy ? (
+                    <>
+                      <Loader2 className="mr-1.5 size-4 animate-spin" /> Redirecting…
+                    </>
+                  ) : (
+                    <>
+                      <CreditCard className="mr-1.5 size-4" /> Switch to {selected}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => setFounding((v) => !v)}
+                className="text-xs font-medium text-muted-foreground underline"
+              >
+                {founding ? "Founding price (50% off)" : "Regular price"}
+              </button>
+            </div>
+          </SectionCard>
+        </div>
+      ) : (
+        <div className="mt-6">
+          <SectionCard
+            title="Choose a plan"
+            description="Founding School Program members get 50% off the first 3 months."
+            actions={
+              <button
+                type="button"
+                onClick={() => setFounding((v) => !v)}
+                className="text-xs font-medium text-muted-foreground underline"
+              >
+                {founding ? "Founding price (50% off)" : "Regular price"}
+              </button>
+            }
+          >
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {PRICING_TIERS.filter((t) => t.name !== "Free" && t.name !== "Custom").map((t) => {
+                const price = founding ? t.foundingPrice : t.price;
+                const active = selected === t.name;
+                return (
+                  <button
+                    key={t.name}
+                    type="button"
+                    onClick={() => setSelected(t.name)}
+                    className={
+                      active
+                        ? "rounded-xl border-2 border-navy bg-secondary/40 p-4 text-left"
+                        : "rounded-xl border border-hairline bg-card p-4 text-left hover:border-navy/40"
+                    }
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-base font-semibold">{t.name}</span>
+                      {active ? <Crown className="size-4 text-gold" /> : null}
+                    </div>
+                    <p className="mt-2 text-2xl font-semibold numeric">{formatNaira(price)}</p>
+                    <p className="text-xs text-muted-foreground">{t.pupils}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-secondary/40 px-4 py-3.5">
+              <div>
+                <p className="text-sm font-medium">{selected} plan</p>
+                <p className="text-xs text-muted-foreground">
+                  {founding ? "Founding price — first 3 months" : "Regular monthly price"}
+                </p>
+              </div>
+              <Money value={amountNaira} className="text-xl font-semibold" />
+              <Button onClick={pay} disabled={busy}>
+                {busy ? (
+                  <>
+                    <Loader2 className="mr-1.5 size-4 animate-spin" /> Redirecting…
+                  </>
+                ) : (
+                  <>
+                    <CreditCard className="mr-1.5 size-4" /> Pay with Paystack
+                  </>
+                )}
+              </Button>
+            </div>
+          </SectionCard>
+        </div>
+      )}
     </div>
   );
 }

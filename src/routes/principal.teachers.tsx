@@ -29,7 +29,7 @@ import {
   unassignTeacherServer,
   deleteTeacherServer,
   getAllTeacherSubjectsServer,
-  checkTeacherOrphanedServer,
+  checkAllTeachersOrphanedServer,
   cleanupOrphanedTeacherServer,
 } from "@/lib/teacher-assignments.server";
 import { deleteSubjectServer } from "@/lib/teacher-assignments.server";
@@ -72,17 +72,17 @@ function TeachersPage() {
       if (!cancelled && result.ok) {
         setTeacherSubjects(result.data);
       }
-      // Check each teacher for orphaned auth accounts
-      const orphaned = new Set<string>();
-      for (const t of teachers) {
-        const check = await checkTeacherOrphanedServer({
-          data: { teacherUserId: t.userId, schoolId },
-        });
-        if (check.ok && check.orphaned) {
-          orphaned.add(t.userId);
+      // Batch check all teachers for orphaned auth accounts in a single call
+      const orphanResult = await checkAllTeachersOrphanedServer({
+        data: { teacherUserIds: teachers.map((t) => t.userId), schoolId },
+      });
+      if (!cancelled && orphanResult.ok) {
+        const orphaned = new Set<string>();
+        for (const [userId, isOrphaned] of Object.entries(orphanResult.data)) {
+          if (isOrphaned) orphaned.add(userId);
         }
+        setOrphanedIds(orphaned);
       }
-      if (!cancelled) setOrphanedIds(orphaned);
     })();
     return () => { cancelled = true; };
   }, [teachers, schoolId]);

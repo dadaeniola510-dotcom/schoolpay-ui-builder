@@ -379,6 +379,38 @@ export const checkTeacherOrphanedServer = createServerFn({ method: "POST" })
     return { ok: true, orphaned, teacherId: data.teacherUserId };
   });
 
+export type AllOrphanedResult =
+  | { ok: true; data: Record<string, boolean> }
+  | { ok: false; error: string };
+
+/**
+ * Batch check: verifies all teacher auth accounts in a single server call.
+ * Replaces the per-teacher sequential loop that caused ~100s load times.
+ */
+export const checkAllTeachersOrphanedServer = createServerFn({ method: "POST" })
+  .validator((input: { teacherUserIds: string[]; schoolId: string }) => input)
+  .handler(async ({ data }): Promise<AllOrphanedResult> => {
+    const auth = await requireSchoolAdmin(data.schoolId);
+    if (!auth.ok) return { ok: false, error: auth.error };
+
+    const sb = svcClient();
+
+    // Check all teachers in parallel — each getUserById is independent
+    const results = await Promise.all(
+      data.teacherUserIds.map(async (userId) => {
+        const { data: userData, error } = await sb.auth.admin.getUserById(userId);
+        const orphaned = !!error || !userData?.user?.id;
+        return [userId, orphaned] as [string, boolean];
+      }),
+    );
+
+    const map: Record<string, boolean> = {};
+    for (const [userId, orphaned] of results) {
+      map[userId] = orphaned;
+    }
+    return { ok: true, data: map };
+  });
+
 /* ------------------------------------------------------------------ */
 /* Cleanup orphaned teacher records (user_roles + profiles only)      */
 /* ------------------------------------------------------------------ */

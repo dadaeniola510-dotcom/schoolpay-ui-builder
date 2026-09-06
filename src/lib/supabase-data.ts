@@ -129,6 +129,7 @@ export type PaymentRow = {
   status: string;
   paid_at: string | null;
   created_at: string;
+  payment_type: string | null;
 };
 
 export type SubscriptionRow = {

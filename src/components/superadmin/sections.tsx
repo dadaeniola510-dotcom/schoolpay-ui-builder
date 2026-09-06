@@ -376,7 +376,7 @@ export function PlatformTotals() {
   const { data: payments } = useSchoolPayments(null);
 
   const totalSchools = (schools ?? []).length;
-  const totalRevenue = (payments ?? []).filter((p) => p.status === "success").reduce((s, p) => s + koboToNaira(p.amount_kobo), 0);
+  const totalRevenue = (payments ?? []).filter((p) => p.status === "success" && p.payment_type === "subscription").reduce((s, p) => s + koboToNaira(p.amount_kobo), 0);
   const activeTrials = (schools ?? []).filter((s) => s.status === "trial").length;
 
   const stats = [
@@ -695,7 +695,7 @@ export function SubscriptionPayments() {
   }
 
   const schoolMap = new Map((schools ?? []).map((s) => [s.id, s]));
-  const allPayments = payments ?? [];
+  const allPayments = (payments ?? []).filter((p) => p.payment_type === "subscription");
   const pending = allPayments.filter((p) => p.status === "pending" && !confirmedIds.has(p.id));
   const confirmed = allPayments.filter((p) => p.status === "success" || confirmedIds.has(p.id));
 

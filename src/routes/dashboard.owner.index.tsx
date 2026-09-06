@@ -73,7 +73,7 @@ function OwnerIndex() {
 
   const teachers = (staff ?? []).filter((s) => s.role === "teacher").length;
   const collectedKobo = (payments ?? [])
-    .filter((p) => p.status === "success")
+    .filter((p) => p.status === "success" && p.payment_type !== "subscription")
     .reduce((sum, p) => sum + p.amount_kobo, 0);
   const collectedNaira = collectedKobo / 100;
   const principal = (staff ?? []).find((s) => s.role === "principal");
