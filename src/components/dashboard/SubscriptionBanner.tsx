@@ -22,6 +22,10 @@ export function SubscriptionBanner() {
   // Active with no message — nothing to show
   if (sub.status === "active" && !sub.message) return null;
 
+  const paymentPath = session?.role === "owner"
+    ? "/dashboard/owner/subscription-payment"
+    : "/principal/subscription-payment";
+
   const config = bannerConfig(sub.status, sub.daysRemaining, sub.message);
 
   return (
@@ -35,7 +39,7 @@ export function SubscriptionBanner() {
       </div>
       {sub.status !== "active" && (
         <Link
-          to="/principal/subscription-payment"
+          to={paymentPath}
           className="shrink-0 rounded-lg bg-gold px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-gold/90"
         >
           Pay now
@@ -56,13 +60,17 @@ export function RestrictedMode({ action, children }: { action: string; children:
 
   if (loading) return null;
 
+  const paymentPath = session?.role === "owner"
+    ? "/dashboard/owner/subscription-payment"
+    : "/principal/subscription-payment";
+
   if (sub && !sub.canUseApp) {
     return (
       <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
         <Ban className="size-5 shrink-0" />
         <span>
           {action} is disabled because your subscription is suspended.{" "}
-          <Link to="/principal/subscription-payment" className="font-semibold underline">
+          <Link to={paymentPath} className="font-semibold underline">
             Pay to restore access
           </Link>
           .

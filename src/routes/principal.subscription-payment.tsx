@@ -27,7 +27,7 @@ export const Route = createFileRoute("/principal/subscription-payment")({
   component: SubscriptionPaymentPage,
 });
 
-function SubscriptionPaymentPage() {
+export function SubscriptionPaymentPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
   const { data: subscription, loading, reload } = useSchoolSubscription(schoolId);
@@ -57,8 +57,8 @@ function SubscriptionPaymentPage() {
         setVerified("failed");
         toast.error(res.ok ? `Payment status: ${res.status}` : res.error);
       }
-      // Clean the reference off the URL.
-      navigate({ to: "/principal/subscription-payment", replace: true });
+      // Clean the reference off the URL — use current path so it works from any route.
+      navigate({ to: window.location.pathname, replace: true });
     });
     return () => {
       cancelled = true;
@@ -77,6 +77,7 @@ function SubscriptionPaymentPage() {
         schoolId,
         plan: selected,
         founding,
+        callbackPath: window.location.pathname,
       },
     });
     setBusy(false);

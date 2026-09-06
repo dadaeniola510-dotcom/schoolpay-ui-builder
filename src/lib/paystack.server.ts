@@ -33,6 +33,8 @@ export type InitPaymentInput = {
   plan: PricingTier;
   /** Founding-program pricing (first 3 months) when true. */
   founding: boolean;
+  /** Path to redirect to after Paystack payment (e.g. "/principal/subscription-payment"). */
+  callbackPath: string;
 };
 
 export type InitPaymentResult =
@@ -59,8 +61,8 @@ export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
     // our own reference param too causes duplicate query params that can
     // confuse the callback handler.
     const callbackUrl = suffix
-      ? `https://3000-${suffix}/principal/subscription-payment`
-      : `/principal/subscription-payment`;
+      ? `https://3000-${suffix}${data.callbackPath}`
+      : `${data.callbackPath}`;
 
     // 1. Initialize the transaction on Paystack.
     const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {

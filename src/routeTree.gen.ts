@@ -83,6 +83,7 @@ import { Route as TeacherSettingsRouteImport } from './routes/teacher.settings'
 import { Route as DashboardOwnerIndexRouteImport } from './routes/dashboard.owner.index'
 import { Route as DashboardOwnerReportsRouteImport } from './routes/dashboard.owner.reports'
 import { Route as DashboardOwnerStaffRouteImport } from './routes/dashboard.owner.staff'
+import { Route as DashboardOwnerSubscriptionPaymentRouteImport } from './routes/dashboard.owner.subscription-payment'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -458,6 +459,12 @@ const DashboardOwnerStaffRoute = DashboardOwnerStaffRouteImport.update({
   path: '/staff',
   getParentRoute: () => DashboardOwnerRoute,
 } as any)
+const DashboardOwnerSubscriptionPaymentRoute =
+  DashboardOwnerSubscriptionPaymentRouteImport.update({
+    id: '/subscription-payment',
+    path: '/subscription-payment',
+    getParentRoute: () => DashboardOwnerRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -533,6 +540,7 @@ export interface FileRoutesByFullPath {
   '/teacher/': typeof TeacherIndexRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
+  '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
   '/dashboard/owner/': typeof DashboardOwnerIndexRoute
 }
 export interface FileRoutesByTo {
@@ -602,6 +610,7 @@ export interface FileRoutesByTo {
   '/teacher': typeof TeacherIndexRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
+  '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
   '/dashboard/owner': typeof DashboardOwnerIndexRoute
 }
 export interface FileRoutesById {
@@ -679,6 +688,7 @@ export interface FileRoutesById {
   '/teacher/': typeof TeacherIndexRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
+  '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
   '/dashboard/owner/': typeof DashboardOwnerIndexRoute
 }
 export interface FileRouteTypes {
@@ -757,6 +767,7 @@ export interface FileRouteTypes {
     | '/teacher/'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
+    | '/dashboard/owner/subscription-payment'
     | '/dashboard/owner/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -826,6 +837,7 @@ export interface FileRouteTypes {
     | '/teacher'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
+    | '/dashboard/owner/subscription-payment'
     | '/dashboard/owner'
   id:
     | '__root__'
@@ -902,6 +914,7 @@ export interface FileRouteTypes {
     | '/teacher/'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
+    | '/dashboard/owner/subscription-payment'
     | '/dashboard/owner/'
   fileRoutesById: FileRoutesById
 }
@@ -1445,6 +1458,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOwnerStaffRouteImport
       parentRoute: typeof DashboardOwnerRoute
     }
+    '/dashboard/owner/subscription-payment': {
+      id: '/dashboard/owner/subscription-payment'
+      path: '/subscription-payment'
+      fullPath: '/dashboard/owner/subscription-payment'
+      preLoaderRoute: typeof DashboardOwnerSubscriptionPaymentRouteImport
+      parentRoute: typeof DashboardOwnerRoute
+    }
   }
 }
 
@@ -1613,12 +1633,15 @@ const TeacherRouteWithChildren =
 interface DashboardOwnerRouteChildren {
   DashboardOwnerReportsRoute: typeof DashboardOwnerReportsRoute
   DashboardOwnerStaffRoute: typeof DashboardOwnerStaffRoute
+  DashboardOwnerSubscriptionPaymentRoute: typeof DashboardOwnerSubscriptionPaymentRoute
   DashboardOwnerIndexRoute: typeof DashboardOwnerIndexRoute
 }
 
 const DashboardOwnerRouteChildren: DashboardOwnerRouteChildren = {
   DashboardOwnerReportsRoute: DashboardOwnerReportsRoute,
   DashboardOwnerStaffRoute: DashboardOwnerStaffRoute,
+  DashboardOwnerSubscriptionPaymentRoute:
+    DashboardOwnerSubscriptionPaymentRoute,
   DashboardOwnerIndexRoute: DashboardOwnerIndexRoute,
 }
 
