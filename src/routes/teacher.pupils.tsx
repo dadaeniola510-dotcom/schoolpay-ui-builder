@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
-import { useAsync, useClasses, useTeacherFlags } from "@/lib/supabase-data";
+import { useAsync, useClasses, useTeacherFlags, useMySchool } from "@/lib/supabase-data";
 import { getSupabase } from "@/lib/supabase";
 import { createStudentAccountServer } from "@/lib/student.server";
 
@@ -45,7 +45,10 @@ function PupilsPage() {
   const schoolId = session?.schoolId ?? null;
 
   const { data: schoolClasses } = useClasses(schoolId);
+  const { data: school } = useMySchool();
   const flags = useTeacherFlags(schoolId, session?.userId ?? null);
+  const pupilCap = school?.pupil_cap ?? null;
+  const isUnlimited = pupilCap === null;
   const assignedClassId = flags.assignedClassId;
   const assignedClass = (schoolClasses ?? []).find((c) => c.id === assignedClassId) ?? null;
 
@@ -76,6 +79,7 @@ function PupilsPage() {
   const [created, setCreated] = useState<PupilView | null>(null);
   const [credentials, setCredentials] = useState<{ id: string; password: string } | null>(null);
   const [creating, setCreating] = useState(false);
+  const [planLimitBlocked, setPlanLimitBlocked] = useState(false);
 
   const parentSignupLink =
     typeof window !== "undefined" ? `${window.location.origin}/parent-signup` : "";
@@ -106,6 +110,24 @@ function PupilsPage() {
     }
     setCredentials(null);
     setCreated(null);
+
+    // Plan limit check — block if school has reached its pupil cap
+    if (!isUnlimited && pupilCap !== null) {
+      const { count } = await sb
+        .from("pupils")
+        .select("id", { count: "exact", head: true })
+        .eq("school_id", schoolId)
+        .eq("active", true);
+      if ((count ?? 0) >= pupilCap) {
+        setPlanLimitBlocked(true);
+        toast.error("Pupil limit reached", {
+          description: `Your school's plan allows ${pupilCap} pupils. Upgrade to add more.`,
+        });
+        return;
+      }
+    }
+    setPlanLimitBlocked(false);
+
     const admissionNo = `SPL/${new Date().getFullYear().toString().slice(2)}/${Math.floor(
       1000 + Math.random() * 8999,
     )}`;
@@ -193,6 +215,21 @@ function PupilsPage() {
         hint={`Class: ${assignedClass?.name ?? "—"}`}
         className="mb-6"
       >
+        {planLimitBlocked && !isUnlimited && (
+          <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-4">
+            <p className="text-sm font-medium text-destructive">
+              Pupil limit reached ({pupilCap} pupils)
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Your school's current plan allows up to {pupilCap} pupils. To add more, the plan needs to be upgraded.
+            </p>
+            <a href="/principal/subscription-payment">
+              <Button variant="outline" size="sm" className="mt-3">
+                Upgrade your plan
+              </Button>
+            </a>
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div>
             <Label htmlFor="pupil-first" className="text-xs text-slate-muted">
