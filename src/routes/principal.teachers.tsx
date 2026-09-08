@@ -50,7 +50,7 @@ function TeachersPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
   const { data: teachers, loading } = useSchoolStaff(schoolId, "teacher");
-  const { data: classes } = useClasses(schoolId);
+  const { data: classes, reload: reloadClasses } = useClasses(schoolId);
   const { data: subjects } = useSubjects(schoolId);
 
   const [inviteCode, setInviteCode] = useState(() => generateInviteCode("teacher"));
@@ -113,6 +113,7 @@ function TeachersPage() {
       toast.error("Could not assign class", { description: result.error });
       return;
     }
+    reloadClasses();
     toast.success(classId ? "Class assigned" : "Class unassigned");
   }
 
@@ -149,6 +150,7 @@ function TeachersPage() {
       toast.error("Could not unassign teacher", { description: result.error });
       return;
     }
+    reloadClasses();
     setTeacherSubjects((prev) => ({ ...prev, [userId]: [] }));
     toast.success("Teacher unassigned", { description: "Class and subjects cleared." });
   }
