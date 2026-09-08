@@ -46,6 +46,7 @@ import { Route as ParentReportsRouteImport } from './routes/parent.reports'
 import { Route as ParentSchoolRouteImport } from './routes/parent.school'
 import { Route as ParentSettingsRouteImport } from './routes/parent.settings'
 import { Route as PrincipalIndexRouteImport } from './routes/principal.index'
+import { Route as PrincipalAdmissionsRouteImport } from './routes/principal.admissions'
 import { Route as PrincipalCalendarRouteImport } from './routes/principal.calendar'
 import { Route as PrincipalCommunicationSettingsRouteImport } from './routes/principal.communication-settings'
 import { Route as PrincipalCustomDomainRouteImport } from './routes/principal.custom-domain'
@@ -269,6 +270,11 @@ const ParentSettingsRoute = ParentSettingsRouteImport.update({
 const PrincipalIndexRoute = PrincipalIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => PrincipalRoute,
+} as any)
+const PrincipalAdmissionsRoute = PrincipalAdmissionsRouteImport.update({
+  id: '/admissions',
+  path: '/admissions',
   getParentRoute: () => PrincipalRoute,
 } as any)
 const PrincipalCalendarRoute = PrincipalCalendarRouteImport.update({
@@ -500,6 +506,7 @@ export interface FileRoutesByFullPath {
   '/parent/reports': typeof ParentReportsRoute
   '/parent/school': typeof ParentSchoolRoute
   '/parent/settings': typeof ParentSettingsRoute
+  '/principal/admissions': typeof PrincipalAdmissionsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
@@ -570,6 +577,7 @@ export interface FileRoutesByTo {
   '/parent/reports': typeof ParentReportsRoute
   '/parent/school': typeof ParentSchoolRoute
   '/parent/settings': typeof ParentSettingsRoute
+  '/principal/admissions': typeof PrincipalAdmissionsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
@@ -648,6 +656,7 @@ export interface FileRoutesById {
   '/parent/reports': typeof ParentReportsRoute
   '/parent/school': typeof ParentSchoolRoute
   '/parent/settings': typeof ParentSettingsRoute
+  '/principal/admissions': typeof PrincipalAdmissionsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
@@ -727,6 +736,7 @@ export interface FileRouteTypes {
     | '/parent/reports'
     | '/parent/school'
     | '/parent/settings'
+    | '/principal/admissions'
     | '/principal/calendar'
     | '/principal/communication-settings'
     | '/principal/custom-domain'
@@ -797,6 +807,7 @@ export interface FileRouteTypes {
     | '/parent/reports'
     | '/parent/school'
     | '/parent/settings'
+    | '/principal/admissions'
     | '/principal/calendar'
     | '/principal/communication-settings'
     | '/principal/custom-domain'
@@ -874,6 +885,7 @@ export interface FileRouteTypes {
     | '/parent/reports'
     | '/parent/school'
     | '/parent/settings'
+    | '/principal/admissions'
     | '/principal/calendar'
     | '/principal/communication-settings'
     | '/principal/custom-domain'
@@ -1197,6 +1209,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/principal/'
       preLoaderRoute: typeof PrincipalIndexRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
+    '/principal/admissions': {
+      id: '/principal/admissions'
+      path: '/admissions'
+      fullPath: '/principal/admissions'
+      preLoaderRoute: typeof PrincipalAdmissionsRouteImport
       parentRoute: typeof PrincipalRoute
     }
     '/principal/calendar': {
@@ -1537,6 +1556,7 @@ const ParentRouteWithChildren =
   ParentRoute._addFileChildren(ParentRouteChildren)
 
 interface PrincipalRouteChildren {
+  PrincipalAdmissionsRoute: typeof PrincipalAdmissionsRoute
   PrincipalCalendarRoute: typeof PrincipalCalendarRoute
   PrincipalCommunicationSettingsRoute: typeof PrincipalCommunicationSettingsRoute
   PrincipalCustomDomainRoute: typeof PrincipalCustomDomainRoute
@@ -1558,6 +1578,7 @@ interface PrincipalRouteChildren {
 }
 
 const PrincipalRouteChildren: PrincipalRouteChildren = {
+  PrincipalAdmissionsRoute: PrincipalAdmissionsRoute,
   PrincipalCalendarRoute: PrincipalCalendarRoute,
   PrincipalCommunicationSettingsRoute: PrincipalCommunicationSettingsRoute,
   PrincipalCustomDomainRoute: PrincipalCustomDomainRoute,

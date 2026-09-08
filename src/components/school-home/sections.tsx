@@ -4,6 +4,7 @@
  * grid and the Admissions section. Structure is fixed per school; only the
  * school name / photos passed via `data` vary.
  */
+import { useState, useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Sparkles,
@@ -15,9 +16,15 @@ import {
   ClipboardCheck,
   PartyPopper,
   Trophy,
+  Loader2,
+  CheckCircle2,
 } from "lucide-react";
 
 import type { SchoolSiteData } from "@/lib/school-homepage";
+import {
+  getSchoolClassesPublicServer,
+  submitAdmissionApplicationServer,
+} from "@/lib/admissions.server";
 
 export function PhilosophySection() {
   const features = [
@@ -212,12 +219,242 @@ export function CampusLifeSection({ data }: { data: SchoolSiteData }) {
   );
 }
 
+function ApplicationForm({ data }: { data: SchoolSiteData }) {
+  const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
+  const [classesLoading, setClassesLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [childFirst, setChildFirst] = useState("");
+  const [childLast, setChildLast] = useState("");
+  const [dob, setDob] = useState("");
+  const [parentName, setParentName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
+  const [classId, setClassId] = useState("");
+  const [message, setMessage] = useState("");
+
+  // Fetch the school's real class list once.
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const r = await getSchoolClassesPublicServer({ data: { schoolId: data.schoolId } });
+      if (!active) return;
+      if (r.ok) setClasses(r.classes);
+      setClassesLoading(false);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [data.schoolId]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    const r = await submitAdmissionApplicationServer({
+      data: {
+        schoolId: data.schoolId,
+        childFirstName: childFirst,
+        childLastName: childLast,
+        dateOfBirth: dob,
+        parentName,
+        parentPhone: phone,
+        parentEmail: email,
+        classId,
+        message,
+      },
+    });
+    setSubmitting(false);
+    if (!r.ok) {
+      setError(r.error);
+      return;
+    }
+    setDone(true);
+  }
+
+  if (done) {
+    return (
+      <div className="mt-10 rounded-2xl border border-border bg-card p-8 text-center shadow-soft">
+        <span
+          className="mx-auto grid size-12 place-items-center rounded-full text-white"
+          style={{ background: "var(--school-primary)" }}
+        >
+          <CheckCircle2 className="size-6" />
+        </span>
+        <h3 className="mt-4 font-display text-xl font-semibold text-foreground">
+          Application received
+        </h3>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+          Thank you, {parentName.split(" ")[0] || "parent"}. We've received
+          {" "}{childFirst}'s application for {data.displayName}. Our admissions
+          team will be in touch shortly.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setDone(false);
+            setChildFirst(""); setChildLast(""); setDob(""); setParentName("");
+            setPhone(""); setEmail(""); setClassId(""); setMessage("");
+          }}
+          className="mt-6 rounded-full border border-border bg-card px-5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-secondary"
+        >
+          Submit another application
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-10 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8"
+    >
+      <h3 className="font-display text-xl font-semibold text-foreground">
+        Apply to {data.displayName}
+      </h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Tell us about your child — we'll get back to you to arrange a visit.
+      </p>
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium text-foreground" htmlFor="app-child-first">
+            Child's first name <span className="text-destructive">*</span>
+          </label>
+          <input
+            id="app-child-first"
+            value={childFirst}
+            onChange={(e) => setChildFirst(e.target.value)}
+            required
+            className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+            placeholder="e.g. Chinaza"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium text-foreground" htmlFor="app-child-last">
+            Child's last name
+          </label>
+          <input
+            id="app-child-last"
+            value={childLast}
+            onChange={(e) => setChildLast(e.target.value)}
+            className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+            placeholder="e.g. Okeke"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium text-foreground" htmlFor="app-dob">
+            Date of birth
+          </label>
+          <input
+            id="app-dob"
+            type="date"
+            value={dob}
+            onChange={(e) => setDob(e.target.value)}
+            className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium text-foreground" htmlFor="app-class">
+            Class applying for <span className="text-destructive">*</span>
+          </label>
+          <select
+            id="app-class"
+            value={classId}
+            onChange={(e) => setClassId(e.target.value)}
+            required
+            disabled={classesLoading}
+            className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none disabled:opacity-60"
+          >
+            <option value="">{classesLoading ? "Loading classes…" : "Select a class"}</option>
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <label className="text-sm font-medium text-foreground" htmlFor="app-parent">
+            Parent / guardian name <span className="text-destructive">*</span>
+          </label>
+          <input
+            id="app-parent"
+            value={parentName}
+            onChange={(e) => setParentName(e.target.value)}
+            required
+            className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+            placeholder="e.g. Mrs. Adaeze Okeke"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium text-foreground" htmlFor="app-phone">
+            Phone <span className="text-destructive">*</span>
+          </label>
+          <input
+            id="app-phone"
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            required
+            className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+            placeholder="e.g. 0803 123 4567"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-sm font-medium text-foreground" htmlFor="app-email">
+            Email (optional)
+          </label>
+          <input
+            id="app-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+            placeholder="you@email.com"
+          />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
+          <label className="text-sm font-medium text-foreground" htmlFor="app-message">
+            Message (optional)
+          </label>
+          <textarea
+            id="app-message"
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            rows={3}
+            className="w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+            placeholder="Anything you'd like us to know about your child?"
+          />
+        </div>
+      </div>
+
+      {error ? (
+        <p className="mt-4 text-sm text-destructive">{error}</p>
+      ) : null}
+
+      <button
+        type="submit"
+        disabled={submitting || classesLoading}
+        className="mt-6 inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white shadow-soft transition-transform hover:-translate-y-0.5 disabled:opacity-60"
+        style={{ background: "var(--school-primary)" }}
+      >
+        {submitting ? (
+          <><Loader2 className="size-4 animate-spin" /> Submitting…</>
+        ) : (
+          <>Submit application <ArrowRight className="size-4" /></>
+        )}
+      </button>
+    </form>
+  );
+}
+
 export function AdmissionsSection({ data }: { data: SchoolSiteData }) {
   const steps = [
     {
       icon: ClipboardCheck,
       title: "Submit an application",
-      body: "Create a parent account and submit your child's application online in minutes.",
+      body: "Fill in the form below — it takes a few minutes and there's no account to create first.",
     },
     {
       icon: Users,
@@ -233,7 +470,7 @@ export function AdmissionsSection({ data }: { data: SchoolSiteData }) {
 
   return (
     <section id="admissions" className="border-y border-border/60 bg-card/50">
-      <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-24">
+      <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:py-24">
         <div className="max-w-2xl">
           <p
             className="text-xs font-semibold uppercase tracking-[0.18em]"
@@ -270,15 +507,9 @@ export function AdmissionsSection({ data }: { data: SchoolSiteData }) {
           ))}
         </div>
 
-        <div className="mt-10 flex flex-wrap items-center gap-3">
-          <Link
-            to="/parent-signup"
-            className="inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white shadow-soft transition-transform hover:-translate-y-0.5"
-            style={{ background: "var(--school-primary)" }}
-          >
-            Apply to {data.displayName}
-            <ArrowRight className="size-4" />
-          </Link>
+        <ApplicationForm data={data} />
+
+        <div className="mt-8 flex flex-wrap items-center gap-3">
           <a
             href="#contact"
             className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-6 py-3 text-sm font-semibold text-foreground transition-colors hover:bg-secondary"

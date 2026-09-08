@@ -30,6 +30,7 @@ export type SchoolHomepageSettingsRow = {
 
 /** Fully-resolved homepage data — defaults already applied. */
 export type SchoolSiteData = {
+  schoolId: string;
   slug: string;
   schoolName: string;
   displayName: string;
@@ -77,7 +78,7 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
  * values (name/slug) are the base; homepage settings override where set.
  */
 export function buildSchoolSiteData(
-  school: Pick<SchoolRow, "name" | "slug" | "address" | "phone">,
+  school: Pick<SchoolRow, "id" | "name" | "slug" | "address" | "phone">,
   settings: SchoolHomepageSettingsRow | null,
 ): SchoolSiteData {
   const campusPhotos =
@@ -86,6 +87,7 @@ export function buildSchoolSiteData(
       : DEFAULT_CAMPUS_PHOTOS;
 
   return {
+    schoolId: school.id,
     slug: school.slug ?? "",
     schoolName: school.name,
     displayName: settings?.display_name?.trim() || school.name,
