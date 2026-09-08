@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
@@ -5,6 +6,8 @@ import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
 const WHATSAPP = "https://wa.me/2347061477231";
 
 export function SiteFooter() {
+  const [year, setYear] = useState<number | null>(null);
+  useEffect(() => setYear(new Date().getFullYear()), []);
   return (
     <footer className="border-t border-border/70 bg-card">
       <div className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8">
@@ -89,7 +92,7 @@ export function SiteFooter() {
 
         <div className="mt-12 flex flex-col gap-3 border-t border-border/70 pt-6 sm:flex-row sm:items-center sm:justify-between">
           <p className="numeric text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} SchoolPay Lite · Avenix Labs
+            &copy; {year ?? new Date().getFullYear()} SchoolPay Lite · Avenix Labs
           </p>
           <Link to="/staff-login" className="text-xs text-muted-foreground transition-colors hover:text-foreground">
             Staff login

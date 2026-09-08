@@ -44,7 +44,7 @@ function daysAway(iso: string | null) {
 function AssignmentsPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
-  const { data: homework, loading } = useHomework(schoolId);
+  const { data: homework, loading } = useHomework(schoolId, true);
 
   const sorted = [...(homework ?? [])].sort((a, b) =>
     (a.due_on ?? "").localeCompare(b.due_on ?? ""),

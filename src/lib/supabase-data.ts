@@ -476,6 +476,7 @@ export type HomeworkRow = {
   due_on: string | null;
   created_by: string | null;
   created_at: string;
+  published: boolean;
 };
 
 export type NoteRow = {
@@ -642,18 +643,22 @@ export function useCalendarEvents(schoolId: string | null | undefined): AsyncSta
   }, [schoolId]);
 }
 
-export function useHomework(schoolId: string | null | undefined): AsyncState<HomeworkRow[]> {
+export function useHomework(
+  schoolId: string | null | undefined,
+  publishedOnly = false,
+): AsyncState<HomeworkRow[]> {
   return useAsync(async () => {
     const sb = getSupabase();
     if (!sb || !schoolId) return [];
-    const { data, error } = await sb
+    let query = sb
       .from("homework")
       .select("*")
-      .eq("school_id", schoolId)
-      .order("due_on", { ascending: false });
+      .eq("school_id", schoolId);
+    if (publishedOnly) query = query.eq("published", true);
+    const { data, error } = await query.order("due_on", { ascending: false });
     if (error) throw error;
     return (data ?? []) as HomeworkRow[];
-  }, [schoolId]);
+  }, [schoolId, publishedOnly]);
 }
 
 export function useNotes(schoolId: string | null | undefined): AsyncState<NoteRow[]> {

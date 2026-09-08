@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 
-import { EmptyState, Mono, Notice, PageHeader, Panel } from "@/components/teacher/Shell";
+import { EmptyState, Mono, PageHeader, Panel } from "@/components/teacher/Shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -55,6 +55,7 @@ function HomeworkPage() {
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [classId, setClassId] = useState("");
+  const [publishNow, setPublishNow] = useState(true);
 
   // Scope to assigned class only (or all classes if no class assigned but has subjects)
   const allClasses = classes ?? [];
@@ -70,6 +71,24 @@ function HomeworkPage() {
     // If no class/subjects assigned, show nothing
     return false;
   });
+
+  async function togglePublished(homeworkId: string, current: boolean) {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return;
+    const { error } = await sb
+      .from("homework")
+      .update({ published: !current })
+      .eq("id", homeworkId);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(!current ? "Homework published" : "Moved to draft", {
+      description: !current
+        ? "Now visible to pupils and parents."
+        : "No longer visible to pupils and parents.",
+    });
+  }
 
   async function publish() {
     const cls = classList.find((c) => c.id === classId);
@@ -94,6 +113,7 @@ function HomeworkPage() {
       body: description.trim() || null,
       due_on: dueDate,
       created_by: session.userId,
+      published: publishNow,
     });
     if (error) {
       toast.error(error.message);
@@ -103,9 +123,15 @@ function HomeworkPage() {
     setDescription("");
     setDueDate("");
     setSubjectId("");
-    toast.success("Homework published", {
-      description: `${cls.name} — visible to pupils and parents now.`,
-    });
+    if (publishNow) {
+      toast.success("Homework published", {
+        description: `${cls.name} — visible to pupils and parents now.`,
+      });
+    } else {
+      toast.success("Draft saved", {
+        description: `${cls.name} — not visible to pupils until you publish it.`,
+      });
+    }
   }
 
   return (
@@ -114,11 +140,6 @@ function HomeworkPage() {
         title="Homework assignments"
         description="Set work for any class you teach."
       />
-
-      <Notice tone="gold">
-        Published homework is visible to pupils and their parents immediately — there is no draft
-        step.
-      </Notice>
 
       <Panel title="New assignment" className="mt-6">
         <div className="grid gap-4">
@@ -193,8 +214,27 @@ function HomeworkPage() {
                 className="mt-2 w-[180px] bg-parchment/60"
               />
             </div>
+            <div className="flex flex-col gap-2">
+              <Label className="text-xs text-slate-muted">Visibility</Label>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setPublishNow(true)}
+                  className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${publishNow ? "bg-ink-navy text-parchment" : "bg-parchment/60 text-slate-muted"}`}
+                >
+                  Publish now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPublishNow(false)}
+                  className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${!publishNow ? "bg-ink-navy text-parchment" : "bg-parchment/60 text-slate-muted"}`}
+                >
+                  Save as draft
+                </button>
+              </div>
+            </div>
             <Button onClick={publish} className="bg-ink-navy hover:bg-ink-navy-soft">
-              Publish homework
+              {publishNow ? "Publish homework" : "Save draft"}
             </Button>
           </div>
         </div>
@@ -232,9 +272,25 @@ function HomeworkPage() {
                 {h.body ? (
                   <p className="mt-3 text-sm leading-relaxed text-slate-muted">{h.body}</p>
                 ) : null}
-                <p className="mt-3 text-[11px] text-slate-muted">
-                  Set on <Mono>{formatDate(h.created_at.slice(0, 10))}</Mono>
-                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[11px] text-slate-muted">
+                    Set on <Mono>{formatDate(h.created_at.slice(0, 10))}</Mono>
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${h.published ? "bg-deep-emerald/10 text-deep-emerald" : "bg-slate/10 text-slate-muted"}`}
+                    >
+                      {h.published ? "Published" : "Draft"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => togglePublished(h.id, h.published)}
+                      className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors ${h.published ? "bg-parchment/60 text-slate-muted hover:bg-parchment" : "bg-ink-navy text-parchment hover:bg-ink-navy-soft"}`}
+                    >
+                      {h.published ? "Unpublish" : "Publish"}
+                    </button>
+                  </div>
+                </div>
               </li>
             ))}
           </ul>
