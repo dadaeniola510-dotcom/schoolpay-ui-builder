@@ -48,6 +48,11 @@ export const approveSchoolServer = createServerFn({ method: "POST" })
       .update({ status, plan: data.tier.toLowerCase() })
       .eq("id", data.schoolId);
     if (error) return { ok: false, error: error.message };
+
+    // Seed default Nigerian class structure (Creche → SS 3) for this school.
+    // Idempotent — skips classes that already exist by name.
+    await seedDefaultClasses(data.schoolId);
+
     return { ok: true };
   });
 
