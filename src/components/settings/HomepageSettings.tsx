@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ExternalLink, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
+import { Copy, ExternalLink, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 
 import { SectionCard } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
@@ -317,9 +317,26 @@ export function HomepageSettings() {
             ) : null
           }
         >
-          <p className="text-sm text-muted-foreground">
-            {liveUrl ? `Your homepage lives at ${liveUrl} (path-based URL — real subdomains coming soon)` : "Your school doesn't have a public slug yet."}
-          </p>
+          {liveUrl ? (
+            <div className="flex items-center gap-2">
+              <p className="flex-1 truncate text-sm text-muted-foreground">
+                Your homepage lives at <span className="font-medium text-foreground">{liveUrl}</span> (path-based URL — real subdomains coming soon)
+              </p>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => {
+                  navigator.clipboard?.writeText(window.location.origin + liveUrl).catch(() => {});
+                  toast.success("Homepage link copied");
+                }}
+                aria-label="Copy homepage link"
+              >
+                <Copy className="size-4" />
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Your school doesn't have a public slug yet.</p>
+          )}
           <div className="mt-3 flex items-center justify-end">
             <Button onClick={save} disabled={saving || loadingSettings}>
               {saving ? <Loader2 className="size-4 animate-spin" /> : null}

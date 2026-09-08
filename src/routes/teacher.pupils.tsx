@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Copy, Link as LinkIcon } from "lucide-react";
+import { Copy, KeyRound, Link as LinkIcon } from "lucide-react";
 
 import { EmptyState, Mono, Notice, PageHeader, Panel } from "@/components/teacher/Shell";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync, useClasses, useTeacherFlags, useMySchool } from "@/lib/supabase-data";
 import { getSupabase } from "@/lib/supabase";
-import { createStudentAccountServer } from "@/lib/student.server";
+import { createStudentAccountServer, resetStudentPasswordServer } from "@/lib/student.server";
 
 export const Route = createFileRoute("/teacher/pupils")({
   head: () => ({
@@ -38,6 +38,7 @@ type PupilView = {
   class_name: string | null;
   house_name: string | null;
   parent_id: string | null;
+  student_user_id: string | null;
 };
 
 function PupilsPage() {
@@ -57,7 +58,7 @@ function PupilsPage() {
     if (!sb || !schoolId || !assignedClassId) return [];
     const { data, error } = await sb
       .from("pupils")
-      .select("id, admission_no, first_name, last_name, parent_id, classes(name), houses(name)")
+      .select("id, admission_no, first_name, last_name, parent_id, student_user_id, classes(name), houses(name)")
       .eq("school_id", schoolId)
       .eq("class_id", assignedClassId)
       .order("created_at", { ascending: false });
@@ -70,6 +71,7 @@ function PupilsPage() {
       class_name: row.classes?.name ?? null,
       house_name: row.houses?.name ?? null,
       parent_id: row.parent_id,
+      student_user_id: row.student_user_id,
     }));
   }, [schoolId, assignedClassId]);
 
@@ -80,6 +82,8 @@ function PupilsPage() {
   const [credentials, setCredentials] = useState<{ id: string; password: string } | null>(null);
   const [creating, setCreating] = useState(false);
   const [planLimitBlocked, setPlanLimitBlocked] = useState(false);
+  const [resetResult, setResetResult] = useState<{ pupilName: string; admissionNo: string; password: string } | null>(null);
+  const [resetting, setResetting] = useState(false);
 
   const parentSignupLink =
     typeof window !== "undefined" ? `${window.location.origin}/parent-signup` : "";
@@ -93,6 +97,26 @@ function PupilsPage() {
       ),
     [pupils, query],
   );
+
+  async function resetPassword(pupil: PupilView) {
+    if (!schoolId) return;
+    setResetResult(null);
+    setResetting(true);
+    const r = await resetStudentPasswordServer({
+      data: { pupilId: pupil.id, schoolId },
+    });
+    setResetting(false);
+    if (r.ok) {
+      setResetResult({
+        pupilName: `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim(),
+        admissionNo: pupil.admission_no ?? "",
+        password: r.password,
+      });
+      toast.success("Password reset", { description: "New password generated — share it with the student." });
+    } else {
+      toast.error("Password reset failed", { description: r.error });
+    }
+  }
 
   async function addPupil() {
     if (!newFirst.trim()) {
@@ -306,6 +330,38 @@ function PupilsPage() {
         ) : null}
       </Panel>
 
+      {resetResult ? (
+        <Panel title="Reset password" className="mb-6">
+          <div className="rounded-lg border border-brass/30 bg-parchment/60 p-4">
+            <p className="text-xs font-medium text-ink-navy">
+              New password for {resetResult.pupilName}
+            </p>
+            <p className="mt-2 text-xs text-slate-muted">
+              Student ID: <Mono className="text-ink-navy">{resetResult.admissionNo}</Mono>
+            </p>
+            <p className="mt-1 text-xs text-slate-muted">
+              New password: <Mono className="text-ink-navy">{resetResult.password}</Mono>
+            </p>
+            <p className="mt-3 text-xs text-slate-muted">
+              Share this with the student. The old password no longer works.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              onClick={() => {
+                navigator.clipboard?.writeText(
+                  `Student ID: ${resetResult.admissionNo}\nPassword: ${resetResult.password}`,
+                ).catch(() => {});
+                toast.success("Credentials copied");
+              }}
+            >
+              <Copy className="size-3.5" /> Copy credentials
+            </Button>
+          </div>
+        </Panel>
+      ) : null}
+
       <Panel
         title="Parent signup link"
         hint="Share this with parents so they can create their own account."
@@ -363,6 +419,7 @@ function PupilsPage() {
                   <th className="pb-3 pr-4 font-medium">Class</th>
                   <th className="pb-3 pr-4 font-medium">House</th>
                   <th className="pb-3 pr-4 font-medium">Guardian</th>
+                  <th className="pb-3 pr-4 font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -378,6 +435,21 @@ function PupilsPage() {
                     <td className="py-3 pr-4 text-slate-muted">{p.house_name ?? "—"}</td>
                     <td className="py-3 pr-4 text-slate-muted">
                       {p.parent_id ? "Linked" : "Not linked"}
+                    </td>
+                    <td className="py-3 pr-4">
+                      {p.student_user_id ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 gap-1.5 text-xs"
+                          onClick={() => resetPassword(p)}
+                          disabled={resetting}
+                        >
+                          <KeyRound className="size-3" /> Reset password
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-slate-muted">No account</span>
+                      )}
                     </td>
                   </tr>
                 ))}

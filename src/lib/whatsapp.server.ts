@@ -271,8 +271,8 @@ export const sendTestWhatsAppServer = createServerFn({ method: "POST" })
 
     const sb = svcClient();
     const cfg = await getConfig(sb, data.schoolId).catch(() => null);
-    if (!cfg?.api_key || !cfg?.phone_id) {
-      return { ok: false, error: "WhatsApp is not connected. Connect your credentials first." };
+    if (!cfg?.api_key || !cfg?.phone_id || !cfg.connected) {
+      return { ok: false, error: "WhatsApp is not connected. Connect your credentials first in WhatsApp Settings." };
     }
 
     const res = await fetch(`${META_API_BASE}/${cfg.phone_id}/messages`, {

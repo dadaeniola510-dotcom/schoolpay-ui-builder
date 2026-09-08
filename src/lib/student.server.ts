@@ -129,6 +129,55 @@ export const createStudentAccountServer = createServerFn({ method: "POST" })
   });
 
 /* ------------------------------------------------------------------ */
+/* Reset student password                                             */
+/* ------------------------------------------------------------------ */
+
+export type ResetStudentPasswordInput = {
+  pupilId: string;
+  schoolId: string;
+};
+
+export type ResetStudentPasswordResult =
+  | { ok: true; password: string }
+  | { ok: false; error: string };
+
+/**
+ * Resets a student's login password by looking up the pupil's
+ * student_user_id, generating a new password (same pattern as initial
+ * creation), and updating the auth user. The new password is returned
+ * once for the teacher to relay to the student.
+ */
+export const resetStudentPasswordServer = createServerFn({ method: "POST" })
+  .validator((input: ResetStudentPasswordInput) => input)
+  .handler(async ({ data }): Promise<ResetStudentPasswordResult> => {
+    const sb = svcClient();
+
+    // Look up the pupil to get their student_user_id
+    const { data: pupil, error: pupilError } = await sb
+      .from("pupils")
+      .select("id, student_user_id, first_name, last_name")
+      .eq("id", data.pupilId)
+      .maybeSingle();
+
+    if (pupilError) return { ok: false, error: pupilError.message };
+    if (!pupil) return { ok: false, error: "Pupil not found." };
+    if (!pupil.student_user_id) {
+      return { ok: false, error: "This pupil doesn't have a student account yet. Add them first to create one." };
+    }
+
+    const password = generatePassword();
+
+    const { error: updateError } = await sb.auth.admin.updateUserById(
+      pupil.student_user_id,
+      { password },
+    );
+
+    if (updateError) return { ok: false, error: updateError.message };
+
+    return { ok: true, password };
+  });
+
+/* ------------------------------------------------------------------ */
 /* Parent signup (auto-confirmed, no email)                            */
 /* ------------------------------------------------------------------ */
 

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   Building2,
+  Copy,
   GraduationCap,
   Users,
   Wallet,
@@ -236,9 +237,23 @@ function OwnerIndex() {
                       {inviteCode && schoolId ? (
                         <div className="rounded-lg border border-hairline bg-secondary/40 p-3 text-sm">
                           <p className="font-medium">Invite link generated:</p>
-                          <p className="mt-1 break-all text-xs text-muted-foreground">
-                            {inviteLinkFor(inviteCode, schoolId)}
-                          </p>
+                          <div className="mt-1 flex items-center gap-2">
+                            <p className="flex-1 break-all text-xs text-muted-foreground">
+                              {inviteLinkFor(inviteCode, schoolId)}
+                            </p>
+                            <Button
+                              variant="outline"
+                              size="icon"
+                              className="shrink-0"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(inviteLinkFor(inviteCode, schoolId)).catch(() => {});
+                                toast.success("Invite link copied");
+                              }}
+                              aria-label="Copy invite link"
+                            >
+                              <Copy className="size-3.5" />
+                            </Button>
+                          </div>
                         </div>
                       ) : null}
                     </div>
