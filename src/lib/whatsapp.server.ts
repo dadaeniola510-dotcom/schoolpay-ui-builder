@@ -185,18 +185,25 @@ export const getWhatsAppStatusServer = createServerFn({ method: "POST" })
     // Live probe to determine the real state
     const probe = await probePhoneNumber(cfg.api_key, cfg.phone_id);
 
+    // The `connected` flag is the source of truth for whether the school has an
+    // active integration. A disconnected account (connected = false) must read
+    // as "not connected" even if the token still happens to validate against
+    // Meta, so the status badge and the send-blocking check always agree —
+    // otherwise the UI says "Connected" while sending is blocked as not connected.
+    const disconnected = cfg.connected === false;
+
     return {
       ok: true,
       status: {
-        state: probe.state,
-        connected: probe.ok,
+        state: disconnected ? "not_connected" : probe.state,
+        connected: disconnected ? false : probe.ok,
         phoneNumberId: cfg.phone_id,
         businessId: cfg.business_id ?? null,
-        displayPhone: probe.displayPhone,
-        qualityRating: probe.qualityRating,
+        displayPhone: disconnected ? null : probe.displayPhone,
+        qualityRating: disconnected ? null : probe.qualityRating,
         lastTestedAt: cfg.last_tested_at ?? null,
         lastTestOk: cfg.last_test_ok ?? null,
-        errorMessage: probe.error,
+        errorMessage: disconnected ? null : probe.error,
       },
     };
   });
