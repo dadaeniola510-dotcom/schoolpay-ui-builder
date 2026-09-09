@@ -36,6 +36,7 @@ export type ChatStreamOptions = {
   onConversationId?: (id: string) => void;
   onError?: (msg: string) => void;
   onDone?: (sources: { title: string; uri: string }[]) => void;
+  onRetry?: (seconds: number) => void;
 };
 
 /** Streams a chat turn from the server. Resolves with { conversationId, sources }. */
@@ -108,6 +109,7 @@ export async function streamChat(opts: ChatStreamOptions): Promise<{
         opts.onConversationId?.(conversationId);
       }
       if (typeof payload["d"] === "string") opts.onDelta?.(payload["d"] as string);
+      if (typeof payload["retry"] === "number") opts.onRetry?.(payload["retry"] as number);
       if (typeof payload["error"] === "string") {
         error = payload["error"] as string;
         opts.onError?.(error);

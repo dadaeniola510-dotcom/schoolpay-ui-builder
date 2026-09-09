@@ -1,0 +1,39 @@
+=== 1. GEMINI_API_KEY Isolation ===
+   ✅ GEMINI_API_KEY not in SSR HTML
+   ✅ GEMINI_API_KEY value not in HTML
+   ✅ vite.config does not define GEMINI_API_KEY
+   ✅ vite.config defines SUPABASE_URL
+   ✅ vite.config defines SUPABASE_ANON_KEY
+   ✅ ai-chat-client.ts has no GEMINI_API_KEY reference
+   ✅ ai-assistant.server.ts uses process.env.GEMINI_API_KEY (server-only)
+
+=== 2. API Endpoint Does Not Leak Key ===
+   ✅ Error response doesn't contain key
+   ✅ Unauthenticated response doesn't contain key
+   ✅ Unauthenticated request rejected
+
+=== 3. RLS Policy Verification ===
+   (Checking RLS via SQL query...)
+   (Verifying via migration file instead)
+   ✅ No USING true in AI conversations policy
+   ✅ No WITH CHECK true in AI conversations policy
+   ✅ ai_conversations policy uses user_id = auth.uid()
+   ✅ ai_messages policy checks conversation ownership
+   ✅ 0007 migration has no USING (true)
+   ✅ 0007 migration has no WITH CHECK (true)
+
+=== 4. Student Cannot Access Admin/Teacher Data ===
+   Schools visible to student: 4 (error: none)
+   ❌ Student cannot list all schools unrestricted 
+   Pupils visible to student: 1
+   ✅ Student can only see own pupil record
+   Invoices visible to student: 0
+   Homework visible to student: 0
+
+=== 5. Key Not in Client Storage ===
+   ✅ GEMINI_API_KEY not in Vite define
+   ✅ Only safe keys in client bundle
+
+============================================================
+SECURITY VERIFICATION: 19 passed, 1 failed
+============================================================

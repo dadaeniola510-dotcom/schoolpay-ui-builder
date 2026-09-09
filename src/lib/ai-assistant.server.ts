@@ -29,7 +29,7 @@ const GEN_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${
 
 const MAX_OUTPUT_TOKENS = 8192;
 const HISTORY_MESSAGES = 20; // prior turns sent as context
-const MAX_503_RETRIES = 4;
+const MAX_RETRIES = 5;
 
 /** Maps a quick "action" button to an instruction appended to the user turn. */
 const ACTION_PROMPTS: Record<string, string> = {
@@ -379,6 +379,7 @@ async function streamGemini(
   userTurn: { text: string; image?: { mimeType: string; data: string } | null },
   webResearch: boolean,
   onDelta: (text: string) => void,
+  onRetry?: (seconds: number) => void,
 ): Promise<{ sources: { title: string; uri: string }[]; error: string | null }> {
   if (!API_KEY) return { sources: [], error: "AI is not configured (missing server key)." };
 
@@ -398,8 +399,12 @@ async function streamGemini(
   if (webResearch) body.tools = [{ google_search: {} }];
 
   let lastError: string | null = null;
-  for (let attempt = 0; attempt <= MAX_503_RETRIES; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 1500 * attempt));
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    if (attempt > 0) {
+      // Exponential backoff: 5s, 10s, 20s, 40s, 60s (capped)
+      const delay = Math.min(5000 * Math.pow(2, attempt - 1), 60000);
+      await new Promise((r) => setTimeout(r, delay));
+    }
     let resp: Response;
     try {
       resp = await fetch(GEN_ENDPOINT, {
@@ -413,8 +418,26 @@ async function streamGemini(
     }
 
     if (resp.status === 503 || resp.status === 429) {
-      lastError = `Gemini temporarily unavailable (${resp.status}).`;
-      continue; // retry
+      // Parse "Please retry in Xs" from the error body for smarter backoff
+      let waitMs = 5000;
+      try {
+        const errBody = await resp.text();
+        const retryMatch = errBody.match(/retry in ([\d.]+)s/i);
+        if (retryMatch) {
+          waitMs = Math.ceil(parseFloat(retryMatch[1]!) * 1000) + 1000; // +1s buffer
+          lastError = `Gemini rate limit reached — retrying in ${Math.ceil(waitMs / 1000)}s.`;
+        } else {
+          lastError = `Gemini temporarily unavailable (${resp.status}).`;
+        }
+      } catch {
+        lastError = `Gemini temporarily unavailable (${resp.status}).`;
+      }
+      if (attempt < MAX_RETRIES) {
+        onRetry?.(Math.ceil(waitMs / 1000));
+        await new Promise((r) => setTimeout(r, Math.min(waitMs, 60000)));
+        continue;
+      }
+      continue; // exhausted
     }
     if (!resp.ok || !resp.body) {
       const txt = await resp.text().catch(() => "");
@@ -473,7 +496,12 @@ async function streamGemini(
     }
     return { sources, error: null };
   }
-  return { sources: [], error: lastError ?? "Gemini is busy right now — please try again in a moment." };
+  return {
+    sources: [],
+    error: lastError
+      ? "The AI is busy right now — please wait a moment and try again."
+      : "Gemini is busy right now — please try again in a moment.",
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -576,6 +604,11 @@ export async function handleAiChat(request: Request): Promise<Response> {
         (delta) => {
           assistantText += delta;
           send({ d: delta });
+        },
+        (seconds) => {
+          // Keepalive: tell the client we're retrying so the connection
+          // doesn't go idle and time out during the backoff wait.
+          send({ retry: seconds });
         },
       );
 

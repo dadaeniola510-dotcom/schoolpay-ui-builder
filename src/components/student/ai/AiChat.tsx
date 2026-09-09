@@ -101,6 +101,7 @@ export function AiChat() {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [showModeMenu, setShowModeMenu] = useState(false);
+  const [retrySeconds, setRetrySeconds] = useState<number | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);

@@ -1,0 +1,10 @@
+✅ Logged in as test student: 60635338-710e-4b8e-9b5c-62c98c7ef40d
+
+Notes visible to student (via anon/RLS): 1
+  - Photosynthesis — SS2 Biology
+
+Pupil school/class: 02e4c3d2-b809-4505-81ea-fcd3fd6c17c8 e7126d8f-d0e5-4965-81d7-1fd626fad5be
+Notes loaded by server for this student's class: 1
+  - Photosynthesis — SS2 Biology (body: Photosynthesis is the process by which green plants use sunlight to make food fr...)
+
+=== Grounding Test: Photosynthesis ===
