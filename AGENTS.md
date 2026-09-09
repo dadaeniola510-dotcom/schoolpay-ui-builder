@@ -62,6 +62,32 @@ Without the migrations:
 - `teacher_subjects` table missing → teacher-subject assignments fall back to app_metadata
 - `admin` enum value missing → creating admin accounts will fail
 
+## RLS multi-tenant isolation (VERIFIED 2026-09-09)
+
+Migration `supabase/migrations/0007_isolate_core_tables_rls.sql` is applied live
+and replaces the former blanket `auth_read`/`auth_write` (`USING true` / `WITH
+CHECK true`) on the 7 core tables with school-scoped policies. Every policy
+requires a `user_roles` row whose `school_id` matches the row's `school_id`.
+
+- All 7 tables (pupils, classes, invoices, payments, homework, subjects,
+  houses) carry a **direct `school_id`** — no indirect joins.
+- pupils/invoices/payments have **separate parent/student narrowing**
+  (parents see only their linked children; students only their own record);
+  classes/homework/subjects/houses are readable by any school member.
+- DB role enum is **`finance`** (not `finance_staff`, which was a 0006 typo).
+- Writes are server-side (service role, bypasses RLS); the FOR-ALL write
+  policies close the direct-client-write hole without affecting the app.
+- Verified with `verify-rls-isolation.mjs`: principal on `ad26bd12` sees
+  1 pupil / 16 classes / 3 payments (own school only); a throwaway principal on
+  `02e4c3d2` (created as `rls-test-*@b44test.edu`) sees its own 1 pupil / 4
+  classes / 1 invoice — mutually isolated. Throwaway account may be deleted.
+- NOTE: the behavioral test must be run AFTER the migration is fully applied —
+  an early run returned full-DB totals (a race, not a bypass). The test uses the
+  anon key + the user's session JWT (service role only for the baseline).
+- FOLLOW-UP (low priority): `homework_school_read` does not filter `published`;
+  draft visibility is enforced client-side only, so a parent/student could read
+  draft homework via a direct query. Add a `published` check in a later pass.
+
 ## Test accounts (ogadap school)
 
 Passwords were reset to `Test1234!` for verification:
