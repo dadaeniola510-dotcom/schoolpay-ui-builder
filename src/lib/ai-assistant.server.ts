@@ -399,10 +399,15 @@ async function streamGemini(
   if (webResearch) body.tools = [{ google_search: {} }];
 
   let lastError: string | null = null;
+  let nextDelayMs = 0; // set by 429/503 handler, used on next iteration
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (attempt > 0) {
-      // Exponential backoff: 5s, 10s, 20s, 40s, 60s (capped)
-      const delay = Math.min(5000 * Math.pow(2, attempt - 1), 60000);
+    if (attempt > 0 && nextDelayMs > 0) {
+      onRetry?.(Math.ceil(nextDelayMs / 1000));
+      await new Promise((r) => setTimeout(r, Math.min(nextDelayMs, 60000)));
+      nextDelayMs = 0;
+    } else if (attempt > 0) {
+      // Fallback exponential backoff for 503s without a retry hint
+      const delay = Math.min(2000 * Math.pow(2, attempt - 1), 30000);
       await new Promise((r) => setTimeout(r, delay));
     }
     let resp: Response;
@@ -414,30 +419,32 @@ async function streamGemini(
       });
     } catch (e) {
       lastError = (e as Error).message;
+      nextDelayMs = 2000 * Math.pow(2, attempt);
       continue;
     }
 
     if (resp.status === 503 || resp.status === 429) {
       // Parse "Please retry in Xs" from the error body for smarter backoff
-      let waitMs = 5000;
       try {
         const errBody = await resp.text();
+        const isDailyQuota = /PerDay/i.test(errBody);
+        if (isDailyQuota && attempt >= 1) {
+          lastError = "The AI service's daily limit has been reached. Please try again tomorrow.";
+          break;
+        }
         const retryMatch = errBody.match(/retry in ([\d.]+)s/i);
         if (retryMatch) {
-          waitMs = Math.ceil(parseFloat(retryMatch[1]!) * 1000) + 1000; // +1s buffer
-          lastError = `Gemini rate limit reached — retrying in ${Math.ceil(waitMs / 1000)}s.`;
+          nextDelayMs = Math.ceil(parseFloat(retryMatch[1]!) * 1000) + 1000; // +1s buffer
+          lastError = `Gemini rate limit reached — retrying in ${Math.ceil(nextDelayMs / 1000)}s.`;
         } else {
+          nextDelayMs = Math.min(3000 * Math.pow(2, attempt), 30000);
           lastError = `Gemini temporarily unavailable (${resp.status}).`;
         }
       } catch {
+        nextDelayMs = Math.min(3000 * Math.pow(2, attempt), 30000);
         lastError = `Gemini temporarily unavailable (${resp.status}).`;
       }
-      if (attempt < MAX_RETRIES) {
-        onRetry?.(Math.ceil(waitMs / 1000));
-        await new Promise((r) => setTimeout(r, Math.min(waitMs, 60000)));
-        continue;
-      }
-      continue; // exhausted
+      continue; // retry on next iteration
     }
     if (!resp.ok || !resp.body) {
       const txt = await resp.text().catch(() => "");

@@ -212,21 +212,28 @@ export function AiChat() {
         signal: controller.signal,
         onDelta: (d) => {
           acc += d;
+          setRetrySeconds(null);
           setMessages((m) => m.map((x) => (x.id === placeholderId ? { ...x, content: acc, pending: true } : x)));
+        },
+        onRetry: (seconds) => {
+          setRetrySeconds(seconds);
         },
         onConversationId: (id) => {
           setActiveId(id);
           refreshConversations(id);
         },
         onError: (err) => {
+          setRetrySeconds(null);
           setMessages((m) => m.map((x) => (x.id === placeholderId ? { ...x, error: err, pending: false } : x)));
         },
         onDone: (sources) => {
+          setRetrySeconds(null);
           setMessages((m) => m.map((x) => (x.id === placeholderId ? { ...x, sources, pending: false } : x)));
         },
       });
 
       setStreaming(false);
+      setRetrySeconds(null);
       abortRef.current = null;
 
       // Replace placeholder with the persisted message when it arrives
@@ -249,6 +256,7 @@ export function AiChat() {
   const stop = useCallback(() => {
     abortRef.current?.abort();
     setStreaming(false);
+    setRetrySeconds(null);
   }, []);
 
   /* ----------------------------- new chat ----------------------------- */
@@ -520,6 +528,7 @@ export function AiChat() {
                   message={m}
                   isLast={i === messages.length - 1}
                   streaming={streaming}
+                  retrySeconds={isLast ? retrySeconds : null}
                   onRegenerate={() => send({ regenerate: true })}
                   onAction={(a) => send({ action: a })}
                   onSpeak={() => speak(m.content)}
@@ -612,6 +621,7 @@ function MessageBubble({
   message,
   isLast,
   streaming,
+  retrySeconds,
   onRegenerate,
   onAction,
   onSpeak,
@@ -619,6 +629,7 @@ function MessageBubble({
   message: LocalMessage;
   isLast: boolean;
   streaming: boolean;
+  retrySeconds?: number | null;
   onRegenerate: () => void;
   onAction: (action: string) => void;
   onSpeak: () => void;
@@ -656,7 +667,12 @@ function MessageBubble({
       <div className="min-w-0 flex-1">
         {message.pending && !message.content ? (
           <div className="flex items-center gap-2 py-2 text-slate">
-            <Loader2 className="size-4 animate-spin" /> Thinking…
+            <Loader2 className="size-4 animate-spin" />
+            {retrySeconds ? (
+              <span>AI is busy — retrying in {retrySeconds}s…</span>
+            ) : (
+              <span>Thinking…</span>
+            )}
           </div>
         ) : (
           <div className="rounded-2xl rounded-tl-md border border-hairline bg-pure-white px-4 py-3">
