@@ -94,8 +94,15 @@ Passwords were reset to `Test1234!` for verification:
 - Principal: dadaeniola921@gmail.com
 - Finance: austinsapa@gmail.com
 - Owner: dadaeniola510@gmail.com
-- Teacher: micandretutors@gmail.com
 - Super Admin: avenixlabsadmin@gmail.com
+
+NOTE: `micandretutors@gmail.com` is NOT a teacher on ogadap as previously
+recorded — it has a `principal` role on school `924f7538`. There is currently no
+real teacher account with a known password; throwaway teachers
+(`teacher-hw-*@b44test.edu` / `Test1234!`) are created for homework-flow tests.
+For the homework draft/publish test (2026-09-09): a throwaway teacher on ad26bd12
+created "Draft Visibility Test" (Creche) as a draft — student-view (the exact
+`published=true` client query) returned 0 rows; after publishing it returned 1.
 
 ## Key architecture notes
 
