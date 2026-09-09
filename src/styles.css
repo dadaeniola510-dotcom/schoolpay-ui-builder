@@ -385,3 +385,36 @@
     transform: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* AI Study Assistant — markdown prose + KaTeX tweaks                  */
+/* ------------------------------------------------------------------ */
+.ai-prose > *:first-child { margin-top: 0; }
+.ai-prose > *:last-child { margin-bottom: 0; }
+.ai-prose h1, .ai-prose h2, .ai-prose h3, .ai-prose h4 {
+  font-family: var(--font-display);
+  color: var(--ink-navy);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 1.1em 0 0.5em;
+}
+.ai-prose h1 { font-size: 1.35em; }
+.ai-prose h2 { font-size: 1.2em; }
+.ai-prose h3 { font-size: 1.08em; }
+.ai-prose h4 { font-size: 1em; }
+.ai-prose p { margin: 0.55em 0; }
+.ai-prose ul, .ai-prose ol { margin: 0.55em 0; padding-left: 1.4em; }
+.ai-prose ul { list-style: disc; }
+.ai-prose ol { list-style: decimal; }
+.ai-prose li { margin: 0.25em 0; }
+.ai-prose strong { color: var(--ink-navy); font-weight: 600; }
+.ai-prose blockquote {
+  border-left: 3px solid var(--brass-gold);
+  margin: 0.7em 0; padding: 0.2em 0.9em;
+  color: var(--slate); background: var(--parchment);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.ai-prose hr { border: 0; border-top: 1px solid var(--hairline); margin: 1em 0; }
+.ai-prose pre { margin: 0; background: transparent; }
+.ai-prose .katex { font-size: 1.02em; }
+.ai-prose .katex-display { margin: 0.7em 0; overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }

@@ -7,6 +7,7 @@ import {
   Calculator,
   ClipboardList,
   FileQuestion,
+  Sparkles,
   Trophy,
 } from "lucide-react";
 
@@ -81,6 +82,13 @@ function StudentHome() {
   const { data: homework } = useHomework(schoolId);
   const { data: houses } = useSchoolHouses(schoolId);
   const { data: calendarEvents } = useCalendarEvents(schoolId);
+
+  const aiStarters = [
+    { label: "Ask AI", prompt: "" },
+    { label: "Study with AI", prompt: "Help me study and understand today's lesson step by step." },
+    { label: "Research a Topic", prompt: "Research the following topic with reliable sources and cite them: ", research: true },
+    { label: "Explain My Homework", prompt: "Help me understand and work through my homework. I'll share the question.", mode: "Homework" },
+  ] as const;
 
   const firstName = pupil?.first_name ?? "Pupil";
   const studentId = pupil?.admission_no ?? "—";
@@ -165,6 +173,40 @@ function StudentHome() {
       </div>
 
       <h2 className="mt-10 mb-4 font-display text-2xl text-ink-navy">Quick access</h2>
+
+      <div className="surface-card mb-6 overflow-hidden bg-gradient-to-br from-ink-navy to-ink-navy/90 p-6 text-parchment">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="max-w-xl">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-10 place-items-center rounded-xl bg-brass-gold text-ink-navy">
+                <Bot className="size-5" strokeWidth={1.8} />
+              </span>
+              <p className="font-display text-2xl text-parchment">AI Study Assistant</p>
+            </div>
+            <p className="mt-2.5 text-sm text-parchment/70">
+              Your personal AI tutor. Ask questions, solve problems, research topics and understand your lessons — tailored to your class and built for WAEC, NECO, JAMB and more.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {aiStarters.map((s) => (
+              <Link
+                key={s.label}
+                to="/student/ai-assistant"
+                onClick={() =>
+                  sessionStorage.setItem(
+                    "ai-assistant-starter",
+                    JSON.stringify({ prompt: s.prompt, mode: s.mode ?? "", research: s.research ?? false }),
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-parchment/20 bg-parchment/5 px-3.5 py-2 text-sm font-medium text-parchment transition-colors hover:bg-parchment/15"
+              >
+                <Sparkles className="size-3.5 text-brass-gold" /> {s.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+      </div>
+
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {quickAccess.map(({ to, label, icon: Icon, body }) => (
           <TiltCard key={to}>

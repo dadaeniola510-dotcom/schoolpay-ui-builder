@@ -47,12 +47,18 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
-      // Paystack webhook — raw HTTP endpoint (this TanStack Start version has
-      // no file-based API routes). Intercept before delegating to the app.
+      // Raw HTTP endpoints (this TanStack Start version has no file-based API
+      // routes). Intercept before delegating to the app.
       const url = new URL(request.url);
       if (url.pathname === "/api/paystack-webhook" && request.method === "POST") {
         const { handlePaystackWebhook } = await import("./lib/paystack.server");
         return await handlePaystackWebhook(request);
+      }
+      // AI Study Assistant — streaming chat (Gemini). The API key stays
+      // server-side; only text deltas + sources reach the browser.
+      if (url.pathname === "/api/ai/chat" && request.method === "POST") {
+        const { handleAiChat } = await import("./lib/ai-assistant.server");
+        return await handleAiChat(request);
       }
 
       const handler = await getServerEntry();
