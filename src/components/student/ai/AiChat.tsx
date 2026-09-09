@@ -79,7 +79,12 @@ const ACTIONS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "flashcards", label: "Flashcards", icon: Copy },
 ];
 
-type LocalMessage = AiMessage & { pending?: boolean; error?: string; feedback?: "like" | "dislike" };
+type LocalMessage = AiMessage & {
+  pending?: boolean;
+  error?: string;
+  errorType?: "rate_limit" | "daily_quota" | "error";
+  feedback?: "like" | "dislike";
+};
 
 export function AiChat() {
   const { pupil, className, schoolName } = useStudent();
@@ -222,9 +227,11 @@ export function AiChat() {
           setActiveId(id);
           refreshConversations(id);
         },
-        onError: (err) => {
+        onError: (err, errorType) => {
           setRetrySeconds(null);
-          setMessages((m) => m.map((x) => (x.id === placeholderId ? { ...x, error: err, pending: false } : x)));
+          setMessages((m) =>
+            m.map((x) => (x.id === placeholderId ? { ...x, error: err, errorType, pending: false } : x)),
+          );
         },
         onDone: (sources) => {
           setRetrySeconds(null);
@@ -244,7 +251,7 @@ export function AiChat() {
       }
       if (result.error && result.error !== "stopped" && !acc) {
         setMessages((m) =>
-          m.map((x) => (x.id === placeholderId ? { ...x, error: result.error, pending: false } : x)),
+          m.map((x) => (x.id === placeholderId ? { ...x, error: result.error, errorType: "error", pending: false } : x)),
         );
       }
       void optimistic;
@@ -634,6 +641,7 @@ function MessageBubble({
   onAction: (action: string) => void;
   onSpeak: () => void;
 }) {
+  const isDailyQuota = message.errorType === "daily_quota";
   const [copied, setCopied] = useState(false);
   const isUser = message.role === "user";
 
@@ -669,7 +677,10 @@ function MessageBubble({
           <div className="flex items-center gap-2 py-2 text-slate">
             <Loader2 className="size-4 animate-spin" />
             {retrySeconds ? (
-              <span>AI is busy — retrying in {retrySeconds}s…</span>
+              <span>
+                <span className="font-medium text-ink-navy">The AI is very busy right now.</span>{" "}
+                Automatically retrying in {retrySeconds}s — please wait, no need to resend.
+              </span>
             ) : (
               <span>Thinking…</span>
             )}
@@ -677,10 +688,24 @@ function MessageBubble({
         ) : (
           <div className="rounded-2xl rounded-tl-md border border-hairline bg-pure-white px-4 py-3">
             {message.error ? (
-              <p className="text-sm text-red-600">
-                {message.error}{" "}
-                <button onClick={onRegenerate} className="underline">Try again</button>
-              </p>
+              <div className="space-y-2">
+                <p className={cn("text-sm", isDailyQuota ? "text-ink-navy" : "text-red-600")}>
+                  {message.error}
+                </p>
+                {isDailyQuota ? (
+                  <p className="text-xs text-slate">
+                    You don't need to keep trying — the limit resets automatically tomorrow. Your saved conversations are still here to read anytime.
+                  </p>
+                ) : (
+                  <button
+                    onClick={onRegenerate}
+                    disabled={streaming}
+                    className="text-sm text-brass-gold underline underline-offset-2 hover:text-brass-gold-soft disabled:opacity-40"
+                  >
+                    Try again
+                  </button>
+                )}
+              </div>
             ) : (
               <>
                 <MarkdownRenderer content={message.content || (message.pending ? "" : "")} />

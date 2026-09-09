@@ -7,6 +7,7 @@
     { "name": "SUPABASE_SERVICE_ROLE_KEY", "description": "Supabase service role key (server-only, never exposed to browser)", "requiredAtBoot": true },
     { "name": "SUPABASE_ANON_KEY", "description": "Supabase anon/public key (safe for browser)", "requiredAtBoot": true },
     { "name": "PAYSTACK_SECRET_KEY", "description": "Paystack secret key (server-only, for payment initialization/verification)", "requiredAtBoot": false },
-    { "name": "PAYSTACK_PUBLIC_KEY", "description": "Paystack public key (safe for browser)", "requiredAtBoot": false }
+    { "name": "PAYSTACK_PUBLIC_KEY", "description": "Paystack public key (safe for browser)", "requiredAtBoot": false },
+    { "name": "GEMINI_API_KEY", "description": "Google Gemini API key for the AI Study Assistant (server-only, never exposed to browser; free-tier daily quota applies)", "requiredAtBoot": false }
   ]
 }

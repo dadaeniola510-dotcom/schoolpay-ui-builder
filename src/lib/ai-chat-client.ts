@@ -34,7 +34,7 @@ export type ChatStreamOptions = {
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
   onConversationId?: (id: string) => void;
-  onError?: (msg: string) => void;
+  onError?: (msg: string, errorType?: "rate_limit" | "daily_quota" | "error") => void;
   onDone?: (sources: { title: string; uri: string }[]) => void;
   onRetry?: (seconds: number) => void;
 };
@@ -112,7 +112,10 @@ export async function streamChat(opts: ChatStreamOptions): Promise<{
       if (typeof payload["retry"] === "number") opts.onRetry?.(payload["retry"] as number);
       if (typeof payload["error"] === "string") {
         error = payload["error"] as string;
-        opts.onError?.(error);
+        const et = payload["errorType"];
+        const errorType =
+          et === "rate_limit" ? "rate_limit" : et === "daily_quota" ? "daily_quota" : "error";
+        opts.onError?.(error, errorType);
       }
       if (payload["done"] === true) {
         const s = payload["sources"];

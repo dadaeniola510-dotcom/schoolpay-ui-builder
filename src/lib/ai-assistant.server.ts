@@ -380,7 +380,7 @@ async function streamGemini(
   webResearch: boolean,
   onDelta: (text: string) => void,
   onRetry?: (seconds: number) => void,
-): Promise<{ sources: { title: string; uri: string }[]; error: string | null }> {
+): Promise<{ sources: { title: string; uri: string }[]; error: string | null; errorType?: "rate_limit" | "daily_quota" }> {
   if (!API_KEY) return { sources: [], error: "AI is not configured (missing server key)." };
 
   const contents: unknown[] = history.map((m) => ({
@@ -428,9 +428,13 @@ async function streamGemini(
       try {
         const errBody = await resp.text();
         const isDailyQuota = /PerDay/i.test(errBody);
-        if (isDailyQuota && attempt >= 1) {
-          lastError = "The AI service's daily limit has been reached. Please try again tomorrow.";
-          break;
+        if (isDailyQuota) {
+          // Daily quota exhausted — no point retrying; stop immediately.
+          return {
+            sources: [],
+            error: "The AI's free daily limit has been reached for today. Please come back tomorrow — your conversations are saved and waiting for you.",
+            errorType: "daily_quota",
+          };
         }
         const retryMatch = errBody.match(/retry in ([\d.]+)s/i);
         if (retryMatch) {
@@ -506,8 +510,9 @@ async function streamGemini(
   return {
     sources: [],
     error: lastError
-      ? "The AI is busy right now — please wait a moment and try again."
-      : "Gemini is busy right now — please try again in a moment.",
+      ? "The AI is busy right now. Please wait a moment and try again — this is a temporary rate limit, not a permanent problem."
+      : "The AI is busy right now — please try again in a moment.",
+    errorType: "rate_limit",
   };
 }
 
@@ -603,7 +608,7 @@ export async function handleAiChat(request: Request): Promise<Response> {
       send({ conversationId: transient ? null : conversationId });
 
       let assistantText = "";
-      const { sources, error } = await streamGemini(
+      const { sources, error, errorType } = await streamGemini(
         systemInstruction,
         history,
         { text: turnText, image },
@@ -620,7 +625,7 @@ export async function handleAiChat(request: Request): Promise<Response> {
       );
 
       if (error && !assistantText) {
-        send({ error });
+        send({ error, errorType: errorType ?? "error" });
         controller.close();
         return;
       }

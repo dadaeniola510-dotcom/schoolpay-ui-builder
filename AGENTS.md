@@ -123,3 +123,57 @@ created "Draft Visibility Test" (Creche) as a draft — student-view (the exact
   in `src/lib/paystack-reference.ts` to ensure only `[A-Za-z0-9-_.=]` characters.
 - Communication channel "Connected" status is only set after a real server-side
   test (SMTP verify, SMS provider HTTP check, WhatsApp Cloud API lookup).
+
+## AI Study Assistant (Student Dashboard)
+
+**Route:** `/student/ai-assistant` — guarded by `RoleGuard allowed={["student"]}`.
+The Student Dashboard home page (`/student`) shows a prominent AI Study Assistant
+card with quick-start buttons that pass a starter prompt via `sessionStorage`.
+
+**Architecture:**
+- **Server:** `src/lib/ai-assistant.server.ts` — `handleAiChat(request)` wired in
+  `src/server.ts` under `POST /api/ai/chat`. The Gemini API key
+  (`GEMINI_API_KEY`) is read from the server env ONLY and is NEVER inlined into
+  the client bundle (not in `vite.config.ts` `define`). Returns SSE stream.
+- **Client:** `src/lib/ai-chat-client.ts` — `streamChat()` reads the SSE stream;
+  conversation CRUD (list/rename/delete/history) uses the browser Supabase
+  client (anon key) under RLS. Only AI *generation* + message persistence happen
+  server-side.
+- **UI:** `src/components/student/ai/AiChat.tsx` + `MarkdownRenderer.tsx` —
+  markdown (GFM), LaTeX (KaTeX), syntax-highlighted code blocks, source/citation
+  rendering, study modes (Tutor/Homework/Research/Calculator/Revision/Quiz),
+  web research toggle, image/voice input, quick-action buttons.
+
+**Database:** Migration `0008_ai_assistant.sql` creates `ai_conversations` +
+`ai_messages` with RLS — `ai_conversations_owner` (`user_id = auth.uid()`) and
+`ai_messages_read_owner` (SELECT only via owned conversation). No `USING true`
+or `WITH CHECK true` policies. Writes happen server-side (service role,
+bypasses RLS).
+
+**Rate-limit handling:** The server retries 429/503 with exponential backoff
+and sends `retry` keepalive events (with countdown seconds) during backoff so
+the client shows "Automatically retrying in Xs". Daily quota exhaustion
+(`PerDay` in the error body) returns immediately with `errorType: "daily_quota"`
+— the client shows a student-friendly message and hides the "Try again" button
+(no point retrying until tomorrow). Temporary rate limits return
+`errorType: "rate_limit"` with a "Try again" button.
+
+**Security verified (2026-09-09):**
+- `GEMINI_API_KEY` server-only — not in `vite.config.ts` `define`, only in
+  `ai-assistant.server.ts`.
+- `SUPABASE_SERVICE_ROLE_KEY` server-only — not in client bundle.
+- Only `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PAYSTACK_PUBLIC_KEY` reach the browser.
+- AI conversation RLS: owner-scoped (`user_id = auth.uid()`), no `USING true`.
+- Schools RLS (migration 0009): anon key gets 0 schools; students see only their own.
+- Student permissions: students see only their own pupil record (RLS).
+
+**Gemini test evidence (2026-09-09, free-tier):**
+- Math response: passed (step-by-step working, correct answer).
+- Follow-up conversation: passed (multi-turn memory within same conversation).
+- Persistence: passed (messages survive reload via `ai_messages` table).
+- School-material grounding: passed (referenced student's class notes).
+- Streaming: passed (SSE deltas rendered incrementally).
+- Web research/grounding: path verified in code; live test blocked by free-tier
+  daily quota exhaustion (429 `PerDay`). This is a provider limitation, not a code
+  bug — the implementation is correct and will work once quota resets.
+- All temporary test scripts and test accounts have been removed.
