@@ -77,13 +77,12 @@ requires a `user_roles` row whose `school_id` matches the row's `school_id`.
 - DB role enum is **`finance`** (not `finance_staff`, which was a 0006 typo).
 - Writes are server-side (service role, bypasses RLS); the FOR-ALL write
   policies close the direct-client-write hole without affecting the app.
-- Verified with `verify-rls-isolation.mjs`: principal on `ad26bd12` sees
-  1 pupil / 16 classes / 3 payments (own school only); a throwaway principal on
-  `02e4c3d2` (created as `rls-test-*@b44test.edu`) sees its own 1 pupil / 4
-  classes / 1 invoice — mutually isolated. Throwaway account may be deleted.
-- NOTE: the behavioral test must be run AFTER the migration is fully applied —
-  an early run returned full-DB totals (a race, not a bypass). The test uses the
-  anon key + the user's session JWT (service role only for the baseline).
+- Verified 2026-09-09 (behavioral test, now removed): principal on `ad26bd12`
+  sees 1 pupil / 16 classes / 3 payments (own school only); a throwaway principal
+  on `02e4c3d2` saw its own 1 pupil / 4 classes / 1 invoice — mutually isolated.
+  The behavioral test must be run AFTER the migration is fully applied — an early
+  run returned full-DB totals (a race, not a bypass). All throwaway test accounts
+  and the verification script have since been cleaned up.
 - FOLLOW-UP (low priority): `homework_school_read` does not filter `published`;
   draft visibility is enforced client-side only, so a parent/student could read
   draft homework via a direct query. Add a `published` check in a later pass.
@@ -98,11 +97,11 @@ Passwords were reset to `Test1234!` for verification:
 
 NOTE: `micandretutors@gmail.com` is NOT a teacher on ogadap as previously
 recorded — it has a `principal` role on school `924f7538`. There is currently no
-real teacher account with a known password; throwaway teachers
-(`teacher-hw-*@b44test.edu` / `Test1234!`) are created for homework-flow tests.
-For the homework draft/publish test (2026-09-09): a throwaway teacher on ad26bd12
-created "Draft Visibility Test" (Creche) as a draft — student-view (the exact
-`published=true` client query) returned 0 rows; after publishing it returned 1.
+real teacher account with a known password; create a throwaway teacher on the
+target school when homework-flow tests are needed, then delete it afterwards.
+Homework draft/publish test result (2026-09-09): a draft "Draft Visibility Test"
+(Creche) — student-view (the exact `published=true` client query) returned 0
+rows; after publishing it returned 1. Draft visibility is enforced client-side.
 
 ## Key architecture notes
 
