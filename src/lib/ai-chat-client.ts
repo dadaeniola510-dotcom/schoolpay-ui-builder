@@ -173,7 +173,7 @@ export async function createBlankConversation(mode?: string): Promise<AiConversa
   if (!u.user) return null;
   const { data, error } = await sb
     .from("ai_conversations")
-    .insert({ title: "New conversation", mode: mode ?? null })
+    .insert({ user_id: u.user.id, title: "New conversation", mode: mode ?? null })
     .select("id, title, mode, created_at, updated_at")
     .single();
   if (error || !data) return null;
