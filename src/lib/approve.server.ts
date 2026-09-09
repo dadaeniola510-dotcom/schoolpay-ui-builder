@@ -11,6 +11,49 @@ import type { PricingTier } from "./pricing";
 import { seedDefaultClasses } from "./classes.server";
 import { requireSuperAdmin } from "./auth-guard.server";
 
+/**
+ * Creates a "Main Campus" for a school if one doesn't already exist.
+ * Also sets campus_id on any existing classes that don't have one.
+ * Called after school approval. Idempotent.
+ */
+async function ensureMainCampus(schoolId: string): Promise<void> {
+  const sb = svcClient();
+  // Check if a main campus already exists
+  const { data: existing } = await sb
+    .from("campuses")
+    .select("id")
+    .eq("school_id", schoolId)
+    .eq("is_main_campus", true)
+    .maybeSingle();
+  if (existing) {
+    // Backfill campus_id on any classes missing it
+    await sb
+      .from("classes")
+      .update({ campus_id: existing.id })
+      .eq("school_id", schoolId)
+      .is("campus_id", null);
+    return;
+  }
+  // Create Main Campus
+  const { data: campus, error: campErr } = await sb
+    .from("campuses")
+    .insert({
+      school_id: schoolId,
+      name: "Main Campus",
+      campus_code: "MAIN",
+      is_main_campus: true,
+    })
+    .select("id")
+    .single();
+  if (campErr || !campus) return;
+  // Set campus_id on all existing classes for this school
+  await sb
+    .from("classes")
+    .update({ campus_id: campus.id })
+    .eq("school_id", schoolId)
+    .is("campus_id", null);
+}
+
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
   const key = process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "";
@@ -52,6 +95,9 @@ export const approveSchoolServer = createServerFn({ method: "POST" })
     // Seed default Nigerian class structure (Creche → SS 3) for this school.
     // Idempotent — skips classes that already exist by name.
     await seedDefaultClasses(data.schoolId);
+
+    // Ensure a Main Campus exists and all classes have campus_id set.
+    await ensureMainCampus(data.schoolId);
 
     return { ok: true };
   });

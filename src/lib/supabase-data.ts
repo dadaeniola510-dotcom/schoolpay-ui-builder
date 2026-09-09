@@ -1000,3 +1000,37 @@ export async function linkPupilToParent(
   if (updateError) return { ok: false, error: updateError.message };
   return { ok: true, pupil: pupil as PupilRow };
 }
+
+/* ------------------------------------------------------------------ */
+/* Campuses (multi-campus management)                                 */
+/* ------------------------------------------------------------------ */
+
+export type CampusRow = {
+  id: string;
+  school_id: string;
+  name: string;
+  address: string | null;
+  campus_code: string;
+  is_main_campus: boolean;
+  archived_at: string | null;
+  created_at: string;
+};
+
+/** Fetches non-archived campuses for a school (browser client, subject to RLS). */
+export function useCampuses(schoolId: string | null) {
+  return useAsync(async () => {
+    if (!schoolId) return [];
+    const sb = getSupabase();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from("campuses")
+      .select("*")
+      .eq("school_id", schoolId)
+      .is("archived_at", null)
+      .order("is_main_campus", { ascending: false })
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as CampusRow[];
+  }, [schoolId]);
+}
+

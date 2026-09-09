@@ -31,6 +31,7 @@ export type AuthSession = {
   name: string;
   email: string;
   schoolId: string | null;
+  campusId: string | null;
   userId: string;
 } | null;
 
@@ -95,13 +96,13 @@ async function resolveSession(
   // that has school_id set, not just take the first one (.limit(1) was
   // non-deterministic and sometimes picked the null row).
   const [roleRes, profileRes] = await Promise.all([
-    sb.from("user_roles").select("role,school_id").eq("user_id", userId),
+    sb.from("user_roles").select("*").eq("user_id", userId),
     sb.from("profiles").select("full_name,school_id").eq("id", userId).limit(1),
   ]);
 
   const roleRows = roleRes.data ?? [];
   // Prefer a row with a non-null school_id; fall back to the first row.
-  const roleRow = roleRows.find((r) => r.school_id) ?? roleRows[0];
+  const roleRow: any = roleRows.find((r: any) => r.school_id) ?? roleRows[0];
   const profileRow = profileRes.data?.[0];
 
   // Final fallback: user_metadata.school_id (set during invite). The DB
@@ -114,6 +115,7 @@ async function resolveSession(
     name: profileRow?.full_name ?? email,
     email,
     schoolId: roleRow?.school_id ?? profileRow?.school_id ?? metaSchoolId ?? null,
+    campusId: roleRow?.campus_id ?? null,
     userId,
   };
 }

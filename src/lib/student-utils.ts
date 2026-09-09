@@ -18,9 +18,10 @@ export function syntheticEmailFor(admissionNo: string): string {
   return `${local}@${STUDENT_EMAIL_DOMAIN}`;
 }
 
-/** Returns true if the identifier looks like a Student ID (SPL/YY/NNNN). */
+/** Returns true if the identifier looks like a Student ID.
+ * Accepts single-campus format SPL/YY/NNNN and multi-campus SPL/CAMPUS/YY/NNNN. */
 export function isStudentId(identifier: string): boolean {
-  return /^SPL\/\d{2}\/\d{4}$/i.test(identifier.trim());
+  return /^SPL\/([A-Z0-9]+\/)?\d{2}\/\d{4}$/i.test(identifier.trim());
 }
 
 /**

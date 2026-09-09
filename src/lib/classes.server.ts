@@ -28,6 +28,7 @@ export type SeedClassesResult =
 /**
  * Seeds default classes for a school. Returns the number of rows inserted
  * (0 if all already existed). Safe to call repeatedly.
+ * Sets campus_id to the school's Main Campus if the column exists.
  */
 export async function seedDefaultClasses(schoolId: string): Promise<SeedClassesResult> {
   const sb = svcClient();
@@ -44,10 +45,22 @@ export async function seedDefaultClasses(schoolId: string): Promise<SeedClassesR
 
   if (toInsert.length === 0) return { ok: true, inserted: 0 };
 
-  const rows = toInsert.map((c, i) => ({
+  // Look up the school's Main Campus (may not exist if migration not applied yet)
+  let campusId: string | null = null;
+  const { data: campus } = await sb
+    .from("campuses")
+    .select("id")
+    .eq("school_id", schoolId)
+    .eq("is_main_campus", true)
+    .is("archived_at", null)
+    .maybeSingle();
+  if (campus) campusId = campus.id;
+
+  const rows = toInsert.map((c) => ({
     school_id: schoolId,
     name: c.name,
     level: c.level,
+    campus_id: campusId,
     // teacher_id is null — assigned later by the principal
   }));
 

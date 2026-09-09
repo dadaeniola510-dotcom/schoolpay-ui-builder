@@ -16,6 +16,7 @@ export type AuthUser = {
   email: string;
   role: string;
   schoolId: string | null;
+  campusId: string | null;
 };
 
 export type AuthResult =
@@ -111,12 +112,17 @@ export async function requireAuth(): Promise<AuthResult> {
   // Fetch all role rows — a DB trigger may create one with school_id=null
   // before the invite-acceptance code sets the real school_id. Prefer the
   // row that has school_id set.
-  const { data: roleRows } = await sb
+  // Select all columns — campus_id may not exist if migration 0010 isn't applied yet.
+  const { data: roleRows, error: roleErr } = await sb
     .from("user_roles")
-    .select("role, school_id")
+    .select("*")
     .eq("user_id", userId);
 
-  const roleRow = (roleRows ?? []).find((r) => r.school_id) ?? (roleRows ?? [])[0];
+  if (roleErr) {
+    return { ok: false, error: "Failed to fetch user role." };
+  }
+
+  const roleRow = (roleRows ?? []).find((r: any) => r.school_id) ?? (roleRows ?? [])[0];
 
   if (!roleRow) {
     return { ok: false, error: "No role assigned to this account." };
@@ -129,6 +135,7 @@ export async function requireAuth(): Promise<AuthResult> {
       email,
       role: roleRow.role,
       schoolId: roleRow.school_id ?? metaSchoolId,
+      campusId: (roleRow as any).campus_id ?? null,
     },
   };
 }
