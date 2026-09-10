@@ -48,6 +48,7 @@ import { Route as ParentSettingsRouteImport } from './routes/parent.settings'
 import { Route as PrincipalIndexRouteImport } from './routes/principal.index'
 import { Route as PrincipalAdmissionsRouteImport } from './routes/principal.admissions'
 import { Route as PrincipalCalendarRouteImport } from './routes/principal.calendar'
+import { Route as PrincipalClassesRouteImport } from './routes/principal.classes'
 import { Route as PrincipalCommunicationSettingsRouteImport } from './routes/principal.communication-settings'
 import { Route as PrincipalCustomDomainRouteImport } from './routes/principal.custom-domain'
 import { Route as PrincipalFeeOverridesRouteImport } from './routes/principal.fee-overrides'
@@ -83,6 +84,7 @@ import { Route as TeacherScoresRouteImport } from './routes/teacher.scores'
 import { Route as TeacherSettingsRouteImport } from './routes/teacher.settings'
 import { Route as DashboardOwnerIndexRouteImport } from './routes/dashboard.owner.index'
 import { Route as DashboardOwnerCampusesRouteImport } from './routes/dashboard.owner.campuses'
+import { Route as DashboardOwnerClassesRouteImport } from './routes/dashboard.owner.classes'
 import { Route as DashboardOwnerReportsRouteImport } from './routes/dashboard.owner.reports'
 import { Route as DashboardOwnerStaffRouteImport } from './routes/dashboard.owner.staff'
 import { Route as DashboardOwnerSubscriptionPaymentRouteImport } from './routes/dashboard.owner.subscription-payment'
@@ -283,6 +285,11 @@ const PrincipalCalendarRoute = PrincipalCalendarRouteImport.update({
   path: '/calendar',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalClassesRoute = PrincipalClassesRouteImport.update({
+  id: '/classes',
+  path: '/classes',
+  getParentRoute: () => PrincipalRoute,
+} as any)
 const PrincipalCommunicationSettingsRoute =
   PrincipalCommunicationSettingsRouteImport.update({
     id: '/communication-settings',
@@ -461,6 +468,11 @@ const DashboardOwnerCampusesRoute = DashboardOwnerCampusesRouteImport.update({
   path: '/campuses',
   getParentRoute: () => DashboardOwnerRoute,
 } as any)
+const DashboardOwnerClassesRoute = DashboardOwnerClassesRouteImport.update({
+  id: '/classes',
+  path: '/classes',
+  getParentRoute: () => DashboardOwnerRoute,
+} as any)
 const DashboardOwnerReportsRoute = DashboardOwnerReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -514,6 +526,7 @@ export interface FileRoutesByFullPath {
   '/parent/settings': typeof ParentSettingsRoute
   '/principal/admissions': typeof PrincipalAdmissionsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
+  '/principal/classes': typeof PrincipalClassesRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
@@ -552,6 +565,7 @@ export interface FileRoutesByFullPath {
   '/student/': typeof StudentIndexRoute
   '/teacher/': typeof TeacherIndexRoute
   '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
+  '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
@@ -586,6 +600,7 @@ export interface FileRoutesByTo {
   '/parent/settings': typeof ParentSettingsRoute
   '/principal/admissions': typeof PrincipalAdmissionsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
+  '/principal/classes': typeof PrincipalClassesRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
@@ -624,6 +639,7 @@ export interface FileRoutesByTo {
   '/student': typeof StudentIndexRoute
   '/teacher': typeof TeacherIndexRoute
   '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
+  '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
@@ -666,6 +682,7 @@ export interface FileRoutesById {
   '/parent/settings': typeof ParentSettingsRoute
   '/principal/admissions': typeof PrincipalAdmissionsRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
+  '/principal/classes': typeof PrincipalClassesRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
@@ -704,6 +721,7 @@ export interface FileRoutesById {
   '/student/': typeof StudentIndexRoute
   '/teacher/': typeof TeacherIndexRoute
   '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
+  '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
@@ -747,6 +765,7 @@ export interface FileRouteTypes {
     | '/parent/settings'
     | '/principal/admissions'
     | '/principal/calendar'
+    | '/principal/classes'
     | '/principal/communication-settings'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
@@ -785,6 +804,7 @@ export interface FileRouteTypes {
     | '/student/'
     | '/teacher/'
     | '/dashboard/owner/campuses'
+    | '/dashboard/owner/classes'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
@@ -819,6 +839,7 @@ export interface FileRouteTypes {
     | '/parent/settings'
     | '/principal/admissions'
     | '/principal/calendar'
+    | '/principal/classes'
     | '/principal/communication-settings'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
@@ -857,6 +878,7 @@ export interface FileRouteTypes {
     | '/student'
     | '/teacher'
     | '/dashboard/owner/campuses'
+    | '/dashboard/owner/classes'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
@@ -898,6 +920,7 @@ export interface FileRouteTypes {
     | '/parent/settings'
     | '/principal/admissions'
     | '/principal/calendar'
+    | '/principal/classes'
     | '/principal/communication-settings'
     | '/principal/custom-domain'
     | '/principal/fee-overrides'
@@ -936,6 +959,7 @@ export interface FileRouteTypes {
     | '/student/'
     | '/teacher/'
     | '/dashboard/owner/campuses'
+    | '/dashboard/owner/classes'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
@@ -1237,6 +1261,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalCalendarRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/principal/classes': {
+      id: '/principal/classes'
+      path: '/classes'
+      fullPath: '/principal/classes'
+      preLoaderRoute: typeof PrincipalClassesRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
     '/principal/communication-settings': {
       id: '/principal/communication-settings'
       path: '/communication-settings'
@@ -1482,6 +1513,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOwnerCampusesRouteImport
       parentRoute: typeof DashboardOwnerRoute
     }
+    '/dashboard/owner/classes': {
+      id: '/dashboard/owner/classes'
+      path: '/classes'
+      fullPath: '/dashboard/owner/classes'
+      preLoaderRoute: typeof DashboardOwnerClassesRouteImport
+      parentRoute: typeof DashboardOwnerRoute
+    }
     '/dashboard/owner/reports': {
       id: '/dashboard/owner/reports'
       path: '/reports'
@@ -1577,6 +1615,7 @@ const ParentRouteWithChildren =
 interface PrincipalRouteChildren {
   PrincipalAdmissionsRoute: typeof PrincipalAdmissionsRoute
   PrincipalCalendarRoute: typeof PrincipalCalendarRoute
+  PrincipalClassesRoute: typeof PrincipalClassesRoute
   PrincipalCommunicationSettingsRoute: typeof PrincipalCommunicationSettingsRoute
   PrincipalCustomDomainRoute: typeof PrincipalCustomDomainRoute
   PrincipalFeeOverridesRoute: typeof PrincipalFeeOverridesRoute
@@ -1599,6 +1638,7 @@ interface PrincipalRouteChildren {
 const PrincipalRouteChildren: PrincipalRouteChildren = {
   PrincipalAdmissionsRoute: PrincipalAdmissionsRoute,
   PrincipalCalendarRoute: PrincipalCalendarRoute,
+  PrincipalClassesRoute: PrincipalClassesRoute,
   PrincipalCommunicationSettingsRoute: PrincipalCommunicationSettingsRoute,
   PrincipalCustomDomainRoute: PrincipalCustomDomainRoute,
   PrincipalFeeOverridesRoute: PrincipalFeeOverridesRoute,
@@ -1672,6 +1712,7 @@ const TeacherRouteWithChildren =
 
 interface DashboardOwnerRouteChildren {
   DashboardOwnerCampusesRoute: typeof DashboardOwnerCampusesRoute
+  DashboardOwnerClassesRoute: typeof DashboardOwnerClassesRoute
   DashboardOwnerReportsRoute: typeof DashboardOwnerReportsRoute
   DashboardOwnerStaffRoute: typeof DashboardOwnerStaffRoute
   DashboardOwnerSubscriptionPaymentRoute: typeof DashboardOwnerSubscriptionPaymentRoute
@@ -1680,6 +1721,7 @@ interface DashboardOwnerRouteChildren {
 
 const DashboardOwnerRouteChildren: DashboardOwnerRouteChildren = {
   DashboardOwnerCampusesRoute: DashboardOwnerCampusesRoute,
+  DashboardOwnerClassesRoute: DashboardOwnerClassesRoute,
   DashboardOwnerReportsRoute: DashboardOwnerReportsRoute,
   DashboardOwnerStaffRoute: DashboardOwnerStaffRoute,
   DashboardOwnerSubscriptionPaymentRoute:

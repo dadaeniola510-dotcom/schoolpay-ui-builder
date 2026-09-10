@@ -18,6 +18,7 @@ import {
   BookOpen,
   MessageSquare,
   MessageCircle,
+  School,
 } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
@@ -37,6 +38,7 @@ const nav: NavItem[] = [
   { label: "Homepage", to: "/principal/homepage", icon: Palette },
   { label: "Teachers", to: "/principal/teachers", icon: Users },
   { label: "Subjects", to: "/principal/subjects", icon: BookOpen },
+  { label: "Classes", to: "/principal/classes", icon: School },
   { label: "Finance Staff", to: "/principal/finance-staff", icon: Wallet },
   { label: "Fee Structures", to: "/principal/fee-structures", icon: ListChecks },
   { label: "Fee Overrides", to: "/principal/fee-overrides", icon: ShieldQuestion },

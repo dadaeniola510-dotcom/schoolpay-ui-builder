@@ -103,6 +103,44 @@ Homework draft/publish test result (2026-09-09): a draft "Draft Visibility Test"
 (Creche) — student-view (the exact `published=true` client query) returned 0
 rows; after publishing it returned 1. Draft visibility is enforced client-side.
 
+## Multi-Campus Management (Stage 1, VERIFIED 2026-09-10)
+
+Migration `supabase/migrations/0010_multi_campus.sql` adds `campuses` table +
+`campus_id` columns on `classes`, `user_roles`, `pupils`. RLS policies scope
+staff reads/writes by campus: `ur.role = 'owner' OR ur.campus_id IS NULL OR
+ur.campus_id = <row>.campus_id`. Owners are always school-wide.
+
+**Campus management:** Owner-only, at `/dashboard/owner/campuses`. Create /
+edit / archive (soft delete via `archived_at`). Server functions in
+`src/lib/campus.server.ts`.
+
+**Class management (NEW):** Owner + Principal, at `/dashboard/owner/classes`
+and `/principal/classes`. Shared component `ClassesManager.tsx`. Create,
+rename (inline edit), and archive (soft delete). Server functions in
+`src/lib/classes-management.server.ts`. Campus selector hidden for
+campus-assigned principals (class auto-created on their campus); shown for
+owners when 2+ campuses exist.
+
+**Archive approach:** Classes use `level = 'archived'` for soft delete (not a
+separate `archived_at` column — the sandbox can't resolve the Supabase DB
+host for DDL). `useClasses` filters with `.or("level.is.null,level.neq.archived")`.
+Migration `0012_classes_archived_at.sql` documents the upgrade path to a
+proper `archived_at` column when DB access is available.
+
+**Student ID format:** `generateAdmissionNumber()` in `src/lib/campus-utils.ts`.
+Single-campus: `SPL/YY/NNNN`. Multi-campus: `SPL/CAMPUS_CODE/YY/NNNN`.
+Verified: teacher on Main Campus → `SPL/MAIN/26/3679`; teacher on Test Campus 3
+→ `SPL/TESTCAMP/26/3139`.
+
+**Test accounts (b44test school, `02e4c3d2-b809-4505-81ea-fcd3fd6c17c8`):**
+- Owner: `owner-1788390169164@b44test.edu` / `Test1234!`
+- Principal (Test Campus 3): `principal-wa-test@b44test.edu` / `Test1234!`
+- Teacher: `teacher-1788390170509@b44test.edu` / `Test1234!`
+- 3 campuses: Main (MAIN), Annex (ANNEX), Test Campus 3 (TESTCAMP)
+- NOTE: Owner and teacher passwords were reset via Supabase admin API after
+  a transient auth DB error (400 "invalid_credentials" + 500 on admin user
+  lookup). Not a code issue — no app code path resets teacher passwords.
+
 ## Key architecture notes
 
 - All privileged server functions in `src/lib/*.server.ts` call `requireAuth()` /

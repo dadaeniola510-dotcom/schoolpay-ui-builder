@@ -584,6 +584,7 @@ export function useClasses(schoolId: string | null | undefined): AsyncState<Clas
       .from("classes")
       .select("*")
       .eq("school_id", schoolId)
+      .or("level.is.null,level.neq.archived")
       .order("name", { ascending: true });
     if (error) throw error;
     return (data ?? []) as ClassRow[];
