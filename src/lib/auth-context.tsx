@@ -1,0 +1,378 @@
+/**
+ * Real Supabase-backed auth context.
+ *
+ * Replaces the in-memory session from AppStateProvider for authentication:
+ *   - Restores session from Supabase on mount (survives page reloads / SSR)
+ *   - Resolves role via the `user_roles` table + profile via `profiles`
+ *   - Provides signIn / signInStaff / signOut / signUpParent backed by Supabase Auth
+ *
+ * The rest of AppStateProvider (data CRUD) still runs on in-memory mock data
+ * and will be migrated incrementally. Components that need the real session
+ * should use `useAuth()`; the `RoleGuard` has been updated to use this.
+ */
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+
+import { getSupabase, isSupabaseConfigured } from "./supabase";
+import { acceptInviteServer, completePrincipalInviteServer } from "./invite.server";
+import { signUpParentServer } from "./student.server";
+import { isStudentId, syntheticEmailFor } from "./student-utils";
+import type { Role } from "./app-state";
+
+export type AuthSession = {
+  role: Role;
+  name: string;
+  email: string;
+  schoolId: string | null;
+  campusId: string | null;
+  userId: string;
+} | null;
+
+type AuthResult =
+  | { ok: true; role: Role }
+  | { ok: false; error: string };
+
+type AuthContextValue = {
+  session: AuthSession;
+  loading: boolean;
+  signIn: (email: string, password: string) => Promise<AuthResult>;
+  signInStaff: (email: string, password: string) => Promise<AuthResult>;
+  signUpParent: (
+    name: string,
+    email: string,
+    password: string,
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  signUpWithInvite: (
+    name: string,
+    email: string,
+    password: string,
+    role: Role,
+    schoolId: string | null,
+  ) => Promise<AuthResult>;
+  completeInviteWithSession: (password: string) => Promise<AuthResult>;
+  signOut: () => Promise<void>;
+};
+
+const Ctx = createContext<AuthContextValue | null>(null);
+
+/**
+ * Module-level session cache. Survives across route navigations within the
+ * same SPA session so we don't re-fetch user_roles + profiles (~600ms of
+ * Supabase round-trips) on every page mount. Cleared on sign-out or when
+ * the auth user changes.
+ */
+let cachedSession: AuthSession = null;
+let cachedUserId: string | null = null;
+
+/** Staff-only roles for platform admin sign-in. */
+const STAFF_ROLES: Role[] = ["admin", "super_admin"];
+
+/** Maps a Supabase role string to our internal Role type. */
+function normalizeRole(r: string | null | undefined): Role {
+  if (!r) return "parent";
+  // DB uses "finance" for finance_staff
+  if (r === "finance") return "finance_staff";
+  return r as Role;
+}
+
+async function resolveSession(
+  userId: string,
+  email: string,
+  userMeta?: Record<string, unknown> | null,
+): Promise<AuthSession> {
+  const sb = getSupabase();
+  if (!sb) return null;
+
+  // Fetch ALL role rows + profile in parallel. A DB trigger may create a
+  // user_roles row with school_id=null before the invite-acceptance code
+  // inserts/updates one with the real school_id. We must prefer the row
+  // that has school_id set, not just take the first one (.limit(1) was
+  // non-deterministic and sometimes picked the null row).
+  const [roleRes, profileRes] = await Promise.all([
+    sb.from("user_roles").select("*").eq("user_id", userId),
+    sb.from("profiles").select("full_name,school_id").eq("id", userId).limit(1),
+  ]);
+
+  const roleRows = roleRes.data ?? [];
+  // Prefer a row with a non-null school_id; fall back to the first row.
+  const roleRow: any = roleRows.find((r: any) => r.school_id) ?? roleRows[0];
+  const profileRow = profileRes.data?.[0];
+
+  // Final fallback: user_metadata.school_id (set during invite). The DB
+  // trigger may have created a user_roles row with school_id=null and the
+  // invite-acceptance UPDATE/INSERT may not have run yet (or failed).
+  const metaSchoolId = (userMeta?.["school_id"] as string) ?? null;
+
+  return {
+    role: normalizeRole(roleRow?.role),
+    name: profileRow?.full_name ?? email,
+    email,
+    schoolId: roleRow?.school_id ?? profileRow?.school_id ?? metaSchoolId ?? null,
+    campusId: roleRow?.campus_id ?? null,
+    userId,
+  };
+}
+
+/**
+ * Cached wrapper around resolveSession. Returns the cached session if the
+ * user hasn't changed, avoiding 2 Supabase queries (~600ms) on every page
+ * navigation. The cache is module-level (survives route changes) and cleared
+ * on sign-out or when the auth user changes.
+ */
+async function resolveSessionCached(
+  userId: string,
+  email: string,
+  userMeta?: Record<string, unknown> | null,
+): Promise<AuthSession> {
+  if (cachedSession && cachedUserId === userId) {
+    return cachedSession;
+  }
+  const resolved = await resolveSession(userId, email, userMeta);
+  cachedSession = resolved;
+  cachedUserId = userId;
+  return resolved;
+}
+
+/**
+ * Mirrors the Supabase access token into a cookie so server functions
+ * (same-origin POSTs) can authenticate the caller. supabase-js stores the
+ * session in localStorage, which the server cannot read.
+ */
+function syncAuthCookie(token: string | null | undefined) {
+  if (typeof document === "undefined") return;
+  if (token) {
+    document.cookie = `spl-auth-token=${token}; path=/; SameSite=Lax; max-age=3600`;
+  } else {
+    document.cookie = "spl-auth-token=; path=/; SameSite=Lax; max-age=0";
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<AuthSession>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Restore session on mount + listen for auth changes
+  useEffect(() => {
+    const sb = getSupabase();
+    if (!sb) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    // Restore existing session
+    sb.auth.getSession().then(async ({ data }) => {
+      if (cancelled) return;
+      syncAuthCookie(data.session?.access_token);
+      const user = data.session?.user;
+      if (user) {
+        const resolved = await resolveSessionCached(user.id, user.email ?? "", user.user_metadata);
+        if (!cancelled) setSession(resolved);
+      } else {
+        cachedSession = null;
+        cachedUserId = null;
+      }
+      if (!cancelled) setLoading(false);
+    }).catch(() => {
+      if (!cancelled) setLoading(false);
+    });
+
+    // Listen for future changes (sign-in / sign-out / token refresh).
+    // Skip INITIAL_SESSION — already handled by getSession() above, so
+    // resolving it again would fire duplicate user_roles/profiles queries.
+    const { data: listener } = sb.auth.onAuthStateChange(async (event, sbSession) => {
+      if (event === "INITIAL_SESSION") return;
+      syncAuthCookie(sbSession?.access_token);
+      const user = sbSession?.user;
+      if (!user) {
+        cachedSession = null;
+        cachedUserId = null;
+        setSession(null);
+        return;
+      }
+      // Skip re-resolving if the user matches the cache (e.g. TOKEN_REFRESHED,
+      // SIGNED_IN after signIn callback already resolved). Only re-resolve
+      // when the user changed or the cache was cleared.
+      if (cachedSession && cachedUserId === user.id) return;
+      const resolved = await resolveSessionCached(user.id, user.email ?? "", user.user_metadata);
+      if (!cancelled) setSession(resolved);
+    });
+
+    return () => {
+      cancelled = true;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Authentication is not configured." };
+
+    // If the identifier looks like a Student ID (SPL/YY/NNNN), convert it
+    // to the synthetic email before calling Supabase auth.
+    let authEmail = email.trim();
+    if (isStudentId(authEmail)) {
+      authEmail = syntheticEmailFor(authEmail);
+    }
+
+    const { data, error } = await sb.auth.signInWithPassword({ email: authEmail, password });
+    if (error) return { ok: false, error: error.message };
+
+    const user = data.user;
+    if (!user) return { ok: false, error: "Sign-in failed." };
+
+    const resolved = await resolveSessionCached(user.id, user.email ?? email, user.user_metadata);
+    setSession(resolved);
+    if (!resolved) return { ok: false, error: "Could not resolve your account." };
+    return { ok: true, role: resolved.role };
+  }, []);
+
+  const signInStaff = useCallback(async (email: string, password: string): Promise<AuthResult> => {
+    const sb = getSupabase();
+    if (!sb) return { ok: false, error: "Authentication is not configured." };
+
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) return { ok: false, error: error.message };
+
+    const user = data.user;
+    if (!user) return { ok: false, error: "Sign-in failed." };
+
+    const resolved = await resolveSessionCached(user.id, user.email ?? email, user.user_metadata);
+    setSession(resolved);
+    if (!resolved) return { ok: false, error: "Could not resolve your account." };
+    if (!STAFF_ROLES.includes(resolved.role))
+      return { ok: false, error: "This sign-in is for platform staff only." };
+    return { ok: true, role: resolved.role };
+  }, []);
+
+  const signUpParent = useCallback(
+    async (name: string, email: string, password: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+      const sb = getSupabase();
+      if (!sb) return { ok: false, error: "Authentication is not configured." };
+
+      // Use server function: creates user auto-confirmed (no confirmation email),
+      // writes user_roles + profiles with service role (bypasses RLS).
+      const result = await signUpParentServer({
+        data: { name, email, password },
+      });
+      if (!result.ok) return { ok: false, error: result.error };
+
+      // Sign in immediately — account is already confirmed
+      const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
+      if (signInError) return { ok: false, error: signInError.message };
+
+      const resolved = await resolveSessionCached(result.userId, email);
+      setSession(resolved);
+      return { ok: true };
+    },
+    [],
+  );
+
+  const signUpWithInvite = useCallback(
+    async (
+      name: string,
+      email: string,
+      password: string,
+      role: Role,
+      schoolId: string | null,
+    ): Promise<AuthResult> => {
+      const sb = getSupabase();
+      if (!sb) return { ok: false, error: "Authentication is not configured." };
+      if (!schoolId) return { ok: false, error: "Invalid invite — no school specified." };
+
+      // Use server function: creates user auto-confirmed (no email sent),
+      // writes user_roles + profiles with service role (bypasses RLS).
+      const result = await acceptInviteServer({
+        data: { name, email, password, role, schoolId },
+      });
+      if (!result.ok) return { ok: false, error: result.error };
+
+      // Sign in with the newly created credentials
+      const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
+      if (signInError) return { ok: false, error: signInError.message };
+
+      const resolved = await resolveSessionCached(result.userId, email);
+      if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
+        const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
+        setSession(fallback);
+        return { ok: true, role };
+      }
+      setSession(resolved);
+      if (!resolved) return { ok: false, error: "Could not resolve your account." };
+      return { ok: true, role: resolved.role };
+    },
+    [],
+  );
+
+  const completeInviteWithSession = useCallback(
+    async (password: string): Promise<AuthResult> => {
+      const sb = getSupabase();
+      if (!sb) return { ok: false, error: "Authentication is not configured." };
+
+      const { data: userData } = await sb.auth.getUser();
+      const user = userData.user;
+      if (!user)
+        return { ok: false, error: "No active session. Please use the link from your invite email." };
+
+      const meta = user.user_metadata ?? {};
+      const role: Role = meta["role"] === "principal" ? "principal" : "parent";
+      const schoolId: string | null = meta["school_id"] ?? null;
+      const name: string = meta["full_name"] ?? user.email ?? "";
+
+      // Use server function: sets password + writes user_roles/profiles
+      // with service role key (bypasses RLS). This ensures the principal
+      // shows up on the owner dashboard immediately after acceptance.
+      const result = await completePrincipalInviteServer({
+        data: {
+          userId: user.id,
+          password,
+          name,
+          email: user.email ?? "",
+          schoolId: schoolId ?? "",
+        },
+      });
+      if (!result.ok) return { ok: false, error: result.error };
+
+      const resolved = await resolveSessionCached(user.id, user.email ?? "", user.user_metadata);
+      if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
+        const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
+        setSession(fallback);
+        return { ok: true, role };
+      }
+      setSession(resolved);
+      if (!resolved) return { ok: false, error: "Could not resolve your account." };
+      return { ok: true, role: resolved.role };
+    },
+    [],
+  );
+
+  const signOut = useCallback(async () => {
+    const sb = getSupabase();
+    if (sb) await sb.auth.signOut();
+    cachedSession = null;
+    cachedUserId = null;
+    setSession(null);
+  }, []);
+
+  return (
+    <Ctx.Provider value={{ session, loading, signIn, signInStaff, signUpParent, signUpWithInvite, completeInviteWithSession, signOut }}>
+      {children}
+    </Ctx.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(Ctx);
+  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
+  return ctx;
+}
+
+export { isSupabaseConfigured };

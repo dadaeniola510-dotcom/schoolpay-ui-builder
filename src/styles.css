@@ -5,8 +5,16 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * SchoolPay Lite design system.
+ * SchoolPay Lite — unified design system.
  * Institutional, private-bank-grade. All colors in oklch.
+ *
+ * This file was consolidated from six independently-built Lovable projects.
+ * Each project's components used a different naming convention for the same
+ * six brand colors (e.g. --navy, --ink-navy, and --ink all referred to the
+ * same #12213B). Rather than rewrite every component's className, every
+ * naming convention encountered is aliased here to one canonical set of
+ * values, so no visual output changes and no component files needed edits
+ * beyond resolving direct file-path collisions (see MERGE_NOTES.md).
  *
  * Palette source of truth:
  *   ink-navy      #12213B
@@ -25,10 +33,6 @@
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-3xl: calc(var(--radius) + 12px);
   --radius-4xl: calc(var(--radius) + 16px);
-
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -50,20 +54,6 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-ring-offset-background: var(--background);
-
-  --color-navy: var(--navy);
-  --color-navy-foreground: var(--navy-foreground);
-  --color-navy-muted: var(--navy-muted);
-  --color-parchment: var(--parchment);
-  --color-gold: var(--gold);
-  --color-gold-foreground: var(--gold-foreground);
-  --color-gold-soft: var(--gold-soft);
-  --color-emerald: var(--emerald);
-  --color-emerald-foreground: var(--emerald-foreground);
-  --color-emerald-soft: var(--emerald-soft);
-  --color-slate: var(--slate);
-  --color-hairline: var(--hairline);
-
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -78,81 +68,112 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --shadow-card: 0 1px 2px oklch(0.24 0.05 262 / 0.05), 0 8px 24px -12px oklch(0.24 0.05 262 / 0.12);
-  --shadow-lift: 0 2px 4px oklch(0.24 0.05 262 / 0.06), 0 18px 36px -16px oklch(0.24 0.05 262 / 0.2);
-  --shadow-seal: 0 10px 30px -12px oklch(0.66 0.09 74 / 0.55);
+  /* ---- Brand aliases (union of all naming conventions found) ---- */
+  --color-navy: var(--ink-navy);
+  --color-navy-soft: var(--ink-navy-soft);
+  --color-navy-foreground: var(--ink-navy-foreground);
+  --color-navy-muted: var(--slate);
+  --color-ink: var(--ink-navy);
+  --color-ink-navy: var(--ink-navy);
+  --color-ink-navy-soft: var(--ink-navy-soft);
+
+  --color-gold: var(--brass-gold);
+  --color-gold-foreground: var(--ink-navy);
+  --color-gold-soft: var(--brass-gold-soft);
+  --color-brass: var(--brass-gold);
+  --color-brass-gold: var(--brass-gold);
+  --color-brass-soft: var(--brass-gold-soft);
+  --color-brass-gold-soft: var(--brass-gold-soft);
+
+  --color-emerald: var(--deep-emerald);
+  --color-emerald-deep: var(--deep-emerald);
+  --color-deep-emerald: var(--deep-emerald);
+  --color-emerald-foreground: var(--pure-white);
+  --color-emerald-soft: var(--deep-emerald-soft);
+
+  --color-slate: var(--slate);
+  --color-slate-muted: var(--slate);
+
+  --color-parchment: var(--parchment);
+  --color-parchment-deep: var(--parchment-deep);
+  --color-pure-white: var(--pure-white);
+  --color-hairline: var(--hairline);
+
+  --font-display: var(--font-display);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-lift: var(--shadow-lift);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-seal: var(--shadow-seal);
 }
 
 :root {
   --radius: 0.875rem;
 
-  --navy: oklch(0.253 0.045 262.3);
-  --navy-foreground: oklch(0.975 0.008 85);
-  --navy-muted: oklch(0.34 0.04 262);
+  /* Canonical brand values — single source of truth */
+  --ink-navy: oklch(0.253 0.049 265.5);
+  --ink-navy-soft: oklch(0.32 0.045 265.5);
+  --ink-navy-foreground: oklch(0.975 0.008 85);
   --parchment: oklch(0.964 0.014 88.5);
-  --gold: oklch(0.679 0.078 74.5);
-  --gold-foreground: oklch(0.22 0.04 262);
-  --gold-soft: oklch(0.93 0.035 82);
-  --emerald: oklch(0.372 0.063 158.5);
-  --emerald-foreground: oklch(0.975 0.008 85);
-  --emerald-soft: oklch(0.925 0.032 158);
-  --slate: oklch(0.505 0.021 256.5);
-  --hairline: oklch(0.888 0.011 85);
+  --parchment-deep: oklch(0.932 0.023 89.5);
+  --brass-gold: oklch(0.679 0.078 74.5);
+  --brass-gold-soft: oklch(0.93 0.035 82);
+  --deep-emerald: oklch(0.372 0.063 158.5);
+  --deep-emerald-soft: oklch(0.9 0.04 158.5);
+  --slate: oklch(0.494 0.021 259);
+  --pure-white: oklch(1 0 0);
+  --hairline: oklch(0.494 0.021 259 / 18%);
+
+  /* Bare aliases: a few components (e.g. the base admin/owner/principal/
+     finance VerifiedBadge) reference these directly via inline var(--x),
+     not through Tailwind classes, so they need a raw :root definition too. */
+  --navy: var(--ink-navy);
+  --gold: var(--brass-gold);
+  --emerald: var(--deep-emerald);
 
   --background: var(--parchment);
-  --foreground: var(--navy);
-  --card: oklch(1 0 0);
-  --card-foreground: var(--navy);
-  --popover: oklch(1 0 0);
-  --popover-foreground: var(--navy);
-  --primary: var(--navy);
-  --primary-foreground: var(--navy-foreground);
-  --secondary: oklch(0.938 0.014 88);
-  --secondary-foreground: var(--navy);
-  --muted: oklch(0.945 0.011 88);
+  --foreground: var(--ink-navy);
+  --card: var(--pure-white);
+  --card-foreground: var(--ink-navy);
+  --popover: var(--pure-white);
+  --popover-foreground: var(--ink-navy);
+  --primary: var(--ink-navy);
+  --primary-foreground: oklch(0.98 0.008 89.5);
+  --secondary: var(--parchment-deep);
+  --secondary-foreground: var(--ink-navy);
+  --muted: var(--parchment-deep);
   --muted-foreground: var(--slate);
-  --accent: var(--gold);
-  --accent-foreground: var(--gold-foreground);
-  --destructive: oklch(0.512 0.16 25.5);
-  --destructive-foreground: oklch(0.98 0.008 85);
+  --accent: var(--brass-gold);
+  --accent-foreground: oklch(0.99 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.98 0.01 89);
   --border: var(--hairline);
-  --input: oklch(0.87 0.012 85);
-  --ring: var(--gold);
+  --input: var(--hairline);
+  --ring: var(--brass-gold);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: var(--ink-navy);
+  --sidebar-foreground: oklch(0.96 0.01 89);
+  --sidebar-primary: var(--brass-gold);
+  --sidebar-primary-foreground: var(--ink-navy);
+  --sidebar-accent: var(--ink-navy-soft);
+  --sidebar-accent-foreground: oklch(0.96 0.01 89);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: var(--brass-gold);
 
-  --chart-1: oklch(0.253 0.045 262.3);
-  --chart-2: oklch(0.679 0.078 74.5);
-  --chart-3: oklch(0.372 0.063 158.5);
-  --chart-4: oklch(0.505 0.021 256.5);
-  --chart-5: oklch(0.79 0.06 74);
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --sidebar: var(--navy);
-  --sidebar-foreground: var(--navy-foreground);
-  --sidebar-primary: var(--gold);
-  --sidebar-primary-foreground: var(--gold-foreground);
-  --sidebar-accent: oklch(0.31 0.042 262);
-  --sidebar-accent-foreground: var(--navy-foreground);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: var(--gold);
-}
-
-.dark {
-  --background: oklch(0.19 0.035 262);
-  --foreground: oklch(0.965 0.012 85);
-  --card: oklch(0.253 0.045 262.3);
-  --card-foreground: oklch(0.965 0.012 85);
-  --popover: oklch(0.253 0.045 262.3);
-  --popover-foreground: oklch(0.965 0.012 85);
-  --primary: var(--gold);
-  --primary-foreground: var(--gold-foreground);
-  --secondary: oklch(0.31 0.042 262);
-  --secondary-foreground: oklch(0.965 0.012 85);
-  --muted: oklch(0.31 0.042 262);
-  --muted-foreground: oklch(0.75 0.02 256);
-  --accent: var(--gold);
-  --accent-foreground: var(--gold-foreground);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 16%);
-  --hairline: oklch(1 0 0 / 12%);
+  --shadow-card: 0 1px 2px oklch(0.253 0.049 265.5 / 6%), 0 8px 24px -12px oklch(0.253 0.049 265.5 / 14%);
+  --shadow-lift: 0 2px 4px oklch(0.253 0.049 265.5 / 8%), 0 18px 36px -16px oklch(0.253 0.049 265.5 / 20%);
+  --shadow-raised: 0 2px 4px oklch(0.253 0.049 265.5 / 8%), 0 18px 36px -18px oklch(0.253 0.049 265.5 / 22%);
+  --shadow-seal: 0 10px 30px -12px oklch(0.679 0.078 74.5 / 55%);
 }
 
 @layer base {
@@ -167,86 +188,233 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  h1,
-  h2,
-  h3,
-  .font-display {
+  h1, h2, h3 {
     font-family: var(--font-display);
     font-optical-sizing: auto;
-    letter-spacing: -0.01em;
   }
 }
 
-/* ---------- Motion: restrained dashboard language ---------- */
+@utility font-numeric {
+  font-family: var(--font-mono);
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.01em;
+}
+
+@utility hairline-rows {
+  & tbody tr {
+    border-bottom: 1px solid var(--hairline);
+  }
+  & tbody tr:last-child {
+    border-bottom: 0;
+  }
+}
 
 @keyframes sp-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes sp-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+@utility sp-enter {
+  animation: sp-fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-@utility animate-load-fade {
-  animation: sp-fade-up 0.42s cubic-bezier(0.22, 0.8, 0.28, 1) both;
+@keyframes sp-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }
 
-@utility animate-soft-fade {
-  animation: sp-fade 0.32s ease-out both;
+@utility animate-load-in {
+  animation: sp-fade-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Stagger helpers for sections mounting together */
-@utility stagger-1 {
-  animation-delay: 60ms;
-}
-@utility stagger-2 {
-  animation-delay: 120ms;
-}
-@utility stagger-3 {
-  animation-delay: 180ms;
-}
-@utility stagger-4 {
-  animation-delay: 240ms;
+@keyframes sp-check-draw {
+  from { stroke-dashoffset: 40; }
+  to { stroke-dashoffset: 0; }
 }
 
-@utility card-hover {
-  transition:
-    box-shadow 220ms ease,
-    transform 220ms ease,
-    border-color 220ms ease;
-
-  &:hover {
-    box-shadow: var(--shadow-lift);
-    transform: translateY(-2px);
-    border-color: color-mix(in oklab, var(--gold) 45%, var(--hairline));
-  }
+@utility animate-check-draw {
+  stroke-dasharray: 40;
+  animation: sp-check-draw 0.7s ease-out 0.15s both;
 }
+
+/* Homepage-only 3D coin-spin for the verified badge — respects reduced motion below */
+@keyframes coin-spin {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(360deg); }
+}
+
+@utility coin-spin {
+  animation: coin-spin 6s linear infinite;
+  transform-style: preserve-3d;
+}
+
+/* ---- Ported from schoolpay-foundation-design (public homepage) ---- */
 
 @utility numeric {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
+}
+
+@utility rule-brass {
+  background-image: linear-gradient(
+    90deg, transparent,
+    color-mix(in oklab, var(--color-brass) 70%, transparent),
+    transparent
+  );
+}
+
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.reveal[data-shown="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+.tilt-surface {
+  transform-style: preserve-3d;
+  transform: perspective(900px);
+}
+.tilt-glare {
+  position: relative;
+  isolation: isolate;
+}
+.tilt-glare::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--glare-o, 0);
+  transition: opacity 400ms ease;
+  background: radial-gradient(
+    340px circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    color-mix(in oklab, var(--color-brass) 16%, transparent),
+    transparent 65%
+  );
+}
+
+@keyframes spl-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -22px, 0) rotate(6deg); }
+}
+
+@keyframes spl-spin-y {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(360deg); }
+}
+
+/* ---- Ported from student-hub (Student Portal card tilt + surfaces) ---- */
+
+@utility surface-card {
+  background-color: var(--pure-white);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+}
+
+@utility load-fade {
+  animation: spl-fade 0.45s ease-out both;
+}
+
+@utility tilt-scene {
+  perspective: 900px;
+}
+
+@utility tilt-inner {
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 1.2, 0.36, 1);
+  will-change: transform;
+}
+
+@keyframes spl-fade {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---- Ported from parent-portal (Parent dashboard reveal + surfaces) ---- */
+
+@utility hairline {
+  border-bottom: 1px solid color-mix(in oklab, var(--slate) 22%, transparent);
+}
+
+@utility card-elevate {
+  box-shadow:
+    0 1px 2px color-mix(in oklab, var(--ink-navy) 6%, transparent),
+    0 12px 32px -18px color-mix(in oklab, var(--ink-navy) 40%, transparent);
+}
+
+@keyframes spl-reveal {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.spl-reveal {
+  opacity: 0;
+}
+.spl-reveal[data-visible="true"] {
+  animation: spl-reveal 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/*
+ * Note: "font-display" is defined both as a CSS variable (the Fraunces font
+ * stack, used in @theme inline above) and, per parent-portal's original
+ * convention, as a utility class applying that same stack directly to text.
+ * Both are kept since different projects call it differently.
+ */
+@utility font-display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+    transition-duration: 0.001ms !important;
+  }
+  .load-fade, .coin-spin { animation: none !important; }
+  .tilt-inner, .tilt-surface { transition: none !important; transform: none !important; }
+  .reveal, .spl-reveal, .spl-reveal[data-visible="true"] {
+    opacity: 1;
+    animation: none;
+    transform: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* AI Study Assistant — markdown prose + KaTeX tweaks                  */
+/* ------------------------------------------------------------------ */
+.ai-prose > *:first-child { margin-top: 0; }
+.ai-prose > *:last-child { margin-bottom: 0; }
+.ai-prose h1, .ai-prose h2, .ai-prose h3, .ai-prose h4 {
+  font-family: var(--font-display);
+  color: var(--ink-navy);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 1.1em 0 0.5em;
+}
+.ai-prose h1 { font-size: 1.35em; }
+.ai-prose h2 { font-size: 1.2em; }
+.ai-prose h3 { font-size: 1.08em; }
+.ai-prose h4 { font-size: 1em; }
+.ai-prose p { margin: 0.55em 0; }
+.ai-prose ul, .ai-prose ol { margin: 0.55em 0; padding-left: 1.4em; }
+.ai-prose ul { list-style: disc; }
+.ai-prose ol { list-style: decimal; }
+.ai-prose li { margin: 0.25em 0; }
+.ai-prose strong { color: var(--ink-navy); font-weight: 600; }
+.ai-prose blockquote {
+  border-left: 3px solid var(--brass-gold);
+  margin: 0.7em 0; padding: 0.2em 0.9em;
+  color: var(--slate); background: var(--parchment);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.ai-prose hr { border: 0; border-top: 1px solid var(--hairline); margin: 1em 0; }
+.ai-prose pre { margin: 0; background: transparent; }
+.ai-prose .katex { font-size: 1.02em; }
+.ai-prose .katex-display { margin: 0.7em 0; overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }

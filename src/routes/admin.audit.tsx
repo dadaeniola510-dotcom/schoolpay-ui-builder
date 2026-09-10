@@ -13,7 +13,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { auditLogSeed } from "@/lib/mock/admin";
+import { useAuditLog } from "@/lib/supabase-data";
+import { formatDateTime } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/admin/audit")({
   component: AdminAudit,
@@ -27,23 +28,20 @@ export const Route = createFileRoute("/admin/audit")({
   }),
 });
 
-const roles = ["All roles", "Platform Admin", "System"];
-const ranges = ["All time", "Last 24 hours", "Last 7 days", "Last 30 days"];
-
 function AdminAudit() {
+  const { data: auditLog, loading } = useAuditLog(100);
   const [query, setQuery] = useState("");
-  const [role, setRole] = useState("All roles");
-  const [range, setRange] = useState("All time");
+
+  const entries = auditLog ?? [];
 
   const filtered = useMemo(() => {
-    return auditLogSeed.filter((entry) => {
-      const matchesQuery =
-        query.trim().length === 0 ||
-        `${entry.actor} ${entry.action} ${entry.target}`.toLowerCase().includes(query.toLowerCase());
-      const matchesRole = role === "All roles" || entry.role === role;
-      return matchesQuery && matchesRole;
+    return entries.filter((entry) => {
+      if (query.trim().length === 0) return true;
+      return `${entry.actor ?? ""} ${entry.action ?? ""} ${entry.entity ?? ""}`
+        .toLowerCase()
+        .includes(query.toLowerCase());
     });
-  }, [query, role]);
+  }, [entries, query]);
 
   return (
     <div>
@@ -55,44 +53,20 @@ function AdminAudit() {
       <SectionCard
         title={`Entries (${filtered.length})`}
         actions={
-          <div className="flex flex-wrap gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search actor, action, target..."
-                className="w-64 pl-8"
-              />
-            </div>
-            <Select value={role} onValueChange={setRole}>
-              <SelectTrigger className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {roles.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {r}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={range} onValueChange={setRange}>
-              <SelectTrigger className="w-40">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ranges.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {r}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search actor, action, target..."
+              className="w-64 pl-8"
+            />
           </div>
         }
       >
-        {filtered.length === 0 ? (
+        {loading ? (
+          <p className="py-6 text-sm text-muted-foreground">Loading audit log…</p>
+        ) : filtered.length === 0 ? (
           <EmptyState
             icon={ScrollText}
             title="No matching entries"
@@ -104,21 +78,17 @@ function AdminAudit() {
               <TableRow>
                 <TableHead>Timestamp</TableHead>
                 <TableHead>Actor</TableHead>
-                <TableHead>Role</TableHead>
                 <TableHead>Action</TableHead>
-                <TableHead>Target</TableHead>
-                <TableHead>IP</TableHead>
+                <TableHead>Entity</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.map((entry) => (
                 <TableRow key={entry.id}>
-                  <TableCell className="numeric whitespace-nowrap">{entry.timestamp}</TableCell>
-                  <TableCell>{entry.actor}</TableCell>
-                  <TableCell className="text-muted-foreground">{entry.role}</TableCell>
-                  <TableCell>{entry.action}</TableCell>
-                  <TableCell>{entry.target}</TableCell>
-                  <TableCell className="numeric text-muted-foreground">{entry.ip}</TableCell>
+                  <TableCell className="numeric whitespace-nowrap">{formatDateTime(entry.created_at)}</TableCell>
+                  <TableCell>{entry.actor ?? "—"}</TableCell>
+                  <TableCell>{entry.action ?? "—"}</TableCell>
+                  <TableCell>{entry.entity ?? "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

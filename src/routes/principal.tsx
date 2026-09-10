@@ -11,14 +11,23 @@ import {
   Flag,
   CalendarDays,
   GraduationCap,
+  ClipboardCheck,
   ClipboardList,
   Settings,
+  Palette,
+  BookOpen,
+  MessageSquare,
+  MessageCircle,
+  School,
 } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
+import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
-import { SCHOOL } from "@/lib/mock/principal";
+import { SubscriptionBanner } from "@/components/dashboard/SubscriptionBanner";
+import { useAuth } from "@/lib/auth-context";
+import { useSchool } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/principal")({
   component: PrincipalLayout,
@@ -26,37 +35,56 @@ export const Route = createFileRoute("/principal")({
 
 const nav: NavItem[] = [
   { label: "Overview", to: "/principal", icon: LayoutDashboard },
+  { label: "Homepage", to: "/principal/homepage", icon: Palette },
   { label: "Teachers", to: "/principal/teachers", icon: Users },
+  { label: "Subjects", to: "/principal/subjects", icon: BookOpen },
+  { label: "Classes", to: "/principal/classes", icon: School },
   { label: "Finance Staff", to: "/principal/finance-staff", icon: Wallet },
   { label: "Fee Structures", to: "/principal/fee-structures", icon: ListChecks },
   { label: "Fee Overrides", to: "/principal/fee-overrides", icon: ShieldQuestion },
   { label: "Reminder Settings", to: "/principal/reminders", icon: BellRing },
+  { label: "WhatsApp Integration", to: "/principal/whatsapp", icon: MessageCircle },
+  { label: "Communication Settings", to: "/principal/communication-settings", icon: MessageSquare },
   { label: "Custom Domain", to: "/principal/custom-domain", icon: Globe, locked: true },
   { label: "Report Card Settings", to: "/principal/report-card-settings", icon: FileSpreadsheet },
   { label: "House System", to: "/principal/house-system", icon: Flag },
   { label: "School Calendar", to: "/principal/calendar", icon: CalendarDays },
+  { label: "Admissions", to: "/principal/admissions", icon: ClipboardCheck },
   { label: "Pupils & Payments", to: "/principal/pupils", icon: GraduationCap },
   { label: "Report Cards", to: "/principal/report-cards", icon: ClipboardList },
+  { label: "Subscription & Payment", to: "/principal/subscription-payment", icon: Wallet },
+  { label: "Exams", to: "/principal/exams", icon: ClipboardCheck },
   { label: "Account Settings", to: "/principal/settings", icon: Settings },
 ];
 
 function PrincipalLayout() {
+  const { session } = useAuth();
+  const { data: school } = useSchool(session?.schoolId ?? null);
+
+  // Fee management items are hidden unless the owner has enabled principal_fee_access
+  const feeAccessEnabled = (school as any)?.principal_fee_access ?? false;
+  const feeRoutes = ["/principal/fee-structures", "/principal/fee-overrides", "/principal/finance-staff"];
+  const visibleNav = feeAccessEnabled ? nav : nav.filter((item) => !feeRoutes.includes(item.to));
+
   return (
-    <DashboardShell
-      roleLabel="Principal"
-      nav={nav}
-      footer={
-        <div className="flex items-center gap-2.5">
-          <VerifiedBadge size={30} tone="gold" />
-          <div className="leading-tight">
-            <div className="text-sm font-medium">{SCHOOL.principal}</div>
-            <div className="text-[11px] text-navy-foreground/60">{SCHOOL.name}</div>
+    <RoleGuard allowed={["principal"]} loginPath="/login">
+      <DashboardShell
+        roleLabel="Principal"
+        nav={visibleNav}
+        footer={
+          <div className="flex items-center gap-2.5">
+            <VerifiedBadge size={30} tone="gold" />
+            <div className="leading-tight">
+              <div className="text-sm font-medium">{session?.name ?? "Principal"}</div>
+              <div className="text-[11px] text-navy-foreground/60">{school?.name ?? "School"}</div>
+            </div>
           </div>
-        </div>
-      }
-    >
-      <Outlet />
-      <Toaster />
-    </DashboardShell>
+        }
+      >
+        <SubscriptionBanner />
+        <Outlet />
+        <Toaster />
+      </DashboardShell>
+    </RoleGuard>
   );
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { CalendarDays, List, LayoutGrid, Plus, Pencil, Trash2, RotateCcw } from "lucide-react";
+import { CalendarDays, List, LayoutGrid, Plus, Loader2 } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, Pill } from "@/components/dashboard/primitives";
@@ -18,7 +18,10 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { CALENDAR_EVENTS, type CalendarEvent } from "@/lib/mock/principal";
+import { useAuth } from "@/lib/auth-context";
+import { useCalendarEvents, type CalendarEventRow } from "@/lib/supabase-data";
+import { createCalendarEvent } from "@/lib/calendar-events.server";
+import { formatDate } from "@/lib/dashboard-utils";
 
 export const Route = createFileRoute("/principal/calendar")({
   head: () => ({
@@ -32,9 +35,10 @@ export const Route = createFileRoute("/principal/calendar")({
   component: CalendarPage,
 });
 
-const EVENT_TYPES: CalendarEvent["type"][] = ["Holiday", "Exam", "Meeting", "Event", "Deadline"];
+const EVENT_TYPES = ["Holiday", "Exam", "Meeting", "Event", "Deadline"] as const;
+type EventType = (typeof EVENT_TYPES)[number];
 
-const typeTone: Record<CalendarEvent["type"], "gold" | "emerald" | "slate" | "navy" | "danger"> = {
+const typeTone: Record<string, "gold" | "emerald" | "slate" | "navy" | "danger"> = {
   Holiday: "emerald",
   Exam: "danger",
   Meeting: "navy",
@@ -42,43 +46,38 @@ const typeTone: Record<CalendarEvent["type"], "gold" | "emerald" | "slate" | "na
   Deadline: "slate",
 };
 
-type FormState = {
-  title: string;
-  type: CalendarEvent["type"];
-  start: string;
-  end: string;
-  description: string;
-};
-
-const emptyForm: FormState = { title: "", type: "Event", start: "", end: "", description: "" };
-
 function monthLabel(y: number, m: number) {
   return new Date(y, m, 1).toLocaleDateString("en-NG", { month: "long", year: "numeric" });
 }
 
 function CalendarPage() {
-  const [events, setEvents] = useState<CalendarEvent[] | null>(CALENDAR_EVENTS);
+  const { session } = useAuth();
+  const { data: events, loading, reload } = useCalendarEvents(session?.schoolId ?? null);
   const [view, setView] = useState<"month" | "list">("month");
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<FormState>(emptyForm);
+
+  // Form state
+  const [title, setTitle] = useState("");
+  const [eventType, setEventType] = useState<EventType>("Event");
+  const [startsAt, setStartsAt] = useState("");
+  const [endsAt, setEndsAt] = useState("");
+  const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const list = events ?? [];
-  const cursor = new Date(2025, 10, 1);
-  const year = cursor.getFullYear();
-  const month = cursor.getMonth();
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstWeekday = new Date(year, month, 1).getDay();
 
   const eventsByDay = useMemo(() => {
-    const map = new Map<number, CalendarEvent[]>();
+    const map = new Map<number, CalendarEventRow[]>();
     list.forEach((ev) => {
-      const start = new Date(ev.start);
-      const end = new Date(ev.end);
-      if (start.getFullYear() !== year || start.getMonth() !== month) {
-        if (end.getFullYear() !== year || end.getMonth() !== month) return;
-      }
+      const start = new Date(ev.starts_at);
+      const end = ev.ends_at ? new Date(ev.ends_at) : start;
+      if (start.getMonth() !== month && end.getMonth() !== month) return;
       const from = start.getMonth() === month ? start.getDate() : 1;
       const to = end.getMonth() === month ? end.getDate() : daysInMonth;
       for (let d = from; d <= to; d++) {
@@ -86,44 +85,69 @@ function CalendarPage() {
       }
     });
     return map;
-  }, [list, year, month, daysInMonth]);
+  }, [list, month, daysInMonth]);
 
-  function openCreate() {
-    setEditingId(null);
-    setForm(emptyForm);
-    setDialogOpen(true);
+  const sorted = [...list].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+
+  function resetForm() {
+    setTitle("");
+    setEventType("Event");
+    setStartsAt("");
+    setEndsAt("");
+    setDescription("");
   }
 
-  function openEdit(ev: CalendarEvent) {
-    setEditingId(ev.id);
-    setForm({ title: ev.title, type: ev.type, start: ev.start, end: ev.end, description: ev.description });
-    setDialogOpen(true);
-  }
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
 
-  function save() {
-    if (!form.title.trim() || !form.start || !form.end) {
-      toast.error("Title, start date, and end date are required");
+    // Validation
+    if (!title.trim()) {
+      toast.error("Please enter an event title.");
       return;
     }
-    if (editingId) {
-      setEvents((prev) =>
-        (prev ?? []).map((ev) => (ev.id === editingId ? { ...ev, ...form } : ev)),
-      );
-      toast.success("Event updated");
-    } else {
-      const newEvent: CalendarEvent = { id: `ce${Date.now()}`, ...form };
-      setEvents((prev) => [...(prev ?? []), newEvent]);
-      toast.success("Event created");
+    if (!startsAt) {
+      toast.error("Please select a start date and time.");
+      return;
     }
-    setDialogOpen(false);
+    if (endsAt && new Date(endsAt) < new Date(startsAt)) {
+      toast.error("End date cannot be before the start date.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const result = await createCalendarEvent({
+        data: {
+          title: title.trim(),
+          type: eventType,
+          startsAt: new Date(startsAt).toISOString(),
+          endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+          description: description.trim() || null,
+          schoolId: session?.schoolId ?? "",
+          userId: session?.userId ?? "",
+        },
+      });
+
+      if (result.ok) {
+        toast.success("Event created successfully.");
+        resetForm();
+        setDialogOpen(false);
+        reload();
+      } else {
+        toast.error(result.error);
+      }
+    } catch (err: any) {
+      toast.error(err?.message ?? "Failed to create event. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function remove(id: string) {
-    setEvents((prev) => (prev ?? []).filter((ev) => ev.id !== id));
-    toast("Event deleted");
+  function handleDialogChange(open: boolean) {
+    setDialogOpen(open);
+    if (!open && saving) return; // prevent closing while saving
+    if (!open) resetForm();
   }
-
-  const sorted = [...list].sort((a, b) => a.start.localeCompare(b.start));
 
   return (
     <div>
@@ -133,38 +157,49 @@ function CalendarPage() {
         actions={
           <div className="flex items-center gap-2">
             <div className="flex items-center rounded-lg border border-hairline p-0.5">
-              <button
-                onClick={() => setView("month")}
-                className={cn("flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium", view === "month" ? "bg-navy text-navy-foreground" : "text-muted-foreground")}
-              >
+              <button onClick={() => setView("month")} className={cn("flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium", view === "month" ? "bg-navy text-navy-foreground" : "text-muted-foreground")}>
                 <LayoutGrid className="size-3.5" /> Month
               </button>
-              <button
-                onClick={() => setView("list")}
-                className={cn("flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium", view === "list" ? "bg-navy text-navy-foreground" : "text-muted-foreground")}
-              >
+              <button onClick={() => setView("list")} className={cn("flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium", view === "list" ? "bg-navy text-navy-foreground" : "text-muted-foreground")}>
                 <List className="size-3.5" /> List
               </button>
             </div>
-            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <Dialog open={dialogOpen} onOpenChange={handleDialogChange}>
               <DialogTrigger asChild>
-                <Button size="sm" onClick={openCreate}>
-                  <Plus className="mr-1 size-3.5" /> New event
-                </Button>
+                <Button size="sm"><Plus className="mr-1 size-3.5" /> New event</Button>
               </DialogTrigger>
               <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>{editingId ? "Edit event" : "Create event"}</DialogTitle>
-                </DialogHeader>
-                <div className="space-y-3">
+                <DialogHeader><DialogTitle>Create event</DialogTitle></DialogHeader>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  {/* Title */}
                   <div>
-                    <label className="text-xs font-medium text-muted-foreground">Title</label>
-                    <Input className="mt-1" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+                    <label className="block text-sm font-medium text-foreground" htmlFor="event-title">
+                      Event title
+                    </label>
+                    <Input
+                      id="event-title"
+                      type="text"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      placeholder="e.g. Mid-term break"
+                      className="mt-1.5"
+                      disabled={saving}
+                    />
                   </div>
+
+                  {/* Type */}
                   <div>
-                    <label className="text-xs font-medium text-muted-foreground">Event type</label>
-                    <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v as CalendarEvent["type"] })}>
-                      <SelectTrigger className="mt-1 w-full"><SelectValue /></SelectTrigger>
+                    <label className="block text-sm font-medium text-foreground" htmlFor="event-type">
+                      Type
+                    </label>
+                    <Select
+                      value={eventType}
+                      onValueChange={(v) => setEventType(v as EventType)}
+                      disabled={saving}
+                    >
+                      <SelectTrigger id="event-type" className="mt-1.5">
+                        <SelectValue />
+                      </SelectTrigger>
                       <SelectContent>
                         {EVENT_TYPES.map((t) => (
                           <SelectItem key={t} value={t}>{t}</SelectItem>
@@ -172,67 +207,92 @@ function CalendarPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-xs font-medium text-muted-foreground">Start date</label>
-                      <Input type="date" className="mt-1" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
-                    </div>
-                    <div>
-                      <label className="text-xs font-medium text-muted-foreground">End date</label>
-                      <Input type="date" className="mt-1" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
-                    </div>
-                  </div>
+
+                  {/* Start date/time */}
                   <div>
-                    <label className="text-xs font-medium text-muted-foreground">Description</label>
-                    <Textarea className="mt-1" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+                    <label className="block text-sm font-medium text-foreground" htmlFor="event-start">
+                      Start date & time
+                    </label>
+                    <Input
+                      id="event-start"
+                      type="datetime-local"
+                      value={startsAt}
+                      onChange={(e) => setStartsAt(e.target.value)}
+                      className="mt-1.5"
+                      disabled={saving}
+                    />
                   </div>
-                </div>
-                <DialogFooter>
-                  <Button onClick={save}>{editingId ? "Save changes" : "Create event"}</Button>
-                </DialogFooter>
+
+                  {/* End date/time */}
+                  <div>
+                    <label className="block text-sm font-medium text-foreground" htmlFor="event-end">
+                      End date & time <span className="text-muted-foreground">(optional)</span>
+                    </label>
+                    <Input
+                      id="event-end"
+                      type="datetime-local"
+                      value={endsAt}
+                      onChange={(e) => setEndsAt(e.target.value)}
+                      className="mt-1.5"
+                      disabled={saving}
+                    />
+                  </div>
+
+                  {/* Description */}
+                  <div>
+                    <label className="block text-sm font-medium text-foreground" htmlFor="event-desc">
+                      Description <span className="text-muted-foreground">(optional)</span>
+                    </label>
+                    <Textarea
+                      id="event-desc"
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Additional details about this event"
+                      className="mt-1.5"
+                      rows={3}
+                      disabled={saving}
+                    />
+                  </div>
+
+                  <DialogFooter>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => handleDialogChange(false)}
+                      disabled={saving}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={saving}>
+                      {saving ? (
+                        <>
+                          <Loader2 className="mr-1.5 size-4 animate-spin" /> Creating…
+                        </>
+                      ) : (
+                        "Create event"
+                      )}
+                    </Button>
+                  </DialogFooter>
+                </form>
               </DialogContent>
             </Dialog>
           </div>
         }
       />
 
-      {events === null || list.length === 0 ? (
-        <SectionCard
-          title="Calendar"
-          actions={
-            events === null ? (
-              <Button size="sm" variant="outline" onClick={() => { setEvents(CALENDAR_EVENTS); toast.success("Sample data restored"); }}>
-                <RotateCcw className="mr-1 size-3.5" /> Restore data
-              </Button>
-            ) : undefined
-          }
-        >
-          <EmptyState
-            icon={CalendarDays}
-            title="No events scheduled"
-            description="Create a new event, or restore the sample term calendar."
-            actionLabel={events === null ? "Restore data" : "New event"}
-            onAction={() => (events === null ? (setEvents(CALENDAR_EVENTS), toast.success("Sample data restored")) : openCreate())}
-          />
+      {loading ? (
+        <SectionCard title="Calendar"><p className="py-6 text-sm text-muted-foreground">Loading events…</p></SectionCard>
+      ) : list.length === 0 ? (
+        <SectionCard title="Calendar">
+          <EmptyState icon={CalendarDays} title="No events scheduled" description="Create a new event to populate the calendar." />
         </SectionCard>
       ) : view === "month" ? (
-        <SectionCard
-          title={monthLabel(year, month)}
-          actions={
-            <Button size="sm" variant="outline" onClick={() => { setEvents(null); toast("Calendar cleared"); }}>
-              <Trash2 className="mr-1 size-3.5" /> Clear data
-            </Button>
-          }
-        >
+        <SectionCard title={monthLabel(year, month)}>
           <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-              <div key={d} className="py-1">{d}</div>
-            ))}
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (<div key={d} className="py-1">{d}</div>))}
           </div>
           <div className="mt-1 grid grid-cols-7 gap-1.5">
-            {Array.from({ length: firstWeekday }).map((_, i) => (
-              <div key={`empty-${i}`} />
-            ))}
+            {Array.from({ length: firstWeekday }).map((_, i) => (<div key={`empty-${i}`} />))}
             {Array.from({ length: daysInMonth }).map((_, i) => {
               const day = i + 1;
               const dayEvents = eventsByDay.get(day) ?? [];
@@ -240,19 +300,27 @@ function CalendarPage() {
                 <div key={day} className="min-h-[86px] rounded-lg border border-hairline p-1.5">
                   <div className="numeric text-xs text-muted-foreground">{day}</div>
                   <div className="mt-1 space-y-1">
-                    {dayEvents.slice(0, 2).map((ev) => (
-                      <button
-                        key={ev.id}
-                        onClick={() => openEdit(ev)}
-                        className="block w-full truncate rounded bg-gold-soft px-1 py-0.5 text-left text-[10px] font-medium text-gold-foreground"
-                        title={ev.title}
-                      >
-                        {ev.title}
-                      </button>
-                    ))}
-                    {dayEvents.length > 2 ? (
-                      <div className="text-[10px] text-muted-foreground">+{dayEvents.length - 2} more</div>
-                    ) : null}
+                    {dayEvents.slice(0, 2).map((ev) => {
+                      const type = ev.type ?? "Event";
+                      const tone = typeTone[type] ?? "gold";
+                      return (
+                        <div
+                          key={ev.id}
+                          className={cn(
+                            "block w-full truncate rounded px-1 py-0.5 text-left text-[10px] font-medium",
+                            tone === "emerald" && "bg-emerald-soft text-emerald",
+                            tone === "danger" && "bg-destructive/10 text-destructive",
+                            tone === "navy" && "bg-navy/10 text-navy",
+                            tone === "slate" && "bg-secondary text-muted-foreground",
+                            tone === "gold" && "bg-gold-soft text-gold-foreground",
+                          )}
+                          title={ev.title}
+                        >
+                          {ev.title}
+                        </div>
+                      );
+                    })}
+                    {dayEvents.length > 2 ? <div className="text-[10px] text-muted-foreground">+{dayEvents.length - 2} more</div> : null}
                   </div>
                 </div>
               );
@@ -260,37 +328,27 @@ function CalendarPage() {
           </div>
         </SectionCard>
       ) : (
-        <SectionCard
-          title="All events"
-          actions={
-            <Button size="sm" variant="outline" onClick={() => { setEvents(null); toast("Calendar cleared"); }}>
-              <Trash2 className="mr-1 size-3.5" /> Clear data
-            </Button>
-          }
-        >
+        <SectionCard title="All events">
           <div className="space-y-2.5">
-            {sorted.map((ev) => (
-              <div key={ev.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-hairline px-3.5 py-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium">{ev.title}</span>
-                    <Pill tone={typeTone[ev.type]}>{ev.type}</Pill>
+            {sorted.map((ev) => {
+              const type = ev.type ?? "Event";
+              const evDesc = ev.description;
+              return (
+                <div key={ev.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-hairline px-3.5 py-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">{ev.title}</span>
+                      <Pill tone={typeTone[type] ?? "gold"}>{type}</Pill>
+                    </div>
+                    {evDesc && <p className="mt-0.5 text-xs text-muted-foreground">{evDesc}</p>}
+                    <div className="numeric mt-1 text-xs text-muted-foreground">
+                      {formatDate(ev.starts_at.slice(0, 10))}
+                      {ev.ends_at ? ` → ${formatDate(ev.ends_at.slice(0, 10))}` : ""}
+                    </div>
                   </div>
-                  <div className="numeric mt-1 text-xs text-muted-foreground">
-                    {ev.start === ev.end ? ev.start : `${ev.start} → ${ev.end}`}
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{ev.description}</p>
                 </div>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => openEdit(ev)}>
-                    <Pencil className="size-3.5" />
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => remove(ev.id)}>
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </SectionCard>
       )}

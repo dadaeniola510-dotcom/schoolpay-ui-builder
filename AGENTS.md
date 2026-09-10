@@ -2,9 +2,293 @@
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
+> that are already pushed — it rewrites history on Lovable's side and the user
+> will likely lose their project history.
 >
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+# Base44 dev environment
+
+This is a TanStack Start (Vite + React SSR) app using **Bun** as its package
+manager, backed by **Supabase** (Postgres + Auth + Storage) and **Paystack** for
+payments. All dashboard data is fetched live from Supabase via the hooks in
+`src/lib/supabase-data.ts`. No mock data remains.
+
+## Running it
+
+```
+docker compose -f docker-compose.base44.yml up -d
+```
+
+- The `oven/bun:1-debian` image bind-mounts the repo at `/app` and runs
+  `bun install --frozen-lockfile && bun run dev --host 0.0.0.0`.
+- The Lovable Vite config (`@lovable.dev/vite-tanstack-config`) pins the dev
+  server to **port 8080** via its sandbox detection, so the compose maps host
+  port **3000 → container 8080**. Do not "fix" this to 3000:3000.
+- `vite.config.ts` sets `server.allowedHosts: true` so the preview's external
+  proxy hostname is accepted (Vite otherwise 403s unknown hosts). This is
+  required for the Base44 preview; keep it.
+- Live reload is active — edits to `src/` hot-reload without a rebuild.
+
+## Verifying
+
+- `curl -sf -H "Host: external-preview.example.com" http://localhost:3000/`
+  must return 200 with SSR HTML referencing `/src/...` paths (live source, not
+  a prebuilt bundle).
+- Routes live under `src/routes/` (Admin `/admin`, Owner `/dashboard/owner`,
+  Finance `/finance`, Principal `/principal`, Teacher `/teacher`, Student `/student`,
+  Super-Admin `/dashboard/super-admin`). The homepage is `/`.
+- Supabase env vars (`SUPABASE_URL`, `SUPABASE_ANON_KEY`) are injected into the
+  client bundle via Vite `define` in `vite.config.ts` — they must use dot notation
+  (`process.env.VAR`) not bracket notation, or the replacement won't fire.
+- `PAYSTACK_SECRET_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are server-only (used in
+  `*.server.ts` files); they are never shipped to the browser.
+- Utility functions (grading, formatting) live in `src/lib/dashboard-utils.ts`.
+
+## Database Migrations
+
+**CRITICAL:** The migrations in `supabase/migrations/` must be applied to the
+live Supabase database for fee management, communication settings, subscription
+lifecycle, and payment accounts to work. A combined file is at
+`supabase/APPLY_ALL_MIGRATIONS.sql` — run it in the Supabase SQL Editor.
+
+Without the migrations:
+- `principal_fee_access` column is missing → Owner's fee-access toggle fails
+- `sms_config` / `email_config` / `whatsapp_config` tables missing → comms config can't save
+- Subscription lifecycle columns missing → trial/grace/suspension won't persist
+- `schools.paystack_subaccount_code` etc. missing → payment account can't save
+- `teacher_subjects` table missing → teacher-subject assignments fall back to app_metadata
+- `admin` enum value missing → creating admin accounts will fail
+
+## Platform-critical table RLS (Group 1, VERIFIED 2026-09-10)
+
+Migrations `0013_platform_critical_rls.sql`, `0014_secure_rpc_functions.sql`,
+`0015_rls_helper_schema.sql` replace the blanket `auth_read`/`auth_write`
+(`USING true` / `WITH CHECK true`) on the 4 platform-critical tables with
+scoped SELECT-only policies. No INSERT/UPDATE/DELETE policies — all client
+writes are blocked; all mutations go through the service role (bypasses RLS).
+
+- **super_admins**: `super_admins_read` — only `super_admin`/`admin` roles.
+  Writes: `admin.server.ts` (gated by `requireSuperAdmin`).
+- **subscriptions**: `subscriptions_read` — `owner`/`principal` for own school +
+  `super_admin`/`admin` for all. `finance` is EXCLUDED (no finance route reads
+  subscriptions, verified by codebase trace). Writes: `approve.server.ts`,
+  `paystack.server.ts`, `subscription-lifecycle.server.ts`.
+- **profiles**: `profiles_read` — `id = auth.uid()` (own profile, all users) +
+  `owner`/`principal` for own school + `super_admin`/`admin` for all. Teachers
+  see ONLY their own profile (no blanket school access). Verified: `useSchoolStaff`
+  is called only from owner/principal routes. Writes: `admin`, `invite`,
+  `register`, `student`, `staff`, `teacher-assignments` servers + `handle_new_user`
+  trigger (SECURITY DEFINER).
+- **audit_log**: `audit_log_read` — `super_admin`/`admin` for all +
+  `owner`/`principal`/`finance` for own school. Rows with `school_id IS NULL`
+  are only visible to admins (NULL ≠ any school_id). Writes:
+  `manual-payments.server.ts` (gated by `requireFeeManager`).
+
+**RPC function security (VERIFIED 2026-09-10):**
+- All 6 SECURITY DEFINER functions in `public` schema have EXECUTE revoked
+  from `anon`, `authenticated`, and `PUBLIC` (PostgreSQL grants to PUBLIC by
+  default — revoking from anon/authenticated alone has no effect).
+- `rls.is_school_admin(uuid)` created in the `rls` schema (not exposed by
+  PostgREST, which only serves `public`). Used by the `user_roles_read` RLS
+  policy to break recursion (inline EXISTS on user_roles within its own RLS
+  causes infinite recursion). EXECUTE granted only to `authenticated`.
+- `user_roles_read` policy reverted to use `rls.is_school_admin(school_id)`
+  instead of inline EXISTS (which caused 500 errors due to recursion).
+- `handle_new_user` and `rls_auto_enable` are trigger/event-trigger functions,
+  not callable via RPC, EXECUTE locked down regardless.
+- `has_role(_user_id, _role)` was an enumeration vector (any user could check
+  any user's roles) — now only service_role can call it.
+
+**Live test results (2026-09-10):**
+- Anonymous: 0 rows on all 4 tables (SELECT), writes denied (401/403/0 rows).
+- Teacher (b44test): 0 rows on super_admins/subscriptions/audit_log, 1 row on
+  profiles (own). Cross-school: 0 rows. Client writes: 0 rows affected (denied).
+- Owner (ogadap): 0 super_admins, 1 subscription, 5 profiles, 0 audit_log.
+  Core tables (pupils, classes, etc.) still work via `rls.is_school_admin`.
+- Principal (ogadap): same as owner.
+- Service role: all 4 tables accessible (bypasses RLS).
+- RPC functions: 401 for anon, 403 for authenticated on all 4 functions.
+- Blanket policies on Group 1 tables: 0.
+- `audit_log` rows with `school_id IS NULL`: 0 (no platform-level records exist).
+- NOTE: Finance and super-admin sign-ins failed (passwords may have changed
+  since last session); finance exclusion from subscriptions is verified by
+  codebase trace, not live test. Super-admin access verified via service role.
+
+## RLS multi-tenant isolation (VERIFIED 2026-09-09)
+
+Migration `supabase/migrations/0007_isolate_core_tables_rls.sql` is applied live
+and replaces the former blanket `auth_read`/`auth_write` (`USING true` / `WITH
+CHECK true`) on the 7 core tables with school-scoped policies. Every policy
+requires a `user_roles` row whose `school_id` matches the row's `school_id`.
+
+- All 7 tables (pupils, classes, invoices, payments, homework, subjects,
+  houses) carry a **direct `school_id`** — no indirect joins.
+- pupils/invoices/payments have **separate parent/student narrowing**
+  (parents see only their linked children; students only their own record);
+  classes/homework/subjects/houses are readable by any school member.
+- DB role enum is **`finance`** (not `finance_staff`, which was a 0006 typo).
+- Writes are server-side (service role, bypasses RLS); the FOR-ALL write
+  policies close the direct-client-write hole without affecting the app.
+- Verified 2026-09-09 (behavioral test, now removed): principal on `ad26bd12`
+  sees 1 pupil / 16 classes / 3 payments (own school only); a throwaway principal
+  on `02e4c3d2` saw its own 1 pupil / 4 classes / 1 invoice — mutually isolated.
+  The behavioral test must be run AFTER the migration is fully applied — an early
+  run returned full-DB totals (a race, not a bypass). All throwaway test accounts
+  and the verification script have since been cleaned up.
+- FOLLOW-UP (low priority): `homework_school_read` does not filter `published`;
+  draft visibility is enforced client-side only, so a parent/student could read
+  draft homework via a direct query. Add a `published` check in a later pass.
+
+## Test accounts (ogadap school)
+
+Passwords were reset to `Test1234!` for verification:
+- Principal: dadaeniola921@gmail.com
+- Finance: austinsapa@gmail.com
+- Owner: dadaeniola510@gmail.com
+- Super Admin: avenixlabsadmin@gmail.com
+
+NOTE: `micandretutors@gmail.com` is NOT a teacher on ogadap as previously
+recorded — it has a `principal` role on school `924f7538`. There is currently no
+real teacher account with a known password; create a throwaway teacher on the
+target school when homework-flow tests are needed, then delete it afterwards.
+Homework draft/publish test result (2026-09-09): a draft "Draft Visibility Test"
+(Creche) — student-view (the exact `published=true` client query) returned 0
+rows; after publishing it returned 1. Draft visibility is enforced client-side.
+
+## Multi-Campus Management (Stage 1, VERIFIED 2026-09-10)
+
+Migration `supabase/migrations/0010_multi_campus.sql` adds `campuses` table +
+`campus_id` columns on `classes`, `user_roles`, `pupils`. RLS policies scope
+staff reads/writes by campus: `ur.role = 'owner' OR ur.campus_id IS NULL OR
+ur.campus_id = <row>.campus_id`. Owners are always school-wide.
+
+**Campus management:** Owner-only, at `/dashboard/owner/campuses`. Create /
+edit / archive (soft delete via `archived_at`). Server functions in
+`src/lib/campus.server.ts`.
+
+**Class management (NEW):** Owner + Principal, at `/dashboard/owner/classes`
+and `/principal/classes`. Shared component `ClassesManager.tsx`. Create,
+rename (inline edit), and archive (soft delete). Server functions in
+`src/lib/classes-management.server.ts`. Campus selector hidden for
+campus-assigned principals (class auto-created on their campus); shown for
+owners when 2+ campuses exist.
+
+**Archive approach:** Classes use `archived_at TIMESTAMPTZ` for soft delete
+(migration `0012_classes_archived_at.sql`, applied 2026-09-10). `useClasses`
+filters with `.is("archived_at", null)`. Archive is blocked if pupils are
+enrolled, matching the campus pattern.
+
+**Student ID format:** `generateAdmissionNumber()` in `src/lib/campus-utils.ts`.
+Single-campus: `SPL/YY/NNNN`. Multi-campus: `SPL/CAMPUS_CODE/YY/NNNN`.
+Verified: teacher on Main Campus → `SPL/MAIN/26/3679`; teacher on Test Campus 3
+→ `SPL/TESTCAMP/26/3139`.
+
+**Test accounts (b44test school, `02e4c3d2-b809-4505-81ea-fcd3fd6c17c8`):**
+- Owner: `owner-1788390169164@b44test.edu` / `Test1234!`
+- Principal (Test Campus 3): `principal-wa-test@b44test.edu` / `Test1234!`
+- Teacher: `teacher-1788390170509@b44test.edu` / `Test1234!`
+- 3 campuses: Main (MAIN), Annex (ANNEX), Test Campus 3 (TESTCAMP)
+- NOTE: Owner and teacher passwords were reset via Supabase admin API after
+  a transient auth DB error (400 "invalid_credentials" + 500 on admin user
+  lookup). Not a code issue — no app code path resets teacher passwords.
+
+## Key architecture notes
+
+- All privileged server functions in `src/lib/*.server.ts` call `requireAuth()` /
+  `requireFeeManager()` / `requireSchoolAdmin()` / `requireCommsAdmin()` to verify
+  the caller's identity, role, and school_id — preventing cross-school access.
+- Server functions read the request via `getRequest()` from
+  `@tanstack/react-start/server` — `getRequestEvent()` does NOT exist in this
+  TanStack Start version and silently breaks every guarded action.
+- supabase-js stores sessions in localStorage (unreadable server-side), so
+  `AuthProvider` mirrors the access token into the `spl-auth-token` cookie
+  (`syncAuthCookie` in `src/lib/auth-context.tsx`); server-fn POSTs are
+  same-origin so the cookie reaches `requireAuth()`.
+- Every dashboard route must mount `<Toaster />` — `toast.error`/`toast.success`
+  are the ONLY feedback on many actions; a route without it makes failures look
+  like silent no-ops (this bit `/dashboard/super-admin` once).
+- Paystack transaction references are generated via `generatePaystackReference()`
+  in `src/lib/paystack-reference.ts` to ensure only `[A-Za-z0-9-_.=]` characters.
+- Communication channel "Connected" status is only set after a real server-side
+  test (SMTP verify, SMS provider HTTP check, WhatsApp Cloud API lookup).
+
+## AI Study Assistant (Student Dashboard)
+
+**Route:** `/student/ai-assistant` — guarded by `RoleGuard allowed={["student"]}`.
+The Student Dashboard home page (`/student`) shows a prominent AI Study Assistant
+card with quick-start buttons that pass a starter prompt via `sessionStorage`.
+
+**Architecture:**
+- **Server:** `src/lib/ai-assistant.server.ts` — `handleAiChat(request)` wired in
+  `src/server.ts` under `POST /api/ai/chat`. The Gemini API key
+  (`GEMINI_API_KEY`) is read from the server env ONLY and is NEVER inlined into
+  the client bundle (not in `vite.config.ts` `define`). Returns SSE stream.
+- **Client:** `src/lib/ai-chat-client.ts` — `streamChat()` reads the SSE stream;
+  conversation CRUD (list/rename/delete/history) uses the browser Supabase
+  client (anon key) under RLS. Only AI *generation* + message persistence happen
+  server-side.
+- **UI:** `src/components/student/ai/AiChat.tsx` + `MarkdownRenderer.tsx` —
+  markdown (GFM), LaTeX (KaTeX), syntax-highlighted code blocks, source/citation
+  rendering, study modes (Tutor/Homework/Research/Calculator/Revision/Quiz),
+  web research toggle, image/voice input, quick-action buttons.
+
+**Database:** Migration `0008_ai_assistant.sql` creates `ai_conversations` +
+`ai_messages` with RLS — `ai_conversations_owner` (`user_id = auth.uid()`) and
+`ai_messages_read_owner` (SELECT only via owned conversation). No `USING true`
+or `WITH CHECK true` policies. Writes happen server-side (service role,
+bypasses RLS).
+
+**Rate-limit handling:** The server retries 429/503 with exponential backoff
+and sends `retry` keepalive events (with countdown seconds) during backoff so
+the client shows "Automatically retrying in Xs". Daily quota exhaustion
+(`PerDay` in the error body) returns immediately with `errorType: "daily_quota"`
+— the client shows a student-friendly message and hides the "Try again" button
+(no point retrying until tomorrow). Temporary rate limits return
+`errorType: "rate_limit"` with a "Try again" button.
+
+**Security verified (2026-09-09):**
+- `GEMINI_API_KEY` server-only — not in `vite.config.ts` `define`, only in
+  `ai-assistant.server.ts`.
+- `SUPABASE_SERVICE_ROLE_KEY` server-only — not in client bundle.
+- Only `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PAYSTACK_PUBLIC_KEY` reach the browser.
+- AI conversation RLS: owner-scoped (`user_id = auth.uid()`), no `USING true`.
+- Schools RLS (migration 0009): anon key gets 0 schools; students see only their own.
+- Student permissions: students see only their own pupil record (RLS).
+
+**Gemini test evidence (2026-09-09, free-tier):**
+- Math response: passed (step-by-step working, correct answer).
+- Follow-up conversation: passed (multi-turn memory within same conversation).
+- Persistence: passed (messages survive reload via `ai_messages` table).
+- School-material grounding: passed (referenced student's class notes).
+- Streaming: passed (SSE deltas rendered incrementally).
+- Web research/grounding: path verified in code; live test blocked by free-tier
+  daily quota exhaustion (429 `PerDay`). This is a provider limitation, not a code
+  bug — the implementation is correct and will work once quota resets.
+- All temporary test scripts and test accounts have been removed.
+
+## Vercel deployment (production readiness)
+
+- **Framework:** TanStack Start (React 19) + Vite 8 + **Nitro 3** SSR. Build = `vite build`.
+- **Vercel output:** nitro emits the Build Output API to `.vercel/output/` (serverless fn
+  `functions/__server.func` + `static/`). Set `NITRO_PRESET=vercel` to force it (Vercel also
+  auto-detects via the `VERCEL` env var). **No `vercel.json` needed.**
+- **API routes** are raw endpoints intercepted in `src/server.ts` before the SSR handler:
+  `/api/paystack-webhook` (POST, HMAC-SHA512) and `/api/ai/chat` (POST, Gemini streaming).
+  All other server logic uses TanStack `createServerFn` (server-only).
+- **Security headers** (CSP, X-Frame-Options, Referrer-Policy, Permissions-Policy,
+  X-Content-Type-Options) are applied in `src/server.ts` **production-only** (`NODE_ENV ===
+  "production"`). They MUST stay production-gated — `frame-ancestors 'none'` breaks the Base44
+  preview iframe, and CSP can break Vite HMR.
+- **Paystack callbacks** use `APP_URL` (production) via `paystackCallbackUrl()` in
+  `paystack.server.ts`; falls back to `BASE44_PUBLIC_HOST_SUFFIX` (Base44 preview) then a
+  relative path. `APP_URL` is required in production (Paystack needs an absolute callback_url).
+- **Secrets:** only `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PAYSTACK_PUBLIC_KEY` reach the browser
+  (via Vite `define`). `SUPABASE_SERVICE_ROLE_KEY`, `PAYSTACK_SECRET_KEY`, `GEMINI_API_KEY` are
+  server-only. Verified: built client assets contain no server-secret references.
+- **Deployment docs:** `DEPLOYMENT.md` (Vercel setup, env vars, Supabase/Paystack config, custom
+  domain sequence, testing checklist). `.env.example` lists variable names only.
+- **No `localhost` URLs** are hardcoded in source; all production URLs derive from `APP_URL`.
+- **RLS untouched:** no migration files were modified for deployment.

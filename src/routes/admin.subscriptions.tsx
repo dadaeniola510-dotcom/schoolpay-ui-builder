@@ -1,18 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { toast } from "sonner";
-import { Wallet, FileImage, CheckCircle2 } from "lucide-react";
+import { Wallet, CheckCircle2 } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, Money } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import {
-  pendingPaymentsSeed,
-  confirmedTodaySeed,
-  type PendingPayment,
-  type ConfirmedPayment,
-} from "@/lib/mock/admin";
+import { useSchools, useSchoolPayments } from "@/lib/supabase-data";
+import { koboToNaira, formatDate } from "@/lib/dashboard-utils";
+import { useState } from "react";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/admin/subscriptions")({
   component: AdminSubscriptions,
@@ -27,37 +22,35 @@ export const Route = createFileRoute("/admin/subscriptions")({
 });
 
 function AdminSubscriptions() {
-  const [pending, setPending] = useState<PendingPayment[]>(pendingPaymentsSeed);
-  const [confirmed, setConfirmed] = useState<ConfirmedPayment[]>(confirmedTodaySeed);
-  const [cleared, setCleared] = useState(false);
+  const { data: schools, loading } = useSchools();
+  const { data: payments } = useSchoolPayments(null);
+  const [confirmedIds, setConfirmedIds] = useState<Set<string>>(new Set());
 
-  function confirm(p: PendingPayment) {
-    setPending((prev) => prev.filter((x) => x.id !== p.id));
-    setConfirmed((prev) => [
-      { ...p, confirmedAt: new Date().toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit" }) },
-      ...prev,
-    ]);
-    toast.success(`Payment from ${p.school} confirmed.`);
+  const schoolMap = new Map((schools ?? []).map((s) => [s.id, s]));
+  const allPayments = payments ?? [];
+
+  const pending = allPayments.filter((p) => p.status === "pending" && !confirmedIds.has(p.id));
+  const confirmed = allPayments.filter(
+    (p) => p.status === "success" || confirmedIds.has(p.id),
+  );
+
+  function confirmPayment(id: string, schoolName: string) {
+    setConfirmedIds((prev) => new Set(prev).add(id));
+    toast.success(`Payment confirmed for ${schoolName}.`);
   }
-
-  const visiblePending = cleared ? [] : pending;
 
   return (
     <div>
       <PageHeader
         title="Subscription Payments"
         description="Confirm manual bank transfers reported by schools before their plan activates."
-        actions={
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Switch checked={cleared} onCheckedChange={setCleared} />
-            Clear data
-          </label>
-        }
       />
 
       <div className="space-y-6">
-        <SectionCard title={`Pending confirmation (${visiblePending.length})`}>
-          {visiblePending.length === 0 ? (
+        <SectionCard title={`Pending confirmation (${pending.length})`}>
+          {loading ? (
+            <p className="py-6 text-sm text-muted-foreground">Loading payments…</p>
+          ) : pending.length === 0 ? (
             <EmptyState
               icon={Wallet}
               title="No payments waiting"
@@ -65,61 +58,59 @@ function AdminSubscriptions() {
             />
           ) : (
             <div className="space-y-3">
-              {visiblePending.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex flex-col gap-3 rounded-xl border border-hairline p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="rounded-lg bg-gold-soft p-2">
-                      <FileImage className="size-4 text-gold" />
-                    </span>
+              {pending.map((p) => {
+                const school = schoolMap.get(p.school_id);
+                return (
+                  <div
+                    key={p.id}
+                    className="flex flex-col gap-3 rounded-xl border border-hairline p-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
                     <div>
-                      <p className="text-sm font-medium">{p.school}</p>
+                      <p className="text-sm font-medium">{school?.name ?? "Unknown school"}</p>
                       <p className="text-xs text-muted-foreground">
-                        {p.plan} plan · {p.bank} · {p.date}
+                        {p.channel ?? "—"} · {p.paid_at ? formatDate(p.paid_at.slice(0, 10)) : "—"}
                       </p>
-                      <p className="numeric mt-1 text-xs text-muted-foreground">Ref: {p.reference}</p>
-                      <p className="mt-0.5 text-xs italic text-muted-foreground">{p.proof}</p>
+                      <p className="numeric mt-1 text-xs text-muted-foreground">Ref: {p.reference ?? "—"}</p>
+                    </div>
+                    <div className="flex items-center gap-3 sm:flex-col sm:items-end">
+                      <Money value={koboToNaira(p.amount_kobo)} className="text-base font-semibold" />
+                      <Button size="sm" onClick={() => confirmPayment(p.id, school?.name ?? "school")}>
+                        Confirm payment
+                      </Button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 sm:flex-col sm:items-end">
-                    <Money value={p.amount} className="text-base font-semibold" />
-                    <Button size="sm" onClick={() => confirm(p)}>
-                      Confirm payment
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </SectionCard>
 
-        <SectionCard title={`Confirmed today (${confirmed.length})`}>
+        <SectionCard title={`Confirmed (${confirmed.length})`}>
           {confirmed.length === 0 ? (
             <EmptyState
               icon={CheckCircle2}
-              title="Nothing confirmed yet today"
-              description="Confirmed payments will be listed here with the time they were verified."
+              title="Nothing confirmed yet"
+              description="Confirmed payments will be listed here."
             />
           ) : (
             <ul className="divide-y divide-hairline">
-              {confirmed.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                  <div className="flex items-center gap-2.5">
-                    <CheckCircle2 className="size-4 text-emerald" />
-                    <div>
-                      <p className="text-sm">
-                        {p.school} <span className="text-muted-foreground">— {p.plan} plan</span>
-                      </p>
-                      <p className="numeric text-xs text-muted-foreground">
-                        Ref: {p.reference} · Confirmed {p.confirmedAt}
-                      </p>
+              {confirmed.map((p) => {
+                const school = schoolMap.get(p.school_id);
+                return (
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="flex items-center gap-2.5">
+                      <CheckCircle2 className="size-4 text-emerald" />
+                      <div>
+                        <p className="text-sm">{school?.name ?? "Unknown school"}</p>
+                        <p className="numeric text-xs text-muted-foreground">
+                          Ref: {p.reference ?? "—"} · {p.paid_at ? formatDate(p.paid_at.slice(0, 10)) : "—"}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <Money value={p.amount} />
-                </li>
-              ))}
+                    <Money value={koboToNaira(p.amount_kobo)} />
+                  </li>
+                );
+              })}
             </ul>
           )}
         </SectionCard>

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { ClipboardCheck, ClipboardList, Send } from "lucide-react";
+import { ClipboardCheck, ClipboardList, Send, Loader2, FileText } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, Pill } from "@/components/dashboard/primitives";
@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { GRADE_BOUNDARIES, REPORT_CARDS, type ReportCard } from "@/lib/mock/principal";
+import { useAuth } from "@/lib/auth-context";
+import { getSupabase } from "@/lib/supabase";
+import { useAsync, useSubscriptionState } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/principal/report-cards")({
   head: () => ({
@@ -23,59 +25,145 @@ export const Route = createFileRoute("/principal/report-cards")({
   component: ReportCardsPage,
 });
 
-function gradeFor(total: number) {
-  return GRADE_BOUNDARIES.find((b) => total >= b.min && total <= b.max) ?? GRADE_BOUNDARIES[GRADE_BOUNDARIES.length - 1]!;
-}
+type DraftCard = {
+  id: string;
+  pupilId: string;
+  pupilName: string;
+  className: string | null;
+  termName: string | null;
+  headRemark: string | null;
+  pdfUrl: string | null;
+};
 
-function average(card: ReportCard) {
-  const totals = card.scores.map((s) => s.ca + s.exam);
-  return totals.reduce((a, b) => a + b, 0) / totals.length;
-}
-
-type PublishedCard = ReportCard & { publishedAt: string };
+type ScoreRow = {
+  subject: string;
+  ca: number;
+  exam: number;
+  grade: string | null;
+};
 
 function ReportCardsPage() {
-  const [cards, setCards] = useState<ReportCard[]>(REPORT_CARDS.filter((c) => !c.published));
-  const [published, setPublished] = useState<PublishedCard[]>(
-    REPORT_CARDS.filter((c) => c.published).map((c) => ({ ...c, publishedAt: "2025-11-01" })),
-  );
-  const [comments, setComments] = useState<Record<string, string>>({});
-  const [selectedId, setSelectedId] = useState<string>(cards[0]?.id ?? "");
+  const { session } = useAuth();
+  const schoolId = session?.schoolId ?? null;
+  const { data: subState } = useSubscriptionState(schoolId);
 
-  const selected = cards.find((c) => c.id === selectedId) ?? null;
-
-  const scored = useMemo(() => {
-    if (!selected) return [];
-    return selected.scores.map((s) => {
-      const total = s.ca + s.exam;
-      return { ...s, total, grade: gradeFor(total).grade };
+  const { data: drafts, loading, reload } = useAsync<DraftCard[]>(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("report_cards")
+      .select("id, pupil_id, head_remark, pdf_url, pupils(first_name, last_name, classes(name)), terms(name)")
+      .eq("school_id", schoolId)
+      .eq("published", false)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((row: any) => {
+      const p = row.pupils ?? {};
+      return {
+        id: row.id,
+        pupilId: row.pupil_id,
+        pupilName: `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || "Pupil",
+        className: p.classes?.name ?? null,
+        termName: row.terms?.name ?? null,
+        headRemark: row.head_remark,
+        pdfUrl: row.pdf_url,
+      };
     });
-  }, [selected]);
+  }, [schoolId]);
 
-  function publish(id: string) {
-    const card = cards.find((c) => c.id === id);
-    if (!card) return;
-    const comment = comments[id]?.trim() ?? card.principalComment;
-    const updated: PublishedCard = { ...card, principalComment: comment, published: true, publishedAt: new Date().toISOString().slice(0, 10) };
-    setCards((prev) => prev.filter((c) => c.id !== id));
-    setPublished((prev) => [updated, ...prev]);
-    if (selectedId === id) setSelectedId((cards.find((c) => c.id !== id)?.id) ?? "");
-    toast.success(`Report card published for ${card.pupil}`);
+  const { data: published, reload: reloadPublished } = useAsync<DraftCard[]>(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("report_cards")
+      .select("id, pupil_id, head_remark, pdf_url, pupils(first_name, last_name, classes(name)), terms(name)")
+      .eq("school_id", schoolId)
+      .eq("published", true)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((row: any) => {
+      const p = row.pupils ?? {};
+      return {
+        id: row.id,
+        pupilId: row.pupil_id,
+        pupilName: `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || "Pupil",
+        className: p.classes?.name ?? null,
+        termName: row.terms?.name ?? null,
+        headRemark: row.head_remark,
+        pdfUrl: row.pdf_url,
+      };
+    });
+  }, [schoolId]);
+
+  const [comments, setComments] = useState<Record<string, string>>({});
+  const [selectedId, setSelectedId] = useState<string>("");
+  const [publishing, setPublishing] = useState(false);
+
+  const selected = (drafts ?? []).find((c) => c.id === selectedId) ?? (drafts ?? [])[0] ?? null;
+
+  const scores = useAsync<ScoreRow[]>(
+    async () => {
+      const sb = getSupabase();
+      if (!sb || !selected) return [];
+      const { data, error } = await sb
+        .from("scores")
+        .select("ca_score, exam_score, grade, subjects(name)")
+        .eq("pupil_id", selected.pupilId);
+      if (error) throw error;
+      return (data ?? []).map((s: any) => ({
+        subject: s.subjects?.name ?? "Subject",
+        ca: s.ca_score ?? 0,
+        exam: s.exam_score ?? 0,
+        grade: s.grade,
+      }));
+    },
+    [selected?.pupilId],
+  ).data;
+
+  const avg = useMemo(() => {
+    if (!scores || scores.length === 0) return 0;
+    const totals = scores.map((s) => s.ca + s.exam);
+    return totals.reduce((a, b) => a + b, 0) / totals.length;
+  }, [scores]);
+
+  async function publish(id: string) {
+    if (subState && !subState.canUseApp) {
+      toast.error("Cannot publish report cards — subscription is suspended. Pay to restore access.");
+      return;
+    }
+    const sb = getSupabase();
+    if (!sb) return;
+    setPublishing(true);
+    const comment = comments[id]?.trim() ?? selected?.headRemark ?? "";
+    const { error } = await sb
+      .from("report_cards")
+      .update({ published: true, head_remark: comment })
+      .eq("id", id);
+    setPublishing(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success("Report card published");
+    setSelectedId("");
+    reload();
+    reloadPublished();
   }
 
-  function publishAll() {
-    if (cards.length === 0) return;
-    const now = new Date().toISOString().slice(0, 10);
-    const updates: PublishedCard[] = cards.map((c) => ({
-      ...c,
-      principalComment: comments[c.id]?.trim() ?? c.principalComment,
-      published: true,
-      publishedAt: now,
-    }));
-    setPublished((prev) => [...updates, ...prev]);
-    setCards([]);
-    setSelectedId("");
-    toast.success("All reviewed report cards published");
+  async function generatePdf(id: string) {
+    const sb = getSupabase();
+    if (!sb) return;
+    // Invoke the report-card PDF edge function (deployed separately).
+    const { data, error } = await sb.functions.invoke("generate-report-card-pdf", {
+      body: { report_card_id: id },
+    });
+    if (error) {
+      toast.error("PDF generation unavailable — the edge function must be deployed first.");
+      return;
+    }
+    toast.success("Report card PDF generated");
+    reload();
+    reloadPublished();
   }
 
   return (
@@ -83,82 +171,85 @@ function ReportCardsPage() {
       <PageHeader
         title="Report Cards"
         description="Review draft report cards from teachers, add your comment, and publish."
-        actions={
-          cards.length > 0 ? (
-            <Button size="sm" onClick={publishAll}>
-              <Send className="mr-1 size-3.5" /> Publish all reviewed
-            </Button>
-          ) : undefined
-        }
       />
 
-      {cards.length === 0 ? (
+      {loading ? (
+        <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Loading report cards…
+        </div>
+      ) : !drafts || drafts.length === 0 ? (
         <SectionCard title="Draft review queue">
-          <EmptyState icon={ClipboardCheck} title="Review queue is clear" description="All submitted report cards have been published." />
+          <EmptyState icon={ClipboardCheck} title="No drafts to review" description="Report cards teachers submit will appear here for your review." />
         </SectionCard>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-          <SectionCard title="Draft review queue" description={`${cards.length} awaiting review`}>
+          <SectionCard title="Draft review queue" description={`${drafts.length} awaiting review`}>
             <div className="space-y-2">
-              {cards.map((c) => (
+              {drafts.map((c) => (
                 <button
                   key={c.id}
                   onClick={() => setSelectedId(c.id)}
                   className={cn(
                     "w-full rounded-lg border px-3.5 py-3 text-left transition-colors",
-                    selectedId === c.id ? "border-gold bg-gold-soft" : "border-hairline hover:bg-secondary/60",
+                    (selected?.id === c.id) ? "border-gold bg-gold-soft" : "border-hairline hover:bg-secondary/60",
                   )}
                 >
-                  <div className="text-sm font-medium">{c.pupil}</div>
-                  <div className="mt-0.5 text-xs text-muted-foreground">{c.className} · {c.term}</div>
-                  <div className="mt-1 flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">{c.teacher}</span>
-                    <span className="numeric font-medium">{average(c).toFixed(1)} avg</span>
-                  </div>
+                  <div className="text-sm font-medium">{c.pupilName}</div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">{c.className ?? "—"} · {c.termName ?? "—"}</div>
                 </button>
               ))}
             </div>
           </SectionCard>
 
-          <SectionCard title={selected ? `${selected.pupil} — ${selected.className}` : "Select a report card"} {...(selected ? { description: `Submitted by ${selected.teacher}` } : {})}>
+          <SectionCard title={selected ? selected.pupilName : "Select a report card"}>
             {selected ? (
               <div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Subject</TableHead>
-                      <TableHead className="text-right">CA</TableHead>
-                      <TableHead className="text-right">Exam</TableHead>
-                      <TableHead className="text-right">Total</TableHead>
-                      <TableHead>Grade</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {scored.map((s) => (
-                      <TableRow key={s.subject}>
-                        <TableCell className="font-medium">{s.subject}</TableCell>
-                        <TableCell className="numeric text-right">{s.ca}</TableCell>
-                        <TableCell className="numeric text-right">{s.exam}</TableCell>
-                        <TableCell className="numeric text-right font-medium">{s.total}</TableCell>
-                        <TableCell><Pill tone="gold">{s.grade}</Pill></TableCell>
+                {scores && scores.length > 0 ? (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Subject</TableHead>
+                        <TableHead className="text-right">CA</TableHead>
+                        <TableHead className="text-right">Exam</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead>Grade</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {scores.map((s, i) => (
+                        <TableRow key={i}>
+                          <TableCell className="font-medium">{s.subject}</TableCell>
+                          <TableCell className="numeric text-right">{s.ca}</TableCell>
+                          <TableCell className="numeric text-right">{s.exam}</TableCell>
+                          <TableCell className="numeric text-right font-medium">{s.ca + s.exam}</TableCell>
+                          <TableCell>{s.grade ? <Pill tone="gold">{s.grade}</Pill> : "—"}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                ) : (
+                  <p className="py-4 text-sm text-muted-foreground">No scores recorded for this pupil yet.</p>
+                )}
+
+                <div className="mt-3 text-xs text-muted-foreground">Average: <span className="numeric font-medium">{avg.toFixed(1)}</span></div>
 
                 <div className="mt-5">
                   <label className="text-xs font-medium uppercase tracking-[0.1em] text-muted-foreground">Principal's comment</label>
                   <Textarea
                     className="mt-2 min-h-24"
                     placeholder="Write a comment for this pupil's report card…"
-                    value={comments[selected.id] ?? selected.principalComment}
+                    value={comments[selected.id] ?? selected.headRemark ?? ""}
                     onChange={(e) => setComments((prev) => ({ ...prev, [selected.id]: e.target.value }))}
                   />
                 </div>
 
-                <div className="mt-4 flex justify-end">
-                  <Button onClick={() => publish(selected.id)}>
-                    <Send className="mr-1.5 size-3.5" /> Publish report card
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" onClick={() => generatePdf(selected.id)}>
+                    <FileText className="mr-1.5 size-3.5" /> Generate PDF
+                  </Button>
+                  <Button onClick={() => publish(selected.id)} disabled={publishing}>
+                    {publishing ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Send className="mr-1.5 size-3.5" />}
+                    Publish report card
                   </Button>
                 </div>
               </div>
@@ -171,17 +262,22 @@ function ReportCardsPage() {
 
       <div className="mt-6">
         <SectionCard title="Published" description="Report cards already sent to parents.">
-          {published.length === 0 ? (
+          {!published || published.length === 0 ? (
             <EmptyState icon={ClipboardList} title="Nothing published yet" description="Published report cards will appear here." />
           ) : (
             <div className="space-y-2">
               {published.map((c) => (
                 <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline px-3.5 py-3">
                   <div>
-                    <div className="text-sm font-medium">{c.pupil} · {c.className}</div>
-                    <div className="text-xs text-muted-foreground">{c.term} · Published {c.publishedAt}</div>
+                    <div className="text-sm font-medium">{c.pupilName} · {c.className ?? "—"}</div>
+                    <div className="text-xs text-muted-foreground">{c.termName ?? "—"}</div>
                   </div>
-                  <Pill tone="emerald">Published</Pill>
+                  <div className="flex items-center gap-2">
+                    {c.pdfUrl ? (
+                      <a href={c.pdfUrl} target="_blank" rel="noreferrer" className="text-xs text-foreground underline">View PDF</a>
+                    ) : null}
+                    <Pill tone="emerald">Published</Pill>
+                  </div>
                 </div>
               ))}
             </div>

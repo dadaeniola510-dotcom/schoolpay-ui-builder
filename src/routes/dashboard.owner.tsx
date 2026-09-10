@@ -1,15 +1,21 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { LayoutDashboard, Users, FileBarChart } from "lucide-react";
+import { LayoutDashboard, Users, FileBarChart, Building2, School, ClipboardCheck } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
+import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
-import { OWNER } from "@/lib/mock/owner";
+import { SubscriptionBanner } from "@/components/dashboard/SubscriptionBanner";
+import { useAuth } from "@/lib/auth-context";
+import { useSchool } from "@/lib/supabase-data";
 
 const nav: NavItem[] = [
   { label: "Overview", to: "/dashboard/owner", icon: LayoutDashboard },
   { label: "Staff", to: "/dashboard/owner/staff", icon: Users },
+  { label: "Campuses", to: "/dashboard/owner/campuses", icon: Building2 },
+  { label: "Classes", to: "/dashboard/owner/classes", icon: School },
   { label: "Reports", to: "/dashboard/owner/reports", icon: FileBarChart },
+  { label: "Exams", to: "/dashboard/owner/exams", icon: ClipboardCheck },
 ];
 
 export const Route = createFileRoute("/dashboard/owner")({
@@ -17,22 +23,27 @@ export const Route = createFileRoute("/dashboard/owner")({
 });
 
 function OwnerLayout() {
+  const { session } = useAuth();
+  const { data: school } = useSchool(session?.schoolId ?? null);
   return (
-    <DashboardShell
-      roleLabel="School Owner"
-      nav={nav}
-      footer={
-        <div className="flex items-center gap-2.5">
-          <VerifiedBadge size={26} tone="gold" />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-navy-foreground">{OWNER.name}</p>
-            <p className="truncate text-xs text-navy-foreground/65">{OWNER.school}</p>
+    <RoleGuard allowed={["owner"]} loginPath="/login">
+      <DashboardShell
+        roleLabel="School Owner"
+        nav={nav}
+        footer={
+          <div className="flex items-center gap-2.5">
+            <VerifiedBadge size={26} tone="gold" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-navy-foreground">{session?.name ?? "Owner"}</p>
+              <p className="truncate text-xs text-navy-foreground/65">{school?.name ?? "School"}</p>
+            </div>
           </div>
-        </div>
-      }
-    >
-      <Outlet />
-      <Toaster />
-    </DashboardShell>
+        }
+      >
+        <SubscriptionBanner />
+        <Outlet />
+        <Toaster />
+      </DashboardShell>
+    </RoleGuard>
   );
 }

@@ -1,0 +1,442 @@
+-- Migration: teacher_subjects join table
+-- Run this in the Supabase Dashboard SQL Editor.
+--
+-- This replaces the app_metadata workaround for teacher-subject assignments
+-- with a proper database table that can be joined in reports.
+--
+-- After running this migration, the application code automatically detects
+-- the table and uses it instead of auth user app_metadata.
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS teacher_subjects (
+  id          uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  teacher_id  uuid        NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  subject_id  uuid        NOT NULL REFERENCES subjects(id)  ON DELETE CASCADE,
+  school_id   uuid        NOT NULL REFERENCES schools(id)   ON DELETE CASCADE,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(teacher_id, subject_id)
+);
+
+-- Enable Row Level Security
+ALTER TABLE teacher_subjects ENABLE ROW LEVEL SECURITY;
+
+-- Drop existing policies if they exist (safe to re-run)
+DROP POLICY IF EXISTS "ts_teachers_read_own"      ON teacher_subjects;
+DROP POLICY IF EXISTS "ts_staff_read_school"      ON teacher_subjects;
+DROP POLICY IF EXISTS "ts_principals_manage"       ON teacher_subjects;
+
+-- Teachers can read their own assignments
+CREATE POLICY "ts_teachers_read_own" ON teacher_subjects
+  FOR SELECT
+  USING ( teacher_id = auth.uid() );
+
+-- Principals and Owners can read all assignments for their school
+CREATE POLICY "ts_staff_read_school" ON teacher_subjects
+  FOR SELECT
+  USING (
+    EXISTS (
+      SELECT 1 FROM user_roles ur
+      WHERE ur.user_id   = auth.uid()
+        AND ur.school_id = teacher_subjects.school_id
+        AND ur.role IN ('principal', 'owner', 'finance', 'finance_staff')
+    )
+  );
+
+-- Only principals and owners can insert/update/delete for their school
+CREATE POLICY "ts_principals_manage" ON teacher_subjects
+  FOR ALL
+  USING (
+    EXISTS (
+      SELECT 1 FROM user_roles ur
+      WHERE ur.user_id   = auth.uid()
+        AND ur.school_id = teacher_subjects.school_id
+        AND ur.role IN ('principal', 'owner')
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM user_roles ur
+      WHERE ur.user_id   = auth.uid()
+        AND ur.school_id = teacher_subjects.school_id
+        AND ur.role IN ('principal', 'owner')
+    )
+  );
+
+-- Indexes for common queries
+CREATE INDEX IF NOT EXISTS idx_ts_teacher ON teacher_subjects(teacher_id);
+CREATE INDEX IF NOT EXISTS idx_ts_subject ON teacher_subjects(subject_id);
+CREATE INDEX IF NOT EXISTS idx_ts_school  ON teacher_subjects(school_id);
+
+-- =============================================================================
+-- OPTIONAL: Backfill from existing app_metadata assignments
+-- Run this section ONLY if you previously used the app_metadata workaround
+-- and want to migrate existing assignments into the new table.
+-- It is safe to run — it uses INSERT ... ON CONFLICT DO NOTHING.
+-- =============================================================================
+
+-- DO $$
+-- DECLARE
+--   u RECORD;
+--   s RECORD;
+-- BEGIN
+--   FOR u IN SELECT id FROM auth.users LOOP
+--     IF u.id IS NULL THEN CONTINUE; END IF;
+--     IF jsonb_typeof((SELECT app_metadata->'assigned_subjects' FROM auth.users WHERE id = u.id)) = 'array' THEN
+--       FOR s IN
+--         SELECT value::text AS sid FROM jsonb_array_elements(
+--           (SELECT app_metadata->'assigned_subjects' FROM auth.users WHERE id = u.id)
+--         )
+--       LOOP
+--         INSERT INTO teacher_subjects (teacher_id, subject_id, school_id)
+--         SELECT u.id, s.sid::uuid, sub.school_id
+--         FROM subjects sub WHERE sub.id = s.sid::uuid
+--         ON CONFLICT (teacher_id, subject_id) DO NOTHING;
+--       END LOOP;
+--     END IF;
+--   END LOOP;
+-- END $$;
+
+-- =============================================================================
+-- OPTIONAL: Add a column to schools for "Allow Principal to manage fees"
+-- Default: false (principal does NOT have financial access unless owner enables)
+-- =============================================================================
+
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS principal_fee_access boolean NOT NULL DEFAULT false;
+-- =============================================================================
+-- Migration 0002: Subscription lifecycle, communication config, permissions,
+--                 Paystack subaccount fields, payment types.
+-- Safe to re-run (uses IF NOT EXISTS / ADD VALUE IF NOT EXISTS).
+-- Does NOT drop or alter existing data.
+-- =============================================================================
+
+-- ---------------------------------------------------------------------------
+-- 1. Platform admin role (the app_role enum currently lacks "admin")
+-- ---------------------------------------------------------------------------
+ALTER TYPE app_role ADD VALUE IF NOT EXISTS 'admin';
+
+-- ---------------------------------------------------------------------------
+-- 2. Subscription lifecycle fields
+-- ---------------------------------------------------------------------------
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS trial_start   timestamptz;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS trial_end     timestamptz;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS grace_until   timestamptz;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS current_period_end date;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS suspended_at  timestamptz;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS updated_at   timestamptz NOT NULL DEFAULT now();
+
+-- Backfill trial window for existing trial rows that have no trial_start
+UPDATE subscriptions
+   SET trial_start = COALESCE(trial_start, now()),
+       trial_end   = COALESCE(trial_end, now() + interval '14 days')
+ WHERE trial_start IS NULL AND status = 'trial';
+
+-- ---------------------------------------------------------------------------
+-- 3. Owner permission: allow principal to manage fees (default OFF)
+-- ---------------------------------------------------------------------------
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS principal_fee_access boolean NOT NULL DEFAULT false;
+
+-- ---------------------------------------------------------------------------
+-- 4. Payments: distinguish subscription vs fee payments + idempotency
+-- ---------------------------------------------------------------------------
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_type text NOT NULL DEFAULT 'fees';
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS subscription_id uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_reference_unique ON payments(reference);
+
+-- ---------------------------------------------------------------------------
+-- 5. Communication configuration (one row per channel per school)
+--    Secrets (API keys / passwords) are stored here and protected by RLS so
+--    only school principals/owners/finance staff can read them.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS sms_config (
+  id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id    uuid        NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  provider     text,
+  api_key      text,
+  sender_id    text,
+  base_url     text,
+  connected    boolean     NOT NULL DEFAULT false,
+  last_tested_at timestamptz,
+  last_test_ok boolean,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (school_id)
+);
+ALTER TABLE sms_config ENABLE ROW LEVEL SECURITY;
+CREATE POLICY IF NOT EXISTS "sms_staff_read_write" ON sms_config
+  FOR ALL USING (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = sms_config.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  )
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = sms_config.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  );
+
+CREATE TABLE IF NOT EXISTS email_config (
+  id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id    uuid        NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  provider     text,
+  smtp_host    text,
+  smtp_port    int,
+  smtp_user    text,
+  smtp_password text,
+  from_address text,
+  from_name    text,
+  secure       boolean,
+  connected    boolean     NOT NULL DEFAULT false,
+  last_tested_at timestamptz,
+  last_test_ok boolean,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (school_id)
+);
+ALTER TABLE email_config ENABLE ROW LEVEL SECURITY;
+CREATE POLICY IF NOT EXISTS "email_staff_read_write" ON email_config
+  FOR ALL USING (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = email_config.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  )
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = email_config.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  );
+
+CREATE TABLE IF NOT EXISTS whatsapp_config (
+  id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id    uuid        NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  provider     text,
+  api_key      text,
+  phone_id     text,
+  business_id  text,
+  webhook_token text,
+  connected    boolean     NOT NULL DEFAULT false,
+  last_tested_at timestamptz,
+  last_test_ok boolean,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (school_id)
+);
+ALTER TABLE whatsapp_config ENABLE ROW LEVEL SECURITY;
+CREATE POLICY IF NOT EXISTS "wa_staff_read_write" ON whatsapp_config
+  FOR ALL USING (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = whatsapp_config.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  )
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = whatsapp_config.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  );
+
+-- ---------------------------------------------------------------------------
+-- 6. Paystack subaccount fields on schools (some may already exist)
+-- ---------------------------------------------------------------------------
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS paystack_subaccount_code text;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS settlement_bank          text;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS account_number          text;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS account_name             text;
+ALTER TABLE schools ADD COLUMN IF NOT EXISTS paystack_connected       boolean NOT NULL DEFAULT false;
+
+-- ---------------------------------------------------------------------------
+-- 7. Subscription event history (audit of state transitions + payments)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS subscription_events (
+  id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id    uuid        NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  event        text        NOT NULL,            -- trial_started, trial_expiring, payment_required, grace_started, suspended, reactivated, payment_received
+  reference    text,                            -- Paystack reference when relevant
+  amount_kobo  bigint,
+  detail       jsonb,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE subscription_events ENABLE ROW LEVEL SECURITY;
+CREATE POLICY IF NOT EXISTS "subev_staff_read" ON subscription_events
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = subscription_events.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  );
+CREATE INDEX IF NOT EXISTS idx_subev_school ON subscription_events(school_id);
+
+-- ---------------------------------------------------------------------------
+-- 8b. Reminder log (tracks each reminder send — success/failure/duplicate)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS reminder_log (
+  id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id    uuid        NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  pupil_id     uuid        REFERENCES pupils(id) ON DELETE CASCADE,
+  channel      text        NOT NULL,
+  success      boolean     NOT NULL DEFAULT false,
+  error        text,
+  sent_at      timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE reminder_log ENABLE ROW LEVEL SECURITY;
+CREATE POLICY IF NOT EXISTS "remlog_staff_read" ON reminder_log
+  FOR SELECT USING (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = reminder_log.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  );
+CREATE INDEX IF NOT EXISTS idx_remlog_school_pupil ON reminder_log(school_id, pupil_id);
+
+-- ---------------------------------------------------------------------------
+-- 9. Fee overrides (ensure table exists with the expected columns)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS fee_overrides (
+  id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id    uuid        NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  pupil_id     uuid        REFERENCES pupils(id) ON DELETE CASCADE,
+  class_id     uuid        REFERENCES classes(id) ON DELETE CASCADE,
+  fee_structure_id uuid    REFERENCES fee_structures(id) ON DELETE CASCADE,
+  label        text,
+  amount_kobo  bigint      NOT NULL,
+  kind         text        NOT NULL DEFAULT 'discount',  -- discount | surcharge | waiver
+  reason       text,
+  created_by   uuid,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE fee_overrides ENABLE ROW LEVEL SECURITY;
+CREATE POLICY IF NOT EXISTS "fee_overrides_school_staff" ON fee_overrides
+  FOR ALL USING (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = fee_overrides.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  )
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = fee_overrides.school_id
+              AND ur.role IN ('principal','owner','finance'))
+  );
+
+
+-- =============================================================================
+-- Migration 0003: per-school homepage settings (see supabase/migrations/0003_school_homepage_settings.sql)
+-- =============================================================================
+-- =============================================================================
+-- 0003_school_homepage_settings.sql
+-- Per-school homepage content & branding (drives /s/[school-slug] pages).
+--
+-- Schema choice: a dedicated settings table (like sms_config / email_config /
+-- whatsapp_config) instead of new columns on `schools`, so the homepage feature
+-- is self-contained and schools stays the identity record.
+--
+-- Reads are public (the homepage is public marketing content); all writes go
+-- through service-role server functions guarded by requireSchoolAdmin().
+-- =============================================================================
+
+CREATE TABLE IF NOT EXISTS school_homepage_settings (
+  school_id     uuid        PRIMARY KEY REFERENCES schools(id) ON DELETE CASCADE,
+  display_name  text,
+  tagline       text,
+  primary_color text,
+  address       text,
+  phone         text,
+  logo_url      text,
+  hero_image_url text,
+  campus_photos jsonb       NOT NULL DEFAULT '[]'::jsonb,
+  stat_years    text,
+  stat_students text,
+  stat_ratio    text,
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE school_homepage_settings ENABLE ROW LEVEL SECURITY;
+
+-- Public read: the school homepage is served to anonymous visitors.
+DROP POLICY IF EXISTS "Public read school homepage settings" ON school_homepage_settings;
+CREATE POLICY "Public read school homepage settings"
+  ON school_homepage_settings FOR SELECT
+  USING (true);
+
+-- Public bucket for school-uploaded homepage media (hero, campus photos, logo).
+-- Uploads go through service-role server functions; the bucket only needs
+-- public read so <img> tags on the public homepage can load the files.
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('school-homepage-media', 'school-homepage-media', true)
+ON CONFLICT (id) DO NOTHING;
+
+-- The old single global template table is superseded by per-school settings
+-- (the homepage structure is fixed; only content/branding varies per school).
+DROP TABLE IF EXISTS homepage_template;
+
+-- ---------------------------------------------------------------------------
+-- 0005: Admissions applications (public Apply Now -> principal review)
+-- ---------------------------------------------------------------------------
+-- ---------------------------------------------------------------------------
+-- 0005: Admissions applications (public "Apply Now" → principal review)
+--
+-- Parents submit an application from the public school homepage (/s/[slug]).
+-- Principals/owners review submissions on /principal/admissions and can
+-- Accept (creates a real pupil — Student ID + class assignment) or Reject.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS admissions_applications (
+  id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id        uuid        NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  child_first_name text        NOT NULL,
+  child_last_name  text,
+  date_of_birth     date,
+  parent_name      text        NOT NULL,
+  parent_phone     text        NOT NULL,
+  parent_email     text,
+  class_id         uuid        REFERENCES classes(id) ON DELETE SET NULL,
+  class_name       text,        -- denormalised so the record still shows the
+                                -- class the family applied for if it's later
+                                -- renamed/deleted
+  message          text,
+  status           text        NOT NULL DEFAULT 'pending'
+                               CHECK (status IN ('pending','accepted','rejected')),
+  pupil_id         uuid        REFERENCES pupils(id) ON DELETE SET NULL,
+  reviewed_at      timestamptz,
+  created_at       timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE admissions_applications ENABLE ROW LEVEL SECURITY;
+
+-- Server functions write with the service-role key (bypasses RLS), so these
+-- policies only guard any future direct client access. Anonymous visitors
+-- never read applications (PII); only the school's admins can.
+DROP POLICY IF EXISTS "staff_read_admissions" ON admissions_applications;
+CREATE POLICY "staff_read_admissions"
+  ON admissions_applications FOR SELECT
+  USING (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = admissions_applications.school_id
+              AND ur.role IN ('principal','owner'))
+  );
+
+DROP POLICY IF EXISTS "staff_update_admissions" ON admissions_applications;
+CREATE POLICY "staff_update_admissions"
+  ON admissions_applications FOR UPDATE
+  USING (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = admissions_applications.school_id
+              AND ur.role IN ('principal','owner'))
+  )
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM user_roles ur
+            WHERE ur.user_id = auth.uid()
+              AND ur.school_id = admissions_applications.school_id
+              AND ur.role IN ('principal','owner'))
+  );
+
+CREATE INDEX IF NOT EXISTS admissions_applications_school_created_idx
+  ON admissions_applications (school_id, created_at DESC);
+
