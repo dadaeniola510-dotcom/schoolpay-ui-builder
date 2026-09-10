@@ -51,6 +51,7 @@ const nav = [
   { to: "/teacher/homework", label: "Homework Assignments", icon: NotebookPen, requiresSubjects: true },
   { to: "/teacher/house-points", label: "House Points", icon: Trophy, house: true },
   { to: "/teacher/calendar", label: "School Calendar", icon: CalendarDays },
+  { to: "/teacher/exams", label: "Exams", icon: ClipboardCheck },
   { to: "/teacher/notes", label: "Notes", icon: FileText },
   { to: "/teacher/settings", label: "Account Settings", icon: Settings },
 ] as const;

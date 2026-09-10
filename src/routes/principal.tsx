@@ -53,6 +53,7 @@ const nav: NavItem[] = [
   { label: "Pupils & Payments", to: "/principal/pupils", icon: GraduationCap },
   { label: "Report Cards", to: "/principal/report-cards", icon: ClipboardList },
   { label: "Subscription & Payment", to: "/principal/subscription-payment", icon: Wallet },
+  { label: "Exams", to: "/principal/exams", icon: ClipboardCheck },
   { label: "Account Settings", to: "/principal/settings", icon: Settings },
 ];
 

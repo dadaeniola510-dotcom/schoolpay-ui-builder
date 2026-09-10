@@ -20,6 +20,7 @@ const nav = [
   { to: "/student/assignments", label: "Assignments", icon: ClipboardList },
   { to: "/student/notes", label: "Notes", icon: BookOpen },
   { to: "/student/past-questions", label: "Past Questions", icon: FileQuestion },
+  { to: "/student/exams", label: "Exams", icon: ClipboardList },
   { to: "/student/calculator", label: "Calculator", icon: Calculator },
   { to: "/student/ai-assistant", label: "AI Study Assistant", icon: Bot },
 ] as const;

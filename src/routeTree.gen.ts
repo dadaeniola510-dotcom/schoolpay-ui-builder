@@ -51,6 +51,7 @@ import { Route as PrincipalCalendarRouteImport } from './routes/principal.calend
 import { Route as PrincipalClassesRouteImport } from './routes/principal.classes'
 import { Route as PrincipalCommunicationSettingsRouteImport } from './routes/principal.communication-settings'
 import { Route as PrincipalCustomDomainRouteImport } from './routes/principal.custom-domain'
+import { Route as PrincipalExamsRouteImport } from './routes/principal.exams'
 import { Route as PrincipalFeeOverridesRouteImport } from './routes/principal.fee-overrides'
 import { Route as PrincipalFeeStructuresRouteImport } from './routes/principal.fee-structures'
 import { Route as PrincipalFinanceStaffRouteImport } from './routes/principal.finance-staff'
@@ -71,11 +72,13 @@ import { Route as StudentIndexRouteImport } from './routes/student.index'
 import { Route as StudentAiAssistantRouteImport } from './routes/student.ai-assistant'
 import { Route as StudentAssignmentsRouteImport } from './routes/student.assignments'
 import { Route as StudentCalculatorRouteImport } from './routes/student.calculator'
+import { Route as StudentExamsRouteImport } from './routes/student.exams'
 import { Route as StudentNotesRouteImport } from './routes/student.notes'
 import { Route as StudentPastQuestionsRouteImport } from './routes/student.past-questions'
 import { Route as TeacherIndexRouteImport } from './routes/teacher.index'
 import { Route as TeacherAttendanceRouteImport } from './routes/teacher.attendance'
 import { Route as TeacherCalendarRouteImport } from './routes/teacher.calendar'
+import { Route as TeacherExamsRouteImport } from './routes/teacher.exams'
 import { Route as TeacherHomeworkRouteImport } from './routes/teacher.homework'
 import { Route as TeacherHousePointsRouteImport } from './routes/teacher.house-points'
 import { Route as TeacherNotesRouteImport } from './routes/teacher.notes'
@@ -85,9 +88,11 @@ import { Route as TeacherSettingsRouteImport } from './routes/teacher.settings'
 import { Route as DashboardOwnerIndexRouteImport } from './routes/dashboard.owner.index'
 import { Route as DashboardOwnerCampusesRouteImport } from './routes/dashboard.owner.campuses'
 import { Route as DashboardOwnerClassesRouteImport } from './routes/dashboard.owner.classes'
+import { Route as DashboardOwnerExamsRouteImport } from './routes/dashboard.owner.exams'
 import { Route as DashboardOwnerReportsRouteImport } from './routes/dashboard.owner.reports'
 import { Route as DashboardOwnerStaffRouteImport } from './routes/dashboard.owner.staff'
 import { Route as DashboardOwnerSubscriptionPaymentRouteImport } from './routes/dashboard.owner.subscription-payment'
+import { Route as StudentExamsExamIdRouteImport } from './routes/student.exams.$examId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -301,6 +306,11 @@ const PrincipalCustomDomainRoute = PrincipalCustomDomainRouteImport.update({
   path: '/custom-domain',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalExamsRoute = PrincipalExamsRouteImport.update({
+  id: '/exams',
+  path: '/exams',
+  getParentRoute: () => PrincipalRoute,
+} as any)
 const PrincipalFeeOverridesRoute = PrincipalFeeOverridesRouteImport.update({
   id: '/fee-overrides',
   path: '/fee-overrides',
@@ -403,6 +413,11 @@ const StudentCalculatorRoute = StudentCalculatorRouteImport.update({
   path: '/calculator',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentExamsRoute = StudentExamsRouteImport.update({
+  id: '/exams',
+  path: '/exams',
+  getParentRoute: () => StudentRoute,
+} as any)
 const StudentNotesRoute = StudentNotesRouteImport.update({
   id: '/notes',
   path: '/notes',
@@ -426,6 +441,11 @@ const TeacherAttendanceRoute = TeacherAttendanceRouteImport.update({
 const TeacherCalendarRoute = TeacherCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => TeacherRoute,
+} as any)
+const TeacherExamsRoute = TeacherExamsRouteImport.update({
+  id: '/exams',
+  path: '/exams',
   getParentRoute: () => TeacherRoute,
 } as any)
 const TeacherHomeworkRoute = TeacherHomeworkRouteImport.update({
@@ -473,6 +493,11 @@ const DashboardOwnerClassesRoute = DashboardOwnerClassesRouteImport.update({
   path: '/classes',
   getParentRoute: () => DashboardOwnerRoute,
 } as any)
+const DashboardOwnerExamsRoute = DashboardOwnerExamsRouteImport.update({
+  id: '/exams',
+  path: '/exams',
+  getParentRoute: () => DashboardOwnerRoute,
+} as any)
 const DashboardOwnerReportsRoute = DashboardOwnerReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -489,6 +514,11 @@ const DashboardOwnerSubscriptionPaymentRoute =
     path: '/subscription-payment',
     getParentRoute: () => DashboardOwnerRoute,
   } as any)
+const StudentExamsExamIdRoute = StudentExamsExamIdRouteImport.update({
+  id: '/$examId',
+  path: '/$examId',
+  getParentRoute: () => StudentExamsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -529,6 +559,7 @@ export interface FileRoutesByFullPath {
   '/principal/classes': typeof PrincipalClassesRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
+  '/principal/exams': typeof PrincipalExamsRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
@@ -548,10 +579,12 @@ export interface FileRoutesByFullPath {
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/calculator': typeof StudentCalculatorRoute
+  '/student/exams': typeof StudentExamsRouteWithChildren
   '/student/notes': typeof StudentNotesRoute
   '/student/past-questions': typeof StudentPastQuestionsRoute
   '/teacher/attendance': typeof TeacherAttendanceRoute
   '/teacher/calendar': typeof TeacherCalendarRoute
+  '/teacher/exams': typeof TeacherExamsRoute
   '/teacher/homework': typeof TeacherHomeworkRoute
   '/teacher/house-points': typeof TeacherHousePointsRoute
   '/teacher/notes': typeof TeacherNotesRoute
@@ -566,9 +599,11 @@ export interface FileRoutesByFullPath {
   '/teacher/': typeof TeacherIndexRoute
   '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
   '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
+  '/dashboard/owner/exams': typeof DashboardOwnerExamsRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
+  '/student/exams/$examId': typeof StudentExamsExamIdRoute
   '/dashboard/owner/': typeof DashboardOwnerIndexRoute
 }
 export interface FileRoutesByTo {
@@ -603,6 +638,7 @@ export interface FileRoutesByTo {
   '/principal/classes': typeof PrincipalClassesRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
+  '/principal/exams': typeof PrincipalExamsRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
@@ -622,10 +658,12 @@ export interface FileRoutesByTo {
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/calculator': typeof StudentCalculatorRoute
+  '/student/exams': typeof StudentExamsRouteWithChildren
   '/student/notes': typeof StudentNotesRoute
   '/student/past-questions': typeof StudentPastQuestionsRoute
   '/teacher/attendance': typeof TeacherAttendanceRoute
   '/teacher/calendar': typeof TeacherCalendarRoute
+  '/teacher/exams': typeof TeacherExamsRoute
   '/teacher/homework': typeof TeacherHomeworkRoute
   '/teacher/house-points': typeof TeacherHousePointsRoute
   '/teacher/notes': typeof TeacherNotesRoute
@@ -640,9 +678,11 @@ export interface FileRoutesByTo {
   '/teacher': typeof TeacherIndexRoute
   '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
   '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
+  '/dashboard/owner/exams': typeof DashboardOwnerExamsRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
+  '/student/exams/$examId': typeof StudentExamsExamIdRoute
   '/dashboard/owner': typeof DashboardOwnerIndexRoute
 }
 export interface FileRoutesById {
@@ -685,6 +725,7 @@ export interface FileRoutesById {
   '/principal/classes': typeof PrincipalClassesRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
   '/principal/custom-domain': typeof PrincipalCustomDomainRoute
+  '/principal/exams': typeof PrincipalExamsRoute
   '/principal/fee-overrides': typeof PrincipalFeeOverridesRoute
   '/principal/fee-structures': typeof PrincipalFeeStructuresRoute
   '/principal/finance-staff': typeof PrincipalFinanceStaffRoute
@@ -704,10 +745,12 @@ export interface FileRoutesById {
   '/student/ai-assistant': typeof StudentAiAssistantRoute
   '/student/assignments': typeof StudentAssignmentsRoute
   '/student/calculator': typeof StudentCalculatorRoute
+  '/student/exams': typeof StudentExamsRouteWithChildren
   '/student/notes': typeof StudentNotesRoute
   '/student/past-questions': typeof StudentPastQuestionsRoute
   '/teacher/attendance': typeof TeacherAttendanceRoute
   '/teacher/calendar': typeof TeacherCalendarRoute
+  '/teacher/exams': typeof TeacherExamsRoute
   '/teacher/homework': typeof TeacherHomeworkRoute
   '/teacher/house-points': typeof TeacherHousePointsRoute
   '/teacher/notes': typeof TeacherNotesRoute
@@ -722,9 +765,11 @@ export interface FileRoutesById {
   '/teacher/': typeof TeacherIndexRoute
   '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
   '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
+  '/dashboard/owner/exams': typeof DashboardOwnerExamsRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
+  '/student/exams/$examId': typeof StudentExamsExamIdRoute
   '/dashboard/owner/': typeof DashboardOwnerIndexRoute
 }
 export interface FileRouteTypes {
@@ -768,6 +813,7 @@ export interface FileRouteTypes {
     | '/principal/classes'
     | '/principal/communication-settings'
     | '/principal/custom-domain'
+    | '/principal/exams'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
@@ -787,10 +833,12 @@ export interface FileRouteTypes {
     | '/student/ai-assistant'
     | '/student/assignments'
     | '/student/calculator'
+    | '/student/exams'
     | '/student/notes'
     | '/student/past-questions'
     | '/teacher/attendance'
     | '/teacher/calendar'
+    | '/teacher/exams'
     | '/teacher/homework'
     | '/teacher/house-points'
     | '/teacher/notes'
@@ -805,9 +853,11 @@ export interface FileRouteTypes {
     | '/teacher/'
     | '/dashboard/owner/campuses'
     | '/dashboard/owner/classes'
+    | '/dashboard/owner/exams'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
+    | '/student/exams/$examId'
     | '/dashboard/owner/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -842,6 +892,7 @@ export interface FileRouteTypes {
     | '/principal/classes'
     | '/principal/communication-settings'
     | '/principal/custom-domain'
+    | '/principal/exams'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
@@ -861,10 +912,12 @@ export interface FileRouteTypes {
     | '/student/ai-assistant'
     | '/student/assignments'
     | '/student/calculator'
+    | '/student/exams'
     | '/student/notes'
     | '/student/past-questions'
     | '/teacher/attendance'
     | '/teacher/calendar'
+    | '/teacher/exams'
     | '/teacher/homework'
     | '/teacher/house-points'
     | '/teacher/notes'
@@ -879,9 +932,11 @@ export interface FileRouteTypes {
     | '/teacher'
     | '/dashboard/owner/campuses'
     | '/dashboard/owner/classes'
+    | '/dashboard/owner/exams'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
+    | '/student/exams/$examId'
     | '/dashboard/owner'
   id:
     | '__root__'
@@ -923,6 +978,7 @@ export interface FileRouteTypes {
     | '/principal/classes'
     | '/principal/communication-settings'
     | '/principal/custom-domain'
+    | '/principal/exams'
     | '/principal/fee-overrides'
     | '/principal/fee-structures'
     | '/principal/finance-staff'
@@ -942,10 +998,12 @@ export interface FileRouteTypes {
     | '/student/ai-assistant'
     | '/student/assignments'
     | '/student/calculator'
+    | '/student/exams'
     | '/student/notes'
     | '/student/past-questions'
     | '/teacher/attendance'
     | '/teacher/calendar'
+    | '/teacher/exams'
     | '/teacher/homework'
     | '/teacher/house-points'
     | '/teacher/notes'
@@ -960,9 +1018,11 @@ export interface FileRouteTypes {
     | '/teacher/'
     | '/dashboard/owner/campuses'
     | '/dashboard/owner/classes'
+    | '/dashboard/owner/exams'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
+    | '/student/exams/$examId'
     | '/dashboard/owner/'
   fileRoutesById: FileRoutesById
 }
@@ -1282,6 +1342,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalCustomDomainRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/principal/exams': {
+      id: '/principal/exams'
+      path: '/exams'
+      fullPath: '/principal/exams'
+      preLoaderRoute: typeof PrincipalExamsRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
     '/principal/fee-overrides': {
       id: '/principal/fee-overrides'
       path: '/fee-overrides'
@@ -1422,6 +1489,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentCalculatorRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/student/exams': {
+      id: '/student/exams'
+      path: '/exams'
+      fullPath: '/student/exams'
+      preLoaderRoute: typeof StudentExamsRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/student/notes': {
       id: '/student/notes'
       path: '/notes'
@@ -1455,6 +1529,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/teacher/calendar'
       preLoaderRoute: typeof TeacherCalendarRouteImport
+      parentRoute: typeof TeacherRoute
+    }
+    '/teacher/exams': {
+      id: '/teacher/exams'
+      path: '/exams'
+      fullPath: '/teacher/exams'
+      preLoaderRoute: typeof TeacherExamsRouteImport
       parentRoute: typeof TeacherRoute
     }
     '/teacher/homework': {
@@ -1520,6 +1601,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOwnerClassesRouteImport
       parentRoute: typeof DashboardOwnerRoute
     }
+    '/dashboard/owner/exams': {
+      id: '/dashboard/owner/exams'
+      path: '/exams'
+      fullPath: '/dashboard/owner/exams'
+      preLoaderRoute: typeof DashboardOwnerExamsRouteImport
+      parentRoute: typeof DashboardOwnerRoute
+    }
     '/dashboard/owner/reports': {
       id: '/dashboard/owner/reports'
       path: '/reports'
@@ -1540,6 +1628,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/dashboard/owner/subscription-payment'
       preLoaderRoute: typeof DashboardOwnerSubscriptionPaymentRouteImport
       parentRoute: typeof DashboardOwnerRoute
+    }
+    '/student/exams/$examId': {
+      id: '/student/exams/$examId'
+      path: '/$examId'
+      fullPath: '/student/exams/$examId'
+      preLoaderRoute: typeof StudentExamsExamIdRouteImport
+      parentRoute: typeof StudentExamsRoute
     }
   }
 }
@@ -1618,6 +1713,7 @@ interface PrincipalRouteChildren {
   PrincipalClassesRoute: typeof PrincipalClassesRoute
   PrincipalCommunicationSettingsRoute: typeof PrincipalCommunicationSettingsRoute
   PrincipalCustomDomainRoute: typeof PrincipalCustomDomainRoute
+  PrincipalExamsRoute: typeof PrincipalExamsRoute
   PrincipalFeeOverridesRoute: typeof PrincipalFeeOverridesRoute
   PrincipalFeeStructuresRoute: typeof PrincipalFeeStructuresRoute
   PrincipalFinanceStaffRoute: typeof PrincipalFinanceStaffRoute
@@ -1641,6 +1737,7 @@ const PrincipalRouteChildren: PrincipalRouteChildren = {
   PrincipalClassesRoute: PrincipalClassesRoute,
   PrincipalCommunicationSettingsRoute: PrincipalCommunicationSettingsRoute,
   PrincipalCustomDomainRoute: PrincipalCustomDomainRoute,
+  PrincipalExamsRoute: PrincipalExamsRoute,
   PrincipalFeeOverridesRoute: PrincipalFeeOverridesRoute,
   PrincipalFeeStructuresRoute: PrincipalFeeStructuresRoute,
   PrincipalFinanceStaffRoute: PrincipalFinanceStaffRoute,
@@ -1662,10 +1759,23 @@ const PrincipalRouteWithChildren = PrincipalRoute._addFileChildren(
   PrincipalRouteChildren,
 )
 
+interface StudentExamsRouteChildren {
+  StudentExamsExamIdRoute: typeof StudentExamsExamIdRoute
+}
+
+const StudentExamsRouteChildren: StudentExamsRouteChildren = {
+  StudentExamsExamIdRoute: StudentExamsExamIdRoute,
+}
+
+const StudentExamsRouteWithChildren = StudentExamsRoute._addFileChildren(
+  StudentExamsRouteChildren,
+)
+
 interface StudentRouteChildren {
   StudentAiAssistantRoute: typeof StudentAiAssistantRoute
   StudentAssignmentsRoute: typeof StudentAssignmentsRoute
   StudentCalculatorRoute: typeof StudentCalculatorRoute
+  StudentExamsRoute: typeof StudentExamsRouteWithChildren
   StudentNotesRoute: typeof StudentNotesRoute
   StudentPastQuestionsRoute: typeof StudentPastQuestionsRoute
   StudentIndexRoute: typeof StudentIndexRoute
@@ -1675,6 +1785,7 @@ const StudentRouteChildren: StudentRouteChildren = {
   StudentAiAssistantRoute: StudentAiAssistantRoute,
   StudentAssignmentsRoute: StudentAssignmentsRoute,
   StudentCalculatorRoute: StudentCalculatorRoute,
+  StudentExamsRoute: StudentExamsRouteWithChildren,
   StudentNotesRoute: StudentNotesRoute,
   StudentPastQuestionsRoute: StudentPastQuestionsRoute,
   StudentIndexRoute: StudentIndexRoute,
@@ -1686,6 +1797,7 @@ const StudentRouteWithChildren =
 interface TeacherRouteChildren {
   TeacherAttendanceRoute: typeof TeacherAttendanceRoute
   TeacherCalendarRoute: typeof TeacherCalendarRoute
+  TeacherExamsRoute: typeof TeacherExamsRoute
   TeacherHomeworkRoute: typeof TeacherHomeworkRoute
   TeacherHousePointsRoute: typeof TeacherHousePointsRoute
   TeacherNotesRoute: typeof TeacherNotesRoute
@@ -1698,6 +1810,7 @@ interface TeacherRouteChildren {
 const TeacherRouteChildren: TeacherRouteChildren = {
   TeacherAttendanceRoute: TeacherAttendanceRoute,
   TeacherCalendarRoute: TeacherCalendarRoute,
+  TeacherExamsRoute: TeacherExamsRoute,
   TeacherHomeworkRoute: TeacherHomeworkRoute,
   TeacherHousePointsRoute: TeacherHousePointsRoute,
   TeacherNotesRoute: TeacherNotesRoute,
@@ -1713,6 +1826,7 @@ const TeacherRouteWithChildren =
 interface DashboardOwnerRouteChildren {
   DashboardOwnerCampusesRoute: typeof DashboardOwnerCampusesRoute
   DashboardOwnerClassesRoute: typeof DashboardOwnerClassesRoute
+  DashboardOwnerExamsRoute: typeof DashboardOwnerExamsRoute
   DashboardOwnerReportsRoute: typeof DashboardOwnerReportsRoute
   DashboardOwnerStaffRoute: typeof DashboardOwnerStaffRoute
   DashboardOwnerSubscriptionPaymentRoute: typeof DashboardOwnerSubscriptionPaymentRoute
@@ -1722,6 +1836,7 @@ interface DashboardOwnerRouteChildren {
 const DashboardOwnerRouteChildren: DashboardOwnerRouteChildren = {
   DashboardOwnerCampusesRoute: DashboardOwnerCampusesRoute,
   DashboardOwnerClassesRoute: DashboardOwnerClassesRoute,
+  DashboardOwnerExamsRoute: DashboardOwnerExamsRoute,
   DashboardOwnerReportsRoute: DashboardOwnerReportsRoute,
   DashboardOwnerStaffRoute: DashboardOwnerStaffRoute,
   DashboardOwnerSubscriptionPaymentRoute:
