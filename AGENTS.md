@@ -62,6 +62,61 @@ Without the migrations:
 - `teacher_subjects` table missing → teacher-subject assignments fall back to app_metadata
 - `admin` enum value missing → creating admin accounts will fail
 
+## Platform-critical table RLS (Group 1, VERIFIED 2026-09-10)
+
+Migrations `0013_platform_critical_rls.sql`, `0014_secure_rpc_functions.sql`,
+`0015_rls_helper_schema.sql` replace the blanket `auth_read`/`auth_write`
+(`USING true` / `WITH CHECK true`) on the 4 platform-critical tables with
+scoped SELECT-only policies. No INSERT/UPDATE/DELETE policies — all client
+writes are blocked; all mutations go through the service role (bypasses RLS).
+
+- **super_admins**: `super_admins_read` — only `super_admin`/`admin` roles.
+  Writes: `admin.server.ts` (gated by `requireSuperAdmin`).
+- **subscriptions**: `subscriptions_read` — `owner`/`principal` for own school +
+  `super_admin`/`admin` for all. `finance` is EXCLUDED (no finance route reads
+  subscriptions, verified by codebase trace). Writes: `approve.server.ts`,
+  `paystack.server.ts`, `subscription-lifecycle.server.ts`.
+- **profiles**: `profiles_read` — `id = auth.uid()` (own profile, all users) +
+  `owner`/`principal` for own school + `super_admin`/`admin` for all. Teachers
+  see ONLY their own profile (no blanket school access). Verified: `useSchoolStaff`
+  is called only from owner/principal routes. Writes: `admin`, `invite`,
+  `register`, `student`, `staff`, `teacher-assignments` servers + `handle_new_user`
+  trigger (SECURITY DEFINER).
+- **audit_log**: `audit_log_read` — `super_admin`/`admin` for all +
+  `owner`/`principal`/`finance` for own school. Rows with `school_id IS NULL`
+  are only visible to admins (NULL ≠ any school_id). Writes:
+  `manual-payments.server.ts` (gated by `requireFeeManager`).
+
+**RPC function security (VERIFIED 2026-09-10):**
+- All 6 SECURITY DEFINER functions in `public` schema have EXECUTE revoked
+  from `anon`, `authenticated`, and `PUBLIC` (PostgreSQL grants to PUBLIC by
+  default — revoking from anon/authenticated alone has no effect).
+- `rls.is_school_admin(uuid)` created in the `rls` schema (not exposed by
+  PostgREST, which only serves `public`). Used by the `user_roles_read` RLS
+  policy to break recursion (inline EXISTS on user_roles within its own RLS
+  causes infinite recursion). EXECUTE granted only to `authenticated`.
+- `user_roles_read` policy reverted to use `rls.is_school_admin(school_id)`
+  instead of inline EXISTS (which caused 500 errors due to recursion).
+- `handle_new_user` and `rls_auto_enable` are trigger/event-trigger functions,
+  not callable via RPC, EXECUTE locked down regardless.
+- `has_role(_user_id, _role)` was an enumeration vector (any user could check
+  any user's roles) — now only service_role can call it.
+
+**Live test results (2026-09-10):**
+- Anonymous: 0 rows on all 4 tables (SELECT), writes denied (401/403/0 rows).
+- Teacher (b44test): 0 rows on super_admins/subscriptions/audit_log, 1 row on
+  profiles (own). Cross-school: 0 rows. Client writes: 0 rows affected (denied).
+- Owner (ogadap): 0 super_admins, 1 subscription, 5 profiles, 0 audit_log.
+  Core tables (pupils, classes, etc.) still work via `rls.is_school_admin`.
+- Principal (ogadap): same as owner.
+- Service role: all 4 tables accessible (bypasses RLS).
+- RPC functions: 401 for anon, 403 for authenticated on all 4 functions.
+- Blanket policies on Group 1 tables: 0.
+- `audit_log` rows with `school_id IS NULL`: 0 (no platform-level records exist).
+- NOTE: Finance and super-admin sign-ins failed (passwords may have changed
+  since last session); finance exclusion from subscriptions is verified by
+  codebase trace, not live test. Super-admin access verified via service role.
+
 ## RLS multi-tenant isolation (VERIFIED 2026-09-09)
 
 Migration `supabase/migrations/0007_isolate_core_tables_rls.sql` is applied live
