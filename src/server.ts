@@ -1,6 +1,7 @@
 import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
+import { canonicalOrigin } from "./lib/url";
 import { renderErrorPage } from "./lib/error-page";
 
 type ServerEntry = {
@@ -84,6 +85,27 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+/**
+ * Public XML sitemap. Only public marketing/auth routes are listed — no
+ * authenticated dashboard, API, or internal routes. Every URL is built from
+ * the canonical APP_URL origin so the sitemap never leaks a Vercel/Base44/
+ * localhost host.
+ */
+function buildSitemap(): Response {
+  const base = canonicalOrigin();
+  const paths = ["/", "/login", "/register-school", "/parent-signup"];
+  const urls = paths.map((p) => `  <url><loc>${base}${p}</loc></url>`).join("\n");
+  const xml =
+    `<?xml version="1.0" encoding="UTF-8"?>\n` +
+    `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+    `${urls}\n` +
+    `</urlset>\n`;
+  return new Response(xml, {
+    status: 200,
+    headers: { "content-type": "application/xml; charset=utf-8" },
+  });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
@@ -99,6 +121,10 @@ export default {
       if (url.pathname === "/api/ai/chat" && request.method === "POST") {
         const { handleAiChat } = await import("./lib/ai-assistant.server");
         return withSecurityHeaders(await handleAiChat(request));
+      }
+      // Public sitemap — generated from the canonical APP_URL origin.
+      if (url.pathname === "/sitemap.xml" && request.method === "GET") {
+        return withSecurityHeaders(buildSitemap());
       }
 
       const handler = await getServerEntry();

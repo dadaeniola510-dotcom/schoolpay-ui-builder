@@ -27,6 +27,11 @@ export default defineConfig({
       "process.env.SUPABASE_URL": JSON.stringify(process.env["SUPABASE_URL"] ?? ""),
       "process.env.SUPABASE_ANON_KEY": JSON.stringify(process.env["SUPABASE_ANON_KEY"] ?? ""),
       "process.env.PAYSTACK_PUBLIC_KEY": JSON.stringify(process.env["PAYSTACK_PUBLIC_KEY"] ?? ""),
+      // APP_URL is the canonical production origin (public config, not a secret).
+      // Used by the browser to build canonical/invite/share links without trusting
+      // the request Host header. Empty in dev/preview → helpers fall back to the
+      // current browser origin. Production sets APP_URL=https://schoolpaylite.com.ng.
+      "process.env.APP_URL": JSON.stringify(process.env["APP_URL"] ?? ""),
     },
     server: {
       // Base44 serves the preview through a proxy hostname that changes per

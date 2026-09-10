@@ -10,6 +10,8 @@
  * it's relevant (e.g. a Parent linking that pupil by code).
  */
 
+import { canonicalUrl } from "./url";
+
 import {
   createContext,
   useCallback,
@@ -280,10 +282,9 @@ export function generateReceiptNumber(): string {
 
 /** Where the app is being served from — used to build shareable invite links. */
 function inviteLink(code: string): string {
-  if (typeof window !== "undefined") {
-    return `${window.location.origin}/accept-invite?code=${code}`;
-  }
-  return `/accept-invite?code=${code}`;
+  // Built from the trusted APP_URL, never the request Host / window origin,
+  // so an invite link always points at the canonical SchoolPay origin.
+  return canonicalUrl(`/accept-invite?code=${code}`);
 }
 
 /* ------------------------------------------------------------------ */

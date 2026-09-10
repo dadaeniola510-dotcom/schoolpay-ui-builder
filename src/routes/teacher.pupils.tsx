@@ -12,6 +12,7 @@ import { useAsync, useClasses, useCampuses, useTeacherFlags, useMySchool } from 
 import { getSupabase } from "@/lib/supabase";
 import { createStudentAccountServer, resetStudentPasswordServer } from "@/lib/student.server";
 import { generateAdmissionNumber } from "@/lib/campus-utils";
+import { canonicalUrl } from "@/lib/url";
 
 export const Route = createFileRoute("/teacher/pupils")({
   head: () => ({
@@ -87,8 +88,7 @@ function PupilsPage() {
   const [resetResult, setResetResult] = useState<{ pupilName: string; admissionNo: string; password: string } | null>(null);
   const [resetting, setResetting] = useState(false);
 
-  const parentSignupLink =
-    typeof window !== "undefined" ? `${window.location.origin}/parent-signup` : "";
+  const parentSignupLink = canonicalUrl("/parent-signup");
 
   const visible = useMemo(
     () =>

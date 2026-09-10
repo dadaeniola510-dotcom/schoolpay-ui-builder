@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { getSupabase } from "./supabase";
+import { canonicalUrl } from "./url";
 import type { Role } from "./app-state";
 import { getPendingApprovalsServer } from "./approvals-data.server";
 import type { ApprovalSchool } from "./approvals-data.server";
@@ -867,10 +868,11 @@ export function roleFromInviteCode(code: string): Role | null {
 }
 
 export function inviteLinkFor(code: string, schoolId: string): string {
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  // Built from the trusted APP_URL, never the request Host / window origin,
+  // so an invite link always points at the canonical SchoolPay origin.
   // Use "invite" (not "code") to avoid clashing with Supabase's PKCE auth
   // "code" param that gets appended to the redirect URL by inviteUserByEmail.
-  return `${origin}/accept-invite?invite=${encodeURIComponent(code)}&school=${encodeURIComponent(schoolId)}`;
+  return canonicalUrl(`/accept-invite?invite=${encodeURIComponent(code)}&school=${encodeURIComponent(schoolId)}`);
 }
 
 /**

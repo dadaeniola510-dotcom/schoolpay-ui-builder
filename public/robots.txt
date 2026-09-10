@@ -10,5 +10,19 @@ Allow: /
 User-agent: facebookexternalhit
 Allow: /
 
+# Public marketing/auth pages remain crawlable. Private authenticated
+# dashboards and internal APIs are disallowed so they are never indexed.
 User-agent: *
 Allow: /
+Disallow: /student
+Disallow: /teacher
+Disallow: /principal
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /parent/
+Disallow: /finance
+Disallow: /super-admin
+Disallow: /api
+Disallow: /accept-invite
+
+Sitemap: https://schoolpaylite.com.ng/sitemap.xml

@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { Copy, ExternalLink, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 
 import { SectionCard } from "@/components/dashboard/primitives";
+import { canonicalUrl } from "@/lib/url";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -326,7 +327,7 @@ export function HomepageSettings() {
                 variant="outline"
                 size="icon"
                 onClick={() => {
-                  navigator.clipboard?.writeText(window.location.origin + liveUrl).catch(() => {});
+                  navigator.clipboard?.writeText(canonicalUrl(liveUrl)).catch(() => {});
                   toast.success("Homepage link copied");
                 }}
                 aria-label="Copy homepage link"
