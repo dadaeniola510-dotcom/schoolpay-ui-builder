@@ -121,11 +121,10 @@ rename (inline edit), and archive (soft delete). Server functions in
 campus-assigned principals (class auto-created on their campus); shown for
 owners when 2+ campuses exist.
 
-**Archive approach:** Classes use `level = 'archived'` for soft delete (not a
-separate `archived_at` column — the sandbox can't resolve the Supabase DB
-host for DDL). `useClasses` filters with `.or("level.is.null,level.neq.archived")`.
-Migration `0012_classes_archived_at.sql` documents the upgrade path to a
-proper `archived_at` column when DB access is available.
+**Archive approach:** Classes use `archived_at TIMESTAMPTZ` for soft delete
+(migration `0012_classes_archived_at.sql`, applied 2026-09-10). `useClasses`
+filters with `.is("archived_at", null)`. Archive is blocked if pupils are
+enrolled, matching the campus pattern.
 
 **Student ID format:** `generateAdmissionNumber()` in `src/lib/campus-utils.ts`.
 Single-campus: `SPL/YY/NNNN`. Multi-campus: `SPL/CAMPUS_CODE/YY/NNNN`.

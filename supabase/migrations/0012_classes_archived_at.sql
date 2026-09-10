@@ -1,15 +1,7 @@
--- Migration 0012: Class archive support via the `level` column.
---
--- Originally planned to add an `archived_at TIMESTAMPTZ` column (matching the
--- campus pattern), but the sandbox cannot resolve the Supabase DB host for
--- direct DDL. Instead, archiving sets `level = 'archived'` and active queries
--- filter with `.or("level.is.null,level.neq.archived")`.
---
--- This is safe because `level` is a free-text field used only for grouping
--- (values: creche, nursery, primary, junior, senior). 'archived' does not
--- conflict with any existing value.
---
--- When the Supabase DB host becomes accessible, applying this ALTER TABLE
--- and switching to `archived_at` is a drop-in upgrade:
+-- Migration 0012: Add archived_at to classes for soft-delete (archive) support.
+-- Matches the pattern used on the campuses table (migration 0010).
 
--- ALTER TABLE classes ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE classes ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+
+-- All existing classes are active (archived_at = NULL is the default).
+-- No backfill needed.

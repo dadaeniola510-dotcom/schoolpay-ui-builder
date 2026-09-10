@@ -110,12 +110,12 @@ export const renameClassServer = createServerFn({ method: "POST" })
     // Verify the class belongs to this school and is active
     const { data: classRow, error: fetchErr } = await sb
       .from("classes")
-      .select("id, campus_id, level")
+      .select("id, campus_id")
       .eq("id", data.classId)
       .eq("school_id", data.schoolId)
+      .is("archived_at", null)
       .maybeSingle();
     if (fetchErr || !classRow) return { ok: false, error: "Class not found." };
-    if (classRow.level === "archived") return { ok: false, error: "Class is archived." };
 
     // Campus scoping for principals
     if (auth.user.role === "principal" && auth.user.campusId) {
@@ -155,12 +155,12 @@ export const archiveClassServer = createServerFn({ method: "POST" })
     // Verify the class belongs to this school and is active
     const { data: classRow, error: fetchErr } = await sb
       .from("classes")
-      .select("id, campus_id, name, level")
+      .select("id, campus_id, name")
       .eq("id", data.classId)
       .eq("school_id", data.schoolId)
+      .is("archived_at", null)
       .maybeSingle();
     if (fetchErr || !classRow) return { ok: false, error: "Class not found." };
-    if (classRow.level === "archived") return { ok: false, error: "Class is already archived." };
 
     // Campus scoping for principals
     if (auth.user.role === "principal" && auth.user.campusId) {
@@ -184,7 +184,7 @@ export const archiveClassServer = createServerFn({ method: "POST" })
 
     const { error: archiveErr } = await sb
       .from("classes")
-      .update({ level: "archived" })
+      .update({ archived_at: new Date().toISOString() })
       .eq("id", data.classId);
 
     if (archiveErr) return { ok: false, error: archiveErr.message };
