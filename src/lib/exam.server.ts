@@ -679,7 +679,7 @@ export const createExamServer = createServerFn({ method: "POST" })
       .limit(1)
       .single();
 
-    if (error || !exam) return { ok: false, error: "Failed to create exam: " + (error?.message ?? "unknown") };
+    if (error || !exam) return { ok: false, error: "Failed to create exam." };
 
     return { ok: true, examId: exam.id };
   });
@@ -842,7 +842,7 @@ export const assignExamServer = createServerFn({ method: "POST" })
       const { error } = await sb
         .from("exam_assignments")
         .upsert(rows, { onConflict: "exam_id,pupil_id", ignoreDuplicates: true });
-      if (error) return { ok: false, error: "Failed to assign: " + error.message };
+      if (error) return { ok: false, error: "Failed to assign exam." };
     }
 
     return { ok: true, count: pupilIds.length };

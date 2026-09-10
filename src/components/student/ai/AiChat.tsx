@@ -535,7 +535,7 @@ export function AiChat() {
                   message={m}
                   isLast={i === messages.length - 1}
                   streaming={streaming}
-                  retrySeconds={isLast ? retrySeconds : null}
+                  retrySeconds={i === messages.length - 1 ? retrySeconds : null}
                   onRegenerate={() => send({ regenerate: true })}
                   onAction={(a) => send({ action: a })}
                   onSpeak={() => speak(m.content)}
