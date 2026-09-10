@@ -17,9 +17,7 @@ function normalizeSupabaseUrl(raw: string): string {
   return raw.replace(/\/$/, "");
 }
 
-export const supabaseApiUrl = normalizeSupabaseUrl(
-  process.env["SUPABASE_URL"] || "",
-);
+export const supabaseApiUrl = normalizeSupabaseUrl(process.env["SUPABASE_URL"] || "");
 
 export const SUPABASE_ANON_KEY = process.env["SUPABASE_ANON_KEY"] || "";
 

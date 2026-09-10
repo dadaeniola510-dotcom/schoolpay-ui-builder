@@ -62,7 +62,10 @@ function PaymentSettingsPage() {
       </SectionCard>
 
       <div className="mt-6">
-        <SectionCard title="School settlement accounts" description="Bank details each school provided for Paystack settlement.">
+        <SectionCard
+          title="School settlement accounts"
+          description="Bank details each school provided for Paystack settlement."
+        >
           {loading ? (
             <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" /> Loading schools…

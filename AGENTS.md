@@ -268,3 +268,27 @@ the client shows "Automatically retrying in Xs". Daily quota exhaustion
   daily quota exhaustion (429 `PerDay`). This is a provider limitation, not a code
   bug — the implementation is correct and will work once quota resets.
 - All temporary test scripts and test accounts have been removed.
+
+## Vercel deployment (production readiness)
+
+- **Framework:** TanStack Start (React 19) + Vite 8 + **Nitro 3** SSR. Build = `vite build`.
+- **Vercel output:** nitro emits the Build Output API to `.vercel/output/` (serverless fn
+  `functions/__server.func` + `static/`). Set `NITRO_PRESET=vercel` to force it (Vercel also
+  auto-detects via the `VERCEL` env var). **No `vercel.json` needed.**
+- **API routes** are raw endpoints intercepted in `src/server.ts` before the SSR handler:
+  `/api/paystack-webhook` (POST, HMAC-SHA512) and `/api/ai/chat` (POST, Gemini streaming).
+  All other server logic uses TanStack `createServerFn` (server-only).
+- **Security headers** (CSP, X-Frame-Options, Referrer-Policy, Permissions-Policy,
+  X-Content-Type-Options) are applied in `src/server.ts` **production-only** (`NODE_ENV ===
+  "production"`). They MUST stay production-gated — `frame-ancestors 'none'` breaks the Base44
+  preview iframe, and CSP can break Vite HMR.
+- **Paystack callbacks** use `APP_URL` (production) via `paystackCallbackUrl()` in
+  `paystack.server.ts`; falls back to `BASE44_PUBLIC_HOST_SUFFIX` (Base44 preview) then a
+  relative path. `APP_URL` is required in production (Paystack needs an absolute callback_url).
+- **Secrets:** only `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PAYSTACK_PUBLIC_KEY` reach the browser
+  (via Vite `define`). `SUPABASE_SERVICE_ROLE_KEY`, `PAYSTACK_SECRET_KEY`, `GEMINI_API_KEY` are
+  server-only. Verified: built client assets contain no server-secret references.
+- **Deployment docs:** `DEPLOYMENT.md` (Vercel setup, env vars, Supabase/Paystack config, custom
+  domain sequence, testing checklist). `.env.example` lists variable names only.
+- **No `localhost` URLs** are hardcoded in source; all production URLs derive from `APP_URL`.
+- **RLS untouched:** no migration files were modified for deployment.

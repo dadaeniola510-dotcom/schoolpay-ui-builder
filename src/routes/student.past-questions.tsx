@@ -52,8 +52,8 @@ function DocumentView({ set, onBack }: { set: PastQuestionRow; onBack: () => voi
         </div>
         <div className="space-y-5 px-6 py-7">
           <p className="text-sm text-slate">
-            Answer all questions. Shade the correct option on your answer sheet. Time allowed: 1 hour
-            30 minutes.
+            Answer all questions. Shade the correct option on your answer sheet. Time allowed: 1
+            hour 30 minutes.
           </p>
           {set.file_url && (
             <a
@@ -235,9 +235,7 @@ function PastQuestionsPage() {
     [source],
   );
 
-  const filtered = source.filter(
-    (s) => subject === "All subjects" || s.subject === subject,
-  );
+  const filtered = source.filter((s) => subject === "All subjects" || s.subject === subject);
 
   if (view) {
     return view.mode === "quiz" ? (

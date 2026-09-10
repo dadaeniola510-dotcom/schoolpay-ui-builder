@@ -530,18 +530,16 @@ async function confirmSubscriptionPayment(
     .upsert(fullUpsert, { onConflict: "school_id" });
   if (fullErr) {
     // Columns may not exist yet (migration not applied) — try minimal set.
-    await sb
-      .from("subscriptions")
-      .upsert(
-        {
-          school_id: schoolId,
-          plan,
-          status: "active",
-          amount_kobo: amountKobo,
-          renews_on: renewsOn.toISOString().slice(0, 10),
-        },
-        { onConflict: "school_id" },
-      );
+    await sb.from("subscriptions").upsert(
+      {
+        school_id: schoolId,
+        plan,
+        status: "active",
+        amount_kobo: amountKobo,
+        renews_on: renewsOn.toISOString().slice(0, 10),
+      },
+      { onConflict: "school_id" },
+    );
   }
 
   // Record the payment. Try with payment_type (post-migration); fall back

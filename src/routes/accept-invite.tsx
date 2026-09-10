@@ -98,7 +98,9 @@ function AcceptInvitePage() {
     }
     const r = roleFromInviteCode(lookup);
     if (!r) {
-      setError("Invalid invite code. Teacher codes start with TCH, finance with FIN, principal with PRN.");
+      setError(
+        "Invalid invite code. Teacher codes start with TCH, finance with FIN, principal with PRN.",
+      );
       setSubmitted(false);
       return;
     }
@@ -121,13 +123,7 @@ function AcceptInvitePage() {
     if (!role || !schoolId) return setError("Invalid invite. Ask for a fresh invite link.");
 
     setBusy(true);
-    const res = await signUpWithInvite(
-      name.trim(),
-      email.trim(),
-      password,
-      role,
-      schoolId,
-    );
+    const res = await signUpWithInvite(name.trim(), email.trim(), password, role, schoolId);
     setBusy(false);
     if (!res.ok) return setError(res.error);
     navigate({ to: roleDashboard(res.role) });
@@ -177,7 +173,8 @@ function AcceptInvitePage() {
               <p className="font-medium text-foreground">{inviteSession.name}</p>
               <p className="mt-1 text-xs text-muted-foreground">
                 You're joining as{" "}
-                <span className="font-medium text-foreground">{roleLabel(inviteSession.role)}</span>.
+                <span className="font-medium text-foreground">{roleLabel(inviteSession.role)}</span>
+                .
               </p>
             </div>
 

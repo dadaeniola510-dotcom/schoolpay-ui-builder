@@ -16,10 +16,7 @@ function StudentExams() {
 
   return (
     <div>
-      <PageHeader
-        title="Examinations"
-        subtitle="Your assigned CBT exams and assessments"
-      />
+      <PageHeader title="Examinations" subtitle="Your assigned CBT exams and assessments" />
       {loading ? (
         <div className="flex items-center gap-2 text-slate-500">
           <Loader2 className="size-4 animate-spin" /> Loading exams...
@@ -35,7 +32,8 @@ function StudentExams() {
             const exam = a.exam;
             const canStart = exam.status === "active" && a.status === "assigned";
             const started = a.status === "started";
-            const submitted = a.status === "submitted" || a.status === "auto_submitted" || a.status === "graded";
+            const submitted =
+              a.status === "submitted" || a.status === "auto_submitted" || a.status === "graded";
             return (
               <div
                 key={a.id}
@@ -55,7 +53,12 @@ function StudentExams() {
                     </span>
                     {exam.scheduled_start && (
                       <span className="flex items-center gap-1">
-                        📅 {new Date(exam.scheduled_start).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                        📅{" "}
+                        {new Date(exam.scheduled_start).toLocaleDateString("en-GB", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
                       </span>
                     )}
                   </div>
@@ -86,7 +89,6 @@ function StudentExams() {
                       {exam.status}
                     </span>
                   )}
-
                 </div>
               </div>
             );
