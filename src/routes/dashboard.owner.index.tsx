@@ -30,6 +30,7 @@ import { useAuth } from "@/lib/auth-context";
 import { titleCaseName } from "@/lib/dashboard-utils";
 import { sendPrincipalInviteServer } from "@/lib/invite.server";
 import { setPrincipalFeeAccessServer } from "@/lib/owner-settings.server";
+import { assignCampusToStaffServer } from "@/lib/campus.server";
 import { PaymentAccountSection } from "@/components/owner/PaymentAccountSection";
 import {
   generateInviteCode,
@@ -73,6 +74,7 @@ function OwnerIndex() {
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
+  const [newCampusId, setNewCampusId] = useState<string>("");
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [feeAccess, setFeeAccess] = useState(false);
@@ -130,6 +132,7 @@ function OwnerIndex() {
           principalEmail: newEmail.trim(),
           schoolId,
           inviteLink: link,
+          campusId: newCampusId || null,
         },
       });
       if (result.ok) {
@@ -249,6 +252,24 @@ function OwnerIndex() {
                         <Label htmlFor="np-email">New principal's email</Label>
                         <Input id="np-email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="name@school.edu.ng" />
                       </div>
+                      {campuses && campuses.length >= 2 && (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="np-campus">Campus</Label>
+                          <select
+                            id="np-campus"
+                            value={newCampusId}
+                            onChange={(e) => setNewCampusId(e.target.value)}
+                            className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                          >
+                            <option value="">All Campuses (school-wide)</option>
+                            {campuses.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name} ({c.campus_code})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                       {inviteCode && schoolId ? (
                         <div className="rounded-lg border border-hairline bg-secondary/40 p-3 text-sm">
                           <p className="font-medium">Invite link generated:</p>
@@ -273,7 +294,7 @@ function OwnerIndex() {
                       ) : null}
                     </div>
                     <DialogFooter>
-                      <Button variant="outline" onClick={() => { setReplaceOpen(false); setInviteCode(null); }} disabled={sending}>Close</Button>
+                      <Button variant="outline" onClick={() => { setReplaceOpen(false); setInviteCode(null); setNewCampusId(""); }} disabled={sending}>Close</Button>
                       <Button variant="destructive" onClick={replacePrincipal} disabled={sending}>
                         {sending ? "Sending invite…" : "Generate invite"}
                       </Button>

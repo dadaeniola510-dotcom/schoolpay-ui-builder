@@ -261,3 +261,70 @@ export const updateCampusServer = createServerFn({ method: "POST" })
     if (error) return { ok: false, error: error.message };
     return { ok: true };
   });
+
+/* ------------------------------------------------------------------ */
+/* Assign a staff member to a campus (or clear to school-wide)        */
+/* ------------------------------------------------------------------ */
+
+export type AssignCampusResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+/**
+ * Owner-only: sets campus_id on a staff member's user_roles row.
+ * Pass campusId = null to make the staff member school-wide (all campuses).
+ * Owners cannot be assigned to a campus — they are always school-wide.
+ */
+export const assignCampusToStaffServer = createServerFn({ method: "POST" })
+  .validator(
+    (input: { schoolId: string; userId: string; campusId: string | null }) => input,
+  )
+  .handler(async ({ data }): Promise<AssignCampusResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (!auth.user.schoolId || auth.user.schoolId !== data.schoolId) {
+      return { ok: false, error: "You do not have access to this school." };
+    }
+    if (auth.user.role !== "owner") {
+      return { ok: false, error: "Only the school owner can assign staff to campuses." };
+    }
+
+    const sb = svcClient();
+
+    // Verify the staff member belongs to this school
+    const { data: userRole, error: roleErr } = await sb
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", data.userId)
+      .eq("school_id", data.schoolId)
+      .maybeSingle();
+    if (roleErr || !userRole) {
+      return { ok: false, error: "Staff member not found in this school." };
+    }
+    if (userRole.role === "owner") {
+      return { ok: false, error: "Owners are school-wide and cannot be assigned to a campus." };
+    }
+
+    // If campusId is provided, verify it belongs to this school and is active
+    if (data.campusId) {
+      const { data: campus, error: campErr } = await sb
+        .from("campuses")
+        .select("id")
+        .eq("id", data.campusId)
+        .eq("school_id", data.schoolId)
+        .is("archived_at", null)
+        .maybeSingle();
+      if (campErr || !campus) {
+        return { ok: false, error: "Campus not found." };
+      }
+    }
+
+    const { error: updateErr } = await sb
+      .from("user_roles")
+      .update({ campus_id: data.campusId })
+      .eq("user_id", data.userId)
+      .eq("school_id", data.schoolId);
+
+    if (updateErr) return { ok: false, error: updateErr.message };
+    return { ok: true };
+  });

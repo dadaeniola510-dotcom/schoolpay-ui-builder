@@ -5,7 +5,7 @@
  * cannot be archived until those are reassigned.
  */
 import { useState } from "react";
-import { Building2, Plus, Archive, MapPin, Loader2 } from "lucide-react";
+import { Building2, Plus, Archive, MapPin, Loader2, UserCheck, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
@@ -26,10 +26,32 @@ import {
   createCampusServer,
   archiveCampusServer,
 } from "@/lib/campus.server";
-import { useCampuses } from "@/lib/supabase-data";
+import { useCampuses, useSchoolStaff } from "@/lib/supabase-data";
 
 export function CampusManagement({ schoolId }: { schoolId: string }) {
   const { data: campuses, loading, reload } = useCampuses(schoolId);
+  const { data: staff } = useSchoolStaff(schoolId, "principal");
+
+  // Map campus_id → principal name for quick lookup
+  const campusPrincipals = new Map<string, string>();
+  const schoolWidePrincipals: string[] = [];
+  for (const s of staff ?? []) {
+    if (s.role !== "principal") continue;
+    if (s.campusId) {
+      campusPrincipals.set(s.campusId, s.fullName ?? "Unnamed");
+    } else {
+      schoolWidePrincipals.push(s.fullName ?? "Unnamed");
+    }
+  }
+
+  function principalForCampus(campusId: string, isMain: boolean): { name: string | null } {
+    // Direct assignment
+    const direct = campusPrincipals.get(campusId);
+    if (direct) return { name: direct };
+    // School-wide principals cover all campuses
+    if (schoolWidePrincipals.length > 0) return { name: schoolWidePrincipals[0] };
+    return { name: null };
+  }
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
@@ -160,6 +182,20 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
                         </span>
                       )}
                     </div>
+                    {(() => {
+                      const p = principalForCampus(c.id, c.is_main_campus);
+                      return p.name ? (
+                        <span className="mt-1 flex items-center gap-1 text-xs text-emerald-600">
+                          <UserCheck className="h-3 w-3" />
+                          Principal: {p.name}
+                        </span>
+                      ) : (
+                        <span className="mt-1 flex items-center gap-1 text-xs text-amber-600">
+                          <AlertCircle className="h-3 w-3" />
+                          No Principal assigned
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
                 {!c.is_main_campus && (

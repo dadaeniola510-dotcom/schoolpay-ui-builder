@@ -19,6 +19,8 @@ export type SendPrincipalInviteInput = {
   schoolId: string;
   /** Full URL the principal lands on after clicking the email link. */
   inviteLink: string;
+  /** Campus to scope the principal to. null = school-wide (all campuses). */
+  campusId?: string | null;
 };
 
 export type SendPrincipalInviteResult =
@@ -45,6 +47,7 @@ export const sendPrincipalInviteServer = createServerFn({ method: "POST" })
           full_name: data.principalName,
           role: "principal",
           school_id: data.schoolId,
+          campus_id: data.campusId ?? null,
           invited_via: "principal_invite",
         },
         redirectTo: data.inviteLink,
@@ -197,12 +200,16 @@ export const completePrincipalInviteServer = createServerFn({ method: "POST" })
     );
     if (pwdError) return { ok: false, error: pwdError.message };
 
+    // Read campus_id from the invited user's metadata (set during invite)
+    const { data: invitedUser } = await sb.auth.admin.getUserById(data.userId);
+    const campusId = invitedUser?.user?.user_metadata?.campus_id ?? null;
+
     // A database trigger auto-creates a user_roles row (with school_id=null)
-    // when the user was invited. UPDATE it with the correct school_id; if
-    // no row exists, INSERT one.
+    // when the user was invited. UPDATE it with the correct school_id and
+    // campus_id; if no row exists, INSERT one.
     const { data: updated } = await sb
       .from("user_roles")
-      .update({ school_id: data.schoolId })
+      .update({ school_id: data.schoolId, campus_id: campusId })
       .eq("user_id", data.userId)
       .eq("role", "principal")
       .select();
@@ -211,6 +218,7 @@ export const completePrincipalInviteServer = createServerFn({ method: "POST" })
         user_id: data.userId,
         role: "principal",
         school_id: data.schoolId,
+        campus_id: campusId,
       });
     }
 

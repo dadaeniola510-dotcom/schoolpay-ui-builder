@@ -91,6 +91,7 @@ export type StaffMember = {
   userId: string;
   role: string;
   schoolId: string | null;
+  campusId: string | null;
   fullName: string | null;
   email: string | null;
   phone: string | null;
@@ -253,7 +254,7 @@ export function useSchoolStaff(
     // 1. Fetch user_roles for this school
     let query = sb
       .from("user_roles")
-      .select("user_id, role, school_id")
+      .select("user_id, role, school_id, campus_id")
       .eq("school_id", schoolId);
     const roles = role ? (Array.isArray(role) ? role : [role]) : null;
     if (roles && roles.length) {
@@ -280,6 +281,7 @@ export function useSchoolStaff(
         userId: row.user_id,
         role: row.role,
         schoolId: row.school_id,
+        campusId: row.campus_id ?? null,
         fullName: p.full_name ?? null,
         email: p.email ?? null,
         phone: p.phone ?? null,

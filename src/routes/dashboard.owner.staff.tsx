@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth-context";
 import { titleCaseName } from "@/lib/dashboard-utils";
-import { useSchool, useSchoolStaff } from "@/lib/supabase-data";
+import { useCampuses, useSchool, useSchoolStaff } from "@/lib/supabase-data";
+import { assignCampusToStaffServer } from "@/lib/campus.server";
 import { createFinanceStaffServer } from "@/lib/staff.server";
 
 export const Route = createFileRoute("/dashboard/owner/staff")({
@@ -48,7 +49,22 @@ function OwnerStaff() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
   const { data: school } = useSchool(schoolId);
-  const { data: staff, loading } = useSchoolStaff(schoolId);
+  const { data: staff, loading, reload: reloadStaff } = useSchoolStaff(schoolId);
+  const { data: campuses } = useCampuses(schoolId);
+
+  const [assigningId, setAssigningId] = useState<string | null>(null);
+
+  async function handleCampusChange(userId: string, campusId: string) {
+    if (!schoolId) return;
+    setAssigningId(userId);
+    const r = await assignCampusToStaffServer({
+      data: { schoolId, userId, campusId: campusId || null },
+    });
+    setAssigningId(null);
+    if (!r.ok) { toast.error(r.error); return; }
+    toast.success("Campus assignment updated");
+    reloadStaff();
+  }
 
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<(typeof ROLES)[number]>("All");
@@ -177,6 +193,7 @@ function OwnerStaff() {
                   <TableHead>Name</TableHead>
                   <TableHead>Role</TableHead>
                   <TableHead>Email</TableHead>
+                  <TableHead>Campus</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -187,13 +204,32 @@ function OwnerStaff() {
                     <TableCell>{ROLE_LABEL[s.role] ?? s.role}</TableCell>
                     <TableCell className="text-muted-foreground">{s.email ?? "—"}</TableCell>
                     <TableCell>
+                      {s.role === "owner" ? (
+                        <span className="text-xs text-muted-foreground">School-wide</span>
+                      ) : (
+                        <select
+                          value={s.campusId ?? ""}
+                          onChange={(e) => handleCampusChange(s.userId, e.target.value)}
+                          disabled={assigningId === s.userId}
+                          className="rounded-md border border-hairline bg-card px-2 py-1 text-sm text-foreground outline-none focus:ring-2 focus:ring-brass-gold/40 disabled:opacity-50"
+                        >
+                          <option value="">All Campuses</option>
+                          {campuses?.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} ({c.campus_code})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </TableCell>
+                    <TableCell>
                       <Pill tone="emerald">Active</Pill>
                     </TableCell>
                   </TableRow>
                 ))}
                 {filtered.length === 0 ? (
                   <TableRow className="border-hairline">
-                    <TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">
+                    <TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">
                       No staff match your search.
                     </TableCell>
                   </TableRow>
