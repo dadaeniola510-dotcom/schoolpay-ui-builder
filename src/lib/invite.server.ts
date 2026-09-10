@@ -202,7 +202,7 @@ export const completePrincipalInviteServer = createServerFn({ method: "POST" })
 
     // Read campus_id from the invited user's metadata (set during invite)
     const { data: invitedUser } = await sb.auth.admin.getUserById(data.userId);
-    const campusId = invitedUser?.user?.user_metadata?.campus_id ?? null;
+    const campusId = invitedUser?.user?.user_metadata?.["campus_id"] ?? null;
 
     // A database trigger auto-creates a user_roles row (with school_id=null)
     // when the user was invited. UPDATE it with the correct school_id and

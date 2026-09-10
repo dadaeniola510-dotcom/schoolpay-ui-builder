@@ -252,7 +252,7 @@ function numberToWords(n: number): string {
   const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
 
   function twoDigits(num: number): string {
-    if (num < 20) return ones[num];
+    if (num < 20) return ones[num] ?? "";
     return `${tens[Math.floor(num / 10)]}${num % 10 ? " " + ones[num % 10] : ""}`;
   }
 

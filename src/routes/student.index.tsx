@@ -83,7 +83,7 @@ function StudentHome() {
   const { data: houses } = useSchoolHouses(schoolId);
   const { data: calendarEvents } = useCalendarEvents(schoolId);
 
-  const aiStarters = [
+  const aiStarters: { label: string; prompt: string; mode?: string; research?: boolean }[] = [
     { label: "Ask AI", prompt: "" },
     { label: "Study with AI", prompt: "Help me study and understand today's lesson step by step." },
     { label: "Research a Topic", prompt: "Research the following topic with reliable sources and cite them: ", research: true },

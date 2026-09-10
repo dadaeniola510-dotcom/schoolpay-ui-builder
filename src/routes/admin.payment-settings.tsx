@@ -29,7 +29,7 @@ export const Route = createFileRoute("/admin/payment-settings")({
 function PaymentSettingsPage() {
   const { data: schools, loading } = useSchools();
 
-  const connected = Boolean(process.env.PAYSTACK_PUBLIC_KEY);
+  const connected = Boolean(process.env["PAYSTACK_PUBLIC_KEY"]);
 
   return (
     <div>

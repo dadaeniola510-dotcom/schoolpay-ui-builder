@@ -55,7 +55,6 @@ export type SubmitExamResult =
   | { ok: false; error: string };
 
 export type StudentExamPayload = {
-  ok: true;
   exam: {
     id: string;
     title: string;
@@ -254,7 +253,7 @@ export const saveAnswerServer = createServerFn({ method: "POST" })
     // Verify attempt ownership and active status
     const { data: attempt } = await sb
       .from("exam_attempts")
-      .select("id, status, expires_at, exam_id")
+      .select("id, status, expires_at, exam_id, pupil_id")
       .eq("id", data.attemptId)
       .limit(1)
       .single();
@@ -334,7 +333,7 @@ export const submitExamServer = createServerFn({ method: "POST" })
     // Get attempt
     const { data: attempt } = await sb
       .from("exam_attempts")
-      .select("id, exam_id, status, expires_at")
+      .select("id, exam_id, status, expires_at, pupil_id")
       .eq("id", data.attemptId)
       .limit(1)
       .single();

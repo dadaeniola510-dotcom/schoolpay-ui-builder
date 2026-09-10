@@ -68,7 +68,7 @@ Deno.serve(async (req: Request) => {
       .select("status")
       .eq("pupil_id", pupil.id);
     const attTotal = attendanceRows?.length ?? 0;
-    const attPresent = attendanceRows?.filter((a: any) => a.status === "present").length ?? 0;
+    const attPresent = attendanceRows?.filter((a: { status: string }) => a.status === "present").length ?? 0;
 
     const pdf = await PDFDocument.create();
     const page = pdf.addPage([595.28, 841.89]);
@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
     y -= 14;
 
     for (const s of scores ?? []) {
-      const subjectName = (s as any).subjects?.name ?? "Subject";
+      const subjectName = (s as { subjects?: { name?: string } }).subjects?.name ?? "Subject";
       const ca = s.ca_score ?? 0;
       const exam = s.exam_score ?? 0;
       page.drawText(String(subjectName).slice(0, 32), { x: 40, y, size: 9, font, color: NAVY });
@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
       page.drawText("Skills & Character", { x: 40, y, size: 12, font: fontBold, color: NAVY });
       y -= 16;
       for (const t of traits) {
-        const name = (t as any).trait_categories?.name ?? "Trait";
+        const name = (t as { trait_categories?: { name?: string } }).trait_categories?.name ?? "Trait";
         page.drawText(String(name), { x: 40, y, size: 9, font, color: NAVY });
         page.drawText("*".repeat(t.rating) + ".".repeat(5 - t.rating), { x: 220, y, size: 9, font, color: GOLD });
         y -= 14;

@@ -183,6 +183,7 @@ function PupilsPage() {
       last_name: data.last_name,
       class_name: assignedClass?.name ?? null,
       house_name: null,
+      student_user_id: null,
       parent_id: data.parent_id,
     };
     setCreated(pupil);

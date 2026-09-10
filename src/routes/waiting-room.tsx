@@ -44,9 +44,7 @@ function WaitingRoom() {
   if (!loading && (!session || !school)) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-parchment px-5 py-16 text-center">
-        <p className="text-sm text-muted-foreground">
-          No registration in progress.
-        </p>
+        <p className="text-sm text-muted-foreground">No registration in progress.</p>
         <Button className="mt-5" onClick={() => navigate({ to: "/register-school" })}>
           Register your school
         </Button>
@@ -64,7 +62,12 @@ function WaitingRoom() {
 
   const status = school!.status ?? "pending";
   const isFree = (school!.plan ?? "").toLowerCase() === "free";
-  const initials = (school!.name ?? "").split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+  const initials = (school!.name ?? "")
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-parchment px-5 py-16">
@@ -121,7 +124,8 @@ function WaitingRoom() {
                 Reason given
               </p>
               <p className="mt-1.5 text-sm text-foreground">
-                Your application did not meet our verification requirements. Please contact support for details.
+                Your application did not meet our verification requirements. Please contact support
+                for details.
               </p>
             </div>
             <div className="mt-8 flex flex-wrap justify-center gap-3">

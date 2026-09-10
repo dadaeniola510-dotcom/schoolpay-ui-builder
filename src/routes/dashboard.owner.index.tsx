@@ -322,7 +322,7 @@ function OwnerIndex() {
             </div>
           </SectionCard>
 
-          <PaymentAccountSection schoolId={schoolId ?? ""} businessName={school?.name} />
+          <PaymentAccountSection schoolId={schoolId ?? ""} businessName={school?.name ?? null} />
         </div>
       )}
     </div>

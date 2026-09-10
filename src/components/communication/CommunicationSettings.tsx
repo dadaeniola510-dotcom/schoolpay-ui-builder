@@ -22,6 +22,34 @@ import {
   getWhatsappConfigServer, saveWhatsappConfigServer, testWhatsappConnectionServer, clearWhatsappConfigServer,
 } from "@/lib/communication-config.server";
 
+type SmsConfig = {
+  provider?: string;
+  senderId?: string;
+  baseUrl?: string;
+  apiKeyMasked?: string;
+  connected?: boolean | null;
+};
+
+type EmailConfig = {
+  provider?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpUser?: string;
+  fromAddress?: string;
+  fromName?: string;
+  secure?: boolean;
+  passwordMasked?: string;
+  connected?: boolean | null;
+};
+
+type WhatsappConfig = {
+  provider?: string;
+  phoneId?: string;
+  businessId?: string;
+  apiKeyMasked?: string;
+  connected?: boolean | null;
+};
+
 function StatusBadge({ connected }: { connected: boolean | null }) {
   if (connected === null) return <Pill tone="slate">Not configured</Pill>;
   return connected ? <Pill tone="emerald"><CheckCircle2 className="size-3" /> Connected</Pill> : <Pill tone="danger"><XCircle className="size-3" /> Not connected</Pill>;
@@ -29,13 +57,13 @@ function StatusBadge({ connected }: { connected: boolean | null }) {
 
 function useLoader<T>(load: () => Promise<any>): [T | null, () => void] {
   const [data, setData] = useState<T | null>(null);
-  const reload = () => { load().then((r) => { if (r.ok) setData(r.config ?? r.status ?? r); }); };
+  const reload = () => { load().then((r: any) => { if (r.ok) setData((r.config ?? r.status ?? r) as T); }); };
   useEffect(() => { reload(); /* eslint-disable-next-line */ }, []);
   return [data, reload];
 }
 
 function SmsTab({ schoolId }: { schoolId: string }) {
-  const [cfg, reload] = useLoader(() => getSmsConfigServer({ data: { schoolId } }));
+  const [cfg, reload] = useLoader<SmsConfig>(() => getSmsConfigServer({ data: { schoolId } }));
   const [provider, setProvider] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [senderId, setSenderId] = useState("");
@@ -51,7 +79,7 @@ function SmsTab({ schoolId }: { schoolId: string }) {
     setBusy(true);
     const r = await saveSmsConfigServer({ data: { schoolId, provider, apiKey, senderId, baseUrl } });
     setBusy(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("SMS settings saved");
     setApiKey("");
     reload();
@@ -60,13 +88,13 @@ function SmsTab({ schoolId }: { schoolId: string }) {
     setTesting(true);
     const r = await testSmsConnectionServer({ data: { schoolId } });
     setTesting(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("SMS connection test passed");
     reload();
   }
   async function clear() {
     const r = await clearSmsConfigServer({ data: { schoolId } });
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("SMS configuration cleared");
     setProvider(""); setApiKey(""); setSenderId(""); setBaseUrl("");
     reload();
@@ -100,7 +128,7 @@ function SmsTab({ schoolId }: { schoolId: string }) {
 }
 
 function EmailTab({ schoolId }: { schoolId: string }) {
-  const [cfg, reload] = useLoader(() => getEmailConfigServer({ data: { schoolId } }));
+  const [cfg, reload] = useLoader<EmailConfig>(() => getEmailConfigServer({ data: { schoolId } }));
   const [provider, setProvider] = useState("");
   const [smtpHost, setSmtpHost] = useState("");
   const [smtpPort, setSmtpPort] = useState("587");
@@ -126,27 +154,27 @@ function EmailTab({ schoolId }: { schoolId: string }) {
     setBusy(true);
     const r = await saveEmailConfigServer({ data: { schoolId, provider, smtpHost, smtpPort: Number(smtpPort), smtpUser, smtpPassword, fromAddress, fromName, secure } });
     setBusy(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("Email settings saved"); setSmtpPassword(""); reload();
   }
   async function test() {
     setTesting(true);
     const r = await testEmailConnectionServer({ data: { schoolId } });
     setTesting(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("Email connection verified"); reload();
   }
   async function sendTest() {
-    if (!testTo) return toast.error("Enter a recipient email");
+    if (!testTo) { toast.error("Enter a recipient email"); return; }
     setSending(true);
     const r = await sendTestEmailServer({ data: { schoolId, to: testTo } });
     setSending(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("Test email sent");
   }
   async function clear() {
     const r = await clearEmailConfigServer({ data: { schoolId } });
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("Email configuration cleared");
     setProvider(""); setSmtpHost(""); setSmtpPort("587"); setSmtpUser(""); setSmtpPassword("");
     setFromAddress(""); setFromName(""); setSecure(false);
@@ -192,7 +220,7 @@ function EmailTab({ schoolId }: { schoolId: string }) {
 }
 
 function WhatsappTab({ schoolId }: { schoolId: string }) {
-  const [cfg, reload] = useLoader(() => getWhatsappConfigServer({ data: { schoolId } }));
+  const [cfg, reload] = useLoader<WhatsappConfig>(() => getWhatsappConfigServer({ data: { schoolId } }));
   const [provider, setProvider] = useState("WhatsApp Cloud API");
   const [apiKey, setApiKey] = useState("");
   const [phoneId, setPhoneId] = useState("");
@@ -208,19 +236,19 @@ function WhatsappTab({ schoolId }: { schoolId: string }) {
     setBusy(true);
     const r = await saveWhatsappConfigServer({ data: { schoolId, provider, apiKey, phoneId, businessId } });
     setBusy(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("WhatsApp settings saved"); setApiKey(""); reload();
   }
   async function test() {
     setTesting(true);
     const r = await testWhatsappConnectionServer({ data: { schoolId } });
     setTesting(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("WhatsApp connection verified"); reload();
   }
   async function clear() {
     const r = await clearWhatsappConfigServer({ data: { schoolId } });
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("WhatsApp configuration cleared");
     setProvider("WhatsApp Cloud API"); setApiKey(""); setPhoneId(""); setBusinessId("");
     reload();

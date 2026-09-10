@@ -86,15 +86,7 @@ function StudentExams() {
                       {exam.status}
                     </span>
                   )}
-                  {exam.results_published && (
-                    <Link
-                      to="/student/exams/$examId/results"
-                      params={{ examId: exam.id }}
-                      className="rounded-lg border border-brass-gold/30 px-3 py-2 text-xs font-medium text-brass-gold transition hover:bg-brass-gold/10"
-                    >
-                      View Results
-                    </Link>
-                  )}
+
                 </div>
               </div>
             );

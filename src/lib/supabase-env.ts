@@ -18,9 +18,9 @@ function normalizeSupabaseUrl(raw: string): string {
 }
 
 export const supabaseApiUrl = normalizeSupabaseUrl(
-  process.env.SUPABASE_URL || "",
+  process.env["SUPABASE_URL"] || "",
 );
 
-export const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || "";
+export const SUPABASE_ANON_KEY = process.env["SUPABASE_ANON_KEY"] || "";
 
 export const isSupabaseConfigured = Boolean(supabaseApiUrl && SUPABASE_ANON_KEY);

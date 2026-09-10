@@ -28,7 +28,7 @@ export const Route = createFileRoute("/student/past-questions")({
 type Tab = "school" | "shared";
 type View = { mode: "document" | "quiz"; set: PastQuestionRow } | null;
 
-const TABS = [
+const TABS: { key: Tab; label: string }[] = [
   { key: "school", label: "My School's Papers" },
   { key: "shared", label: "Shared Library" },
 ];

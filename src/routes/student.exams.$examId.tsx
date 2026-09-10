@@ -295,6 +295,7 @@ function ExamTake() {
     const questions = examData.questions;
     const options = examData.options;
     const q = questions[currentQ];
+    if (!q) return null;
     const qOptions = options.filter((o) => o.question_id === q.id);
     const ans = answers.get(q.id);
     const answeredCount = Array.from(answers.values()).filter((a) => a.selectedOptionId || a.answerText).length;

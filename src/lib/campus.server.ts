@@ -244,10 +244,10 @@ export const updateCampusServer = createServerFn({ method: "POST" })
 
     const sb = svcClient();
     const updates: Record<string, string> = {};
-    if (data.name !== undefined) updates.name = data.name.trim();
-    if (data.address !== undefined) updates.address = data.address.trim() || "";
+    if (data.name !== undefined) updates["name"] = data.name.trim();
+    if (data.address !== undefined) updates["address"] = data.address.trim() || "";
     if (data.campusCode !== undefined) {
-      updates.campus_code = data.campusCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      updates["campus_code"] = data.campusCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
     }
 
     if (Object.keys(updates).length === 0) return { ok: true };

@@ -341,8 +341,9 @@ export const getAllTeacherSubjectsServer = createServerFn({ method: "POST" })
 
       const result: Record<string, string[]> = {};
       for (const r of (rows ?? []) as any[]) {
-        if (!result[r.teacher_id]) result[r.teacher_id] = [];
-        result[r.teacher_id].push(r.subject_id);
+        const tid = r.teacher_id as string;
+        if (!result[tid]) result[tid] = [];
+        result[tid].push(r.subject_id);
       }
       // Ensure all requested IDs have an entry
       for (const id of data.userIds) {

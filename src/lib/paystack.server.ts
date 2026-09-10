@@ -14,6 +14,23 @@ import { sendWhatsAppMessage } from "./whatsapp.server";
 
 const PAYSTACK_BASE = "https://api.paystack.co";
 
+/**
+ * Build an absolute callback URL for Paystack redirects.
+ *
+ * Production sets `APP_URL` (e.g. https://your-domain.com) so Paystack can
+ * redirect back to the live origin. In the Base44 preview environment,
+ * `BASE44_PUBLIC_HOST_SUFFIX` constructs the preview URL. When neither is set
+ * (local dev) the relative path is returned — Paystack requires an absolute
+ * URL, so APP_URL must be configured in production.
+ */
+function paystackCallbackUrl(callbackPath: string): string {
+  const appUrl = process.env["APP_URL"];
+  if (appUrl) return `${appUrl.replace(/\/$/, "")}${callbackPath}`;
+  const suffix = process.env["BASE44_PUBLIC_HOST_SUFFIX"];
+  if (suffix) return `https://3000-${suffix}${callbackPath}`;
+  return callbackPath;
+}
+
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
   const key = process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "";
@@ -38,8 +55,7 @@ export type InitPaymentInput = {
 };
 
 export type InitPaymentResult =
-  | { ok: true; authorizationUrl: string; reference: string }
-  | { ok: false; error: string };
+  { ok: true; authorizationUrl: string; reference: string } | { ok: false; error: string };
 
 export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
   .validator((input: InitPaymentInput) => input)
@@ -55,14 +71,11 @@ export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
     const reference = generatePaystackReference("SPL-SUB");
     const amountKobo = nairaToKobo(amountNaira);
 
-    const suffix = process.env["BASE44_PUBLIC_HOST_SUFFIX"];
     // Use a clean callback URL WITHOUT the reference in the query string.
     // Paystack appends its own reference/trxref params on redirect; having
     // our own reference param too causes duplicate query params that can
     // confuse the callback handler.
-    const callbackUrl = suffix
-      ? `https://3000-${suffix}${data.callbackPath}`
-      : `${data.callbackPath}`;
+    const callbackUrl = paystackCallbackUrl(data.callbackPath);
 
     // 1. Initialize the transaction on Paystack.
     const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
@@ -109,8 +122,7 @@ export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
   });
 
 export type VerifyResult =
-  | { ok: true; status: string; reference: string }
-  | { ok: false; error: string };
+  { ok: true; status: string; reference: string } | { ok: false; error: string };
 
 export const verifyPaystackPayment = createServerFn({ method: "POST" })
   .validator((input: string) => input)
@@ -157,7 +169,10 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
 export async function findOrCreateInvoice(
   sb: ReturnType<typeof svcClient>,
   opts: { schoolId: string; pupilId: string; classId: string | null; admissionNo: string | null },
-): Promise<{ ok: true; invoiceId: string; totalKobo: number; paidKobo: number } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; invoiceId: string; totalKobo: number; paidKobo: number }
+  | { ok: false; error: string }
+> {
   const { data: existingInvoice } = await sb
     .from("invoices")
     .select("id, total_kobo, paid_kobo")
@@ -167,7 +182,12 @@ export async function findOrCreateInvoice(
     .maybeSingle();
 
   if (existingInvoice) {
-    return { ok: true, invoiceId: existingInvoice.id, totalKobo: existingInvoice.total_kobo, paidKobo: existingInvoice.paid_kobo };
+    return {
+      ok: true,
+      invoiceId: existingInvoice.id,
+      totalKobo: existingInvoice.total_kobo,
+      paidKobo: existingInvoice.paid_kobo,
+    };
   }
 
   // No invoice yet — total the class's fee structures, like the online flow.
@@ -193,7 +213,12 @@ export async function findOrCreateInvoice(
     .single();
 
   if (invErr || !newInvoice) return { ok: false, error: "Could not create invoice." };
-  return { ok: true, invoiceId: newInvoice.id, totalKobo: newInvoice.total_kobo, paidKobo: newInvoice.paid_kobo };
+  return {
+    ok: true,
+    invoiceId: newInvoice.id,
+    totalKobo: newInvoice.total_kobo,
+    paidKobo: newInvoice.paid_kobo,
+  };
 }
 
 /**
@@ -221,20 +246,25 @@ export async function applyFeePayment(
   newPaidKobo: number | null;
   newStatus: string | null;
 }> {
-  const { data: payment } = await sb.from("payments").insert({
-    school_id: params.schoolId,
-    invoice_id: params.invoiceId,
-    pupil_id: params.pupilId,
-    paid_by: params.paidBy,
-    amount_kobo: params.amountKobo,
-    channel: params.channel,
-    reference: params.reference,
-    status: "success",
-    paid_at: params.paidAt,
-  }).select("id").single();
+  const { data: payment } = await sb
+    .from("payments")
+    .insert({
+      school_id: params.schoolId,
+      invoice_id: params.invoiceId,
+      pupil_id: params.pupilId,
+      paid_by: params.paidBy,
+      amount_kobo: params.amountKobo,
+      channel: params.channel,
+      reference: params.reference,
+      status: "success",
+      paid_at: params.paidAt,
+    })
+    .select("id")
+    .single();
 
   if (!payment) return { paymentId: null, invoice: null, newPaidKobo: null, newStatus: null };
-  if (!params.invoiceId) return { paymentId: payment.id, invoice: null, newPaidKobo: null, newStatus: null };
+  if (!params.invoiceId)
+    return { paymentId: payment.id, invoice: null, newPaidKobo: null, newStatus: null };
 
   const { data: invoice } = await sb
     .from("invoices")
@@ -246,7 +276,8 @@ export async function applyFeePayment(
 
   const newPaidKobo = (invoice.paid_kobo ?? 0) + params.amountKobo;
   const newStatus = newPaidKobo >= invoice.total_kobo ? "paid" : "part_paid";
-  await sb.from("invoices")
+  await sb
+    .from("invoices")
     .update({ paid_kobo: newPaidKobo, status: newStatus })
     .eq("id", params.invoiceId);
 
@@ -263,8 +294,7 @@ export type InitFeePaymentInput = {
 };
 
 export type InitFeePaymentResult =
-  | { ok: true; authorizationUrl: string; reference: string }
-  | { ok: false; error: string };
+  { ok: true; authorizationUrl: string; reference: string } | { ok: false; error: string };
 
 export const initializeFeePayment = createServerFn({ method: "POST" })
   .validator((input: InitFeePaymentInput) => input)
@@ -277,7 +307,11 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     // 0. Block fee payments if the school's subscription is suspended
     const subState = await evaluateSubscriptionState(data.schoolId);
     if (subState.ok && !subState.canUseApp) {
-      return { ok: false, error: "Fee payments are disabled because the school subscription is suspended. Please reactivate the subscription first." };
+      return {
+        ok: false,
+        error:
+          "Fee payments are disabled because the school subscription is suspended. Please reactivate the subscription first.",
+      };
     }
 
     // 1. Look up the pupil to get class_id and admission_no
@@ -293,7 +327,10 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     // School B's schoolId, which would route the payment to the wrong
     // subaccount. Abort immediately on any mismatch.
     if (pupil.school_id !== data.schoolId) {
-      return { ok: false, error: "Payment rejected: pupil does not belong to the specified school." };
+      return {
+        ok: false,
+        error: "Payment rejected: pupil does not belong to the specified school.",
+      };
     }
 
     // 2. Find an existing invoice for this pupil, or create one
@@ -310,7 +347,8 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     // This query is scoped to data.schoolId, which we've already verified
     // matches the pupil's school_id above. There is no cached value — this
     // is a fresh DB lookup per request.
-    const { data: school } = await sb.from("schools")
+    const { data: school } = await sb
+      .from("schools")
       .select("paystack_subaccount_code")
       .eq("id", data.schoolId)
       .maybeSingle();
@@ -320,17 +358,18 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     // Without a subaccount, Paystack would settle to the platform-level
     // account — we must never let a fee payment go to the wrong destination.
     if (!subaccountCode) {
-      return { ok: false, error: "This school has not connected a settlement bank account. The school owner must connect a Paystack subaccount before fee payments can be accepted." };
+      return {
+        ok: false,
+        error:
+          "This school has not connected a settlement bank account. The school owner must connect a Paystack subaccount before fee payments can be accepted.",
+      };
     }
 
     // 4. Initialize the Paystack transaction
     const reference = generatePaystackReference("SPL-FEE");
     const amountKobo = nairaToKobo(data.amountNaira);
 
-    const suffix = process.env["BASE44_PUBLIC_HOST_SUFFIX"];
-    const callbackUrl = suffix
-      ? `https://3000-${suffix}/parent/payment-callback`
-      : `/parent/payment-callback`;
+    const callbackUrl = paystackCallbackUrl("/parent/payment-callback");
 
     const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
       method: "POST",
@@ -401,16 +440,22 @@ async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: an
   });
 
   if (result.invoice) {
-
     // Send WhatsApp payment confirmation (best-effort — never blocks the flow)
     try {
-      const { data: schoolRow } = await sb.from("schools").select("name").eq("id", schoolId).maybeSingle();
+      const { data: schoolRow } = await sb
+        .from("schools")
+        .select("name")
+        .eq("id", schoolId)
+        .maybeSingle();
       const schoolName = schoolRow?.name ?? "Your school";
-      const { data: pupilRow } = await sb.from("pupils")
+      const { data: pupilRow } = await sb
+        .from("pupils")
         .select("first_name,last_name,parent_id")
         .eq("id", pupilId)
         .maybeSingle();
-      const pupilName = pupilRow ? [pupilRow.first_name, pupilRow.last_name].filter(Boolean).join(" ") : "your child";
+      const pupilName = pupilRow
+        ? [pupilRow.first_name, pupilRow.last_name].filter(Boolean).join(" ")
+        : "your child";
 
       const amountNaira = Math.ceil(amountKobo / 100);
       const balanceKobo = result.invoice.total_kobo - (result.newPaidKobo ?? 0);
@@ -425,7 +470,8 @@ async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: an
 
       // Look up parent's phone number
       if (pupilRow?.parent_id) {
-        const { data: parentRow } = await sb.from("profiles")
+        const { data: parentRow } = await sb
+          .from("profiles")
           .select("phone")
           .eq("id", pupilRow.parent_id)
           .maybeSingle();
@@ -444,7 +490,10 @@ async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: an
  * school's subscription. Skips entirely if a payment with this reference
  * already exists — so duplicate webhooks / double-verifies never double-credit.
  */
-async function confirmSubscriptionPayment(sb: ReturnType<typeof svcClient>, eventData: any): Promise<void> {
+async function confirmSubscriptionPayment(
+  sb: ReturnType<typeof svcClient>,
+  eventData: any,
+): Promise<void> {
   const meta = eventData.metadata ?? {};
   const reference = eventData.reference;
   const schoolId = meta.school_id;
@@ -476,13 +525,23 @@ async function confirmSubscriptionPayment(sb: ReturnType<typeof svcClient>, even
     suspended_at: null,
     grace_until: null,
   };
-  const { error: fullErr } = await sb.from("subscriptions").upsert(fullUpsert, { onConflict: "school_id" });
+  const { error: fullErr } = await sb
+    .from("subscriptions")
+    .upsert(fullUpsert, { onConflict: "school_id" });
   if (fullErr) {
     // Columns may not exist yet (migration not applied) — try minimal set.
-    await sb.from("subscriptions").upsert(
-      { school_id: schoolId, plan, status: "active", amount_kobo: amountKobo, renews_on: renewsOn.toISOString().slice(0, 10) },
-      { onConflict: "school_id" },
-    );
+    await sb
+      .from("subscriptions")
+      .upsert(
+        {
+          school_id: schoolId,
+          plan,
+          status: "active",
+          amount_kobo: amountKobo,
+          renews_on: renewsOn.toISOString().slice(0, 10),
+        },
+        { onConflict: "school_id" },
+      );
   }
 
   // Record the payment. Try with payment_type (post-migration); fall back
@@ -496,7 +555,9 @@ async function confirmSubscriptionPayment(sb: ReturnType<typeof svcClient>, even
     paid_at: eventData.paid_at ?? now.toISOString(),
   };
   let recorded = false;
-  const withType = await sb.from("payments").insert({ ...paymentRow, payment_type: "subscription" });
+  const withType = await sb
+    .from("payments")
+    .insert({ ...paymentRow, payment_type: "subscription" });
   if (!withType.error) recorded = true;
   if (!recorded) {
     const withoutType = await sb.from("payments").insert(paymentRow);
@@ -504,12 +565,18 @@ async function confirmSubscriptionPayment(sb: ReturnType<typeof svcClient>, even
   }
 
   // Audit event (best-effort; table may not exist yet)
-  await sb.from("subscription_events").insert({
-    school_id: schoolId,
-    event: "payment_received",
-    reference,
-    amount_kobo: amountKobo,
-  }).then(() => undefined, () => undefined);
+  await sb
+    .from("subscription_events")
+    .insert({
+      school_id: schoolId,
+      event: "payment_received",
+      reference,
+      amount_kobo: amountKobo,
+    })
+    .then(
+      () => undefined,
+      () => undefined,
+    );
 
   // Mirror plan onto the school record.
   await sb.from("schools").update({ plan, status: "approved" }).eq("id", schoolId);
@@ -557,8 +624,7 @@ export type CreateSubaccountInput = {
 };
 
 export type CreateSubaccountResult =
-  | { ok: true; subaccountCode: string }
-  | { ok: false; error: string };
+  { ok: true; subaccountCode: string } | { ok: false; error: string };
 
 export const createPaystackSubaccount = createServerFn({ method: "POST" })
   .validator((input: CreateSubaccountInput) => input)
@@ -585,7 +651,8 @@ export const createPaystackSubaccount = createServerFn({ method: "POST" })
     }
 
     const sb = svcClient();
-    const { error } = await sb.from("schools")
+    const { error } = await sb
+      .from("schools")
       .update({
         paystack_subaccount_code: json.data.subaccount_code,
         settlement_bank: data.bankName,

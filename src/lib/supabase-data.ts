@@ -15,7 +15,8 @@ import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "./supabase";
 import type { Role } from "./app-state";
 import { getPendingApprovalsServer } from "./approvals-data.server";
-export type { ApprovalSchool } from "./approvals-data.server";
+import type { ApprovalSchool } from "./approvals-data.server";
+export type { ApprovalSchool };
 import { getTeacherSubjectsServer } from "./teacher-assignments.server";
 import { getSubscriptionState } from "./subscription-lifecycle.server";
 import type { SchoolHomepageSettingsRow } from "./school-homepage";
@@ -367,7 +368,7 @@ export function useSubscriptionState(
   return useAsync(async () => {
     if (!schoolId) return null;
     const result = await getSubscriptionState({ data: { schoolId } });
-    if (!result.ok) throw new Error(result.error);
+    if (!result.ok) throw new Error("Subscription state unavailable.");
     return {
       status: result.status,
       plan: result.plan,

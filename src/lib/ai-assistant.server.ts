@@ -23,8 +23,8 @@ import { createClient } from "@supabase/supabase-js";
 /* Config                                                              */
 /* ------------------------------------------------------------------ */
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
-const API_KEY = process.env.GEMINI_API_KEY || "";
+const MODEL = process.env["GEMINI_MODEL"] || "gemini-3.5-flash";
+const API_KEY = process.env["GEMINI_API_KEY"] || "";
 const GEN_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:streamGenerateContent?alt=sse`;
 
 const MAX_OUTPUT_TOKENS = 8192;
@@ -47,8 +47,8 @@ const ACTION_PROMPTS: Record<string, string> = {
 /* ------------------------------------------------------------------ */
 
 function svcClient() {
-  const url = process.env.SUPABASE_URL ?? "";
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const url = process.env["SUPABASE_URL"] ?? "";
+  const key = process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "";
   const m = url.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/);
   const apiUrl = m ? `https://${m[1]}.supabase.co` : url;
   return createClient(apiUrl, key, { auth: { persistSession: false } });
@@ -396,7 +396,7 @@ async function streamGemini(
     contents,
     generationConfig: { temperature: 0.5, topP: 0.95, maxOutputTokens: MAX_OUTPUT_TOKENS },
   };
-  if (webResearch) body.tools = [{ google_search: {} }];
+  if (webResearch) body["tools"] = [{ google_search: {} }];
 
   let lastError: string | null = null;
   let nextDelayMs = 0; // set by 429/503 handler, used on next iteration
@@ -479,7 +479,7 @@ async function streamGemini(
         }
         const cand = (payload as { candidates?: Array<Record<string, unknown>> })?.candidates?.[0];
         if (!cand) continue;
-        const parts = (cand.content as { parts?: Array<Record<string, unknown>> } | undefined)?.parts ?? [];
+        const parts = (cand["content"] as { parts?: Array<Record<string, unknown>> } | undefined)?.parts ?? [];
         for (const p of parts) {
           const t = p["text"];
           if (typeof t === "string" && t && !p["thought"]) {
@@ -487,7 +487,7 @@ async function streamGemini(
             onDelta(t);
           }
         }
-        const gm = cand.groundingMetadata as
+        const gm = cand["groundingMetadata"] as
           | { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> }
           | undefined;
         if (gm?.groundingChunks) {

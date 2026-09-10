@@ -15,8 +15,8 @@ export const Route = createFileRoute("/accept-invite")({
   // PKCE "code" param that gets appended to the redirect URL).
   validateSearch: (search: Record<string, unknown>) => ({
     ...search,
-    invite: typeof search.invite === "string" ? search.invite : undefined,
-    school: typeof search.school === "string" ? search.school : undefined,
+    invite: typeof search["invite"] === "string" ? search["invite"] : undefined,
+    school: typeof search["school"] === "string" ? search["school"] : undefined,
   }),
   head: () => ({
     meta: [

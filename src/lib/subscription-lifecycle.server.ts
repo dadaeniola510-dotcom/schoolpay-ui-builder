@@ -212,8 +212,8 @@ async function persistTransition(
 ): Promise<void> {
   if (prev === status) return;
   const patch: Record<string, unknown> = { status, updated_at: new Date().toISOString() };
-  if (status === "suspended") patch.suspended_at = new Date().toISOString();
-  if (status === "active") patch.suspended_at = null;
+  if (status === "suspended") patch["suspended_at"] = new Date().toISOString();
+  if (status === "active") patch["suspended_at"] = null;
 
   // Try full upsert (post-migration); fall back to minimal (pre-migration).
   const { error } = await sb.from("subscriptions").upsert(
