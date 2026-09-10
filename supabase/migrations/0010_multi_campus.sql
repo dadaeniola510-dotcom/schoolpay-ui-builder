@@ -197,20 +197,33 @@ CREATE POLICY "invoices_staff_read" ON invoices
                                  AND p.campus_id = ur.campus_id)))
   );
 
--- Staff write: school-level (server-side enforces campus; RLS is defense-in-depth).
+-- Staff write: campus-scoped via pupil (matches the read policy). A
+-- campus-assigned principal/finance can only write invoices whose pupil
+-- belongs to their campus. Owner writes anywhere; campus_id=NULL staff are
+-- school-wide (single-campus or unassigned).
 CREATE POLICY "invoices_staff_write" ON invoices
   FOR ALL TO authenticated
   USING (
     EXISTS (SELECT 1 FROM user_roles ur
              WHERE ur.user_id = auth.uid()
                AND ur.school_id = invoices.school_id
-               AND ur.role IN ('principal','owner','finance'))
+               AND ur.role IN ('principal','owner','finance')
+               AND (ur.role = 'owner'
+                    OR ur.campus_id IS NULL
+                    OR EXISTS (SELECT 1 FROM pupils p
+                               WHERE p.id = invoices.pupil_id
+                                 AND p.campus_id = ur.campus_id)))
   )
   WITH CHECK (
     EXISTS (SELECT 1 FROM user_roles ur
              WHERE ur.user_id = auth.uid()
                AND ur.school_id = invoices.school_id
-               AND ur.role IN ('principal','owner','finance'))
+               AND ur.role IN ('principal','owner','finance')
+               AND (ur.role = 'owner'
+                    OR ur.campus_id IS NULL
+                    OR EXISTS (SELECT 1 FROM pupils p
+                               WHERE p.id = invoices.pupil_id
+                                 AND p.campus_id = ur.campus_id)))
   );
 
 -- ---------------------------------------------------------------- payments
@@ -231,20 +244,33 @@ CREATE POLICY "payments_staff_read" ON payments
                                  AND p.campus_id = ur.campus_id)))
   );
 
--- Staff write: school-level (server-side enforces campus; RLS is defense-in-depth).
+-- Staff write: campus-scoped via pupil (matches the read policy). A
+-- campus-assigned principal/finance can only write payments whose pupil
+-- belongs to their campus. Owner writes anywhere; campus_id=NULL staff are
+-- school-wide (single-campus or unassigned).
 CREATE POLICY "payments_staff_write" ON payments
   FOR ALL TO authenticated
   USING (
     EXISTS (SELECT 1 FROM user_roles ur
              WHERE ur.user_id = auth.uid()
                AND ur.school_id = payments.school_id
-               AND ur.role IN ('principal','owner','finance'))
+               AND ur.role IN ('principal','owner','finance')
+               AND (ur.role = 'owner'
+                    OR ur.campus_id IS NULL
+                    OR EXISTS (SELECT 1 FROM pupils p
+                               WHERE p.id = payments.pupil_id
+                                 AND p.campus_id = ur.campus_id)))
   )
   WITH CHECK (
     EXISTS (SELECT 1 FROM user_roles ur
              WHERE ur.user_id = auth.uid()
                AND ur.school_id = payments.school_id
-               AND ur.role IN ('principal','owner','finance'))
+               AND ur.role IN ('principal','owner','finance')
+               AND (ur.role = 'owner'
+                    OR ur.campus_id IS NULL
+                    OR EXISTS (SELECT 1 FROM pupils p
+                               WHERE p.id = payments.pupil_id
+                                 AND p.campus_id = ur.campus_id)))
   );
 
 -- ---------------------------------------------------------------- homework
