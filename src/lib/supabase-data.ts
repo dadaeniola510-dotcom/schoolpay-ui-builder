@@ -101,6 +101,7 @@ export type PupilRow = {
   school_id: string;
   class_id: string | null;
   house_id: string | null;
+  campus_id: string | null;
   admission_no: string | null;
   first_name: string | null;
   last_name: string | null;
@@ -434,6 +435,7 @@ export type ClassRow = {
   name: string;
   level: string | null;
   teacher_id: string | null;
+  campus_id: string | null;
 };
 
 export type FeeStructureRow = {

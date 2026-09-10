@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
-import { useAsync, useClasses, useTeacherFlags, useMySchool } from "@/lib/supabase-data";
+import { useAsync, useClasses, useCampuses, useTeacherFlags, useMySchool } from "@/lib/supabase-data";
 import { getSupabase } from "@/lib/supabase";
 import { createStudentAccountServer, resetStudentPasswordServer } from "@/lib/student.server";
+import { generateAdmissionNumber } from "@/lib/campus-utils";
 
 export const Route = createFileRoute("/teacher/pupils")({
   head: () => ({
@@ -47,6 +48,7 @@ function PupilsPage() {
 
   const { data: schoolClasses } = useClasses(schoolId);
   const { data: school } = useMySchool();
+  const { data: campuses } = useCampuses(schoolId);
   const flags = useTeacherFlags(schoolId, session?.userId ?? null);
   const pupilCap = school?.pupil_cap ?? null;
   const isUnlimited = pupilCap === null;
@@ -152,9 +154,11 @@ function PupilsPage() {
     }
     setPlanLimitBlocked(false);
 
-    const admissionNo = `SPL/${new Date().getFullYear().toString().slice(2)}/${Math.floor(
-      1000 + Math.random() * 8999,
-    )}`;
+    const campusCount = campuses?.length ?? 1;
+    const classCampusId = assignedClass?.campus_id ?? null;
+    const classCampus = (campuses ?? []).find((c) => c.id === classCampusId) ?? null;
+    const campusCode = classCampus?.campus_code ?? null;
+    const admissionNo = generateAdmissionNumber(campusCount, campusCode);
     const { data, error } = await sb
       .from("pupils")
       .insert({
@@ -163,6 +167,7 @@ function PupilsPage() {
         last_name: newLast.trim(),
         admission_no: admissionNo,
         class_id: assignedClassId,
+        campus_id: classCampusId,
         active: true,
       })
       .select("id, admission_no, first_name, last_name, parent_id")

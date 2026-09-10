@@ -82,6 +82,7 @@ import { Route as TeacherPupilsRouteImport } from './routes/teacher.pupils'
 import { Route as TeacherScoresRouteImport } from './routes/teacher.scores'
 import { Route as TeacherSettingsRouteImport } from './routes/teacher.settings'
 import { Route as DashboardOwnerIndexRouteImport } from './routes/dashboard.owner.index'
+import { Route as DashboardOwnerCampusesRouteImport } from './routes/dashboard.owner.campuses'
 import { Route as DashboardOwnerReportsRouteImport } from './routes/dashboard.owner.reports'
 import { Route as DashboardOwnerStaffRouteImport } from './routes/dashboard.owner.staff'
 import { Route as DashboardOwnerSubscriptionPaymentRouteImport } from './routes/dashboard.owner.subscription-payment'
@@ -455,6 +456,11 @@ const DashboardOwnerIndexRoute = DashboardOwnerIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardOwnerRoute,
 } as any)
+const DashboardOwnerCampusesRoute = DashboardOwnerCampusesRouteImport.update({
+  id: '/campuses',
+  path: '/campuses',
+  getParentRoute: () => DashboardOwnerRoute,
+} as any)
 const DashboardOwnerReportsRoute = DashboardOwnerReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -545,6 +551,7 @@ export interface FileRoutesByFullPath {
   '/principal/': typeof PrincipalIndexRoute
   '/student/': typeof StudentIndexRoute
   '/teacher/': typeof TeacherIndexRoute
+  '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
@@ -616,6 +623,7 @@ export interface FileRoutesByTo {
   '/principal': typeof PrincipalIndexRoute
   '/student': typeof StudentIndexRoute
   '/teacher': typeof TeacherIndexRoute
+  '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
@@ -695,6 +703,7 @@ export interface FileRoutesById {
   '/principal/': typeof PrincipalIndexRoute
   '/student/': typeof StudentIndexRoute
   '/teacher/': typeof TeacherIndexRoute
+  '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
@@ -775,6 +784,7 @@ export interface FileRouteTypes {
     | '/principal/'
     | '/student/'
     | '/teacher/'
+    | '/dashboard/owner/campuses'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
@@ -846,6 +856,7 @@ export interface FileRouteTypes {
     | '/principal'
     | '/student'
     | '/teacher'
+    | '/dashboard/owner/campuses'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
@@ -924,6 +935,7 @@ export interface FileRouteTypes {
     | '/principal/'
     | '/student/'
     | '/teacher/'
+    | '/dashboard/owner/campuses'
     | '/dashboard/owner/reports'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
@@ -1463,6 +1475,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOwnerIndexRouteImport
       parentRoute: typeof DashboardOwnerRoute
     }
+    '/dashboard/owner/campuses': {
+      id: '/dashboard/owner/campuses'
+      path: '/campuses'
+      fullPath: '/dashboard/owner/campuses'
+      preLoaderRoute: typeof DashboardOwnerCampusesRouteImport
+      parentRoute: typeof DashboardOwnerRoute
+    }
     '/dashboard/owner/reports': {
       id: '/dashboard/owner/reports'
       path: '/reports'
@@ -1652,6 +1671,7 @@ const TeacherRouteWithChildren =
   TeacherRoute._addFileChildren(TeacherRouteChildren)
 
 interface DashboardOwnerRouteChildren {
+  DashboardOwnerCampusesRoute: typeof DashboardOwnerCampusesRoute
   DashboardOwnerReportsRoute: typeof DashboardOwnerReportsRoute
   DashboardOwnerStaffRoute: typeof DashboardOwnerStaffRoute
   DashboardOwnerSubscriptionPaymentRoute: typeof DashboardOwnerSubscriptionPaymentRoute
@@ -1659,6 +1679,7 @@ interface DashboardOwnerRouteChildren {
 }
 
 const DashboardOwnerRouteChildren: DashboardOwnerRouteChildren = {
+  DashboardOwnerCampusesRoute: DashboardOwnerCampusesRoute,
   DashboardOwnerReportsRoute: DashboardOwnerReportsRoute,
   DashboardOwnerStaffRoute: DashboardOwnerStaffRoute,
   DashboardOwnerSubscriptionPaymentRoute:

@@ -34,6 +34,7 @@ import { PaymentAccountSection } from "@/components/owner/PaymentAccountSection"
 import {
   generateInviteCode,
   inviteLinkFor,
+  useCampuses,
   useSchool,
   useSchoolPayments,
   useSchoolPupils,
@@ -41,6 +42,7 @@ import {
   useSchoolSubscription,
 } from "@/lib/supabase-data";
 import { Switch } from "@/components/ui/switch";
+import { CampusSwitcher, filterByCampus, type CampusSelection } from "@/components/owner/CampusSwitcher";
 
 export const Route = createFileRoute("/dashboard/owner/")({
   component: OwnerIndex,
@@ -63,6 +65,10 @@ function OwnerIndex() {
   const { data: payments } = useSchoolPayments(schoolId);
   const { data: subscription } = useSchoolSubscription(schoolId);
   const { data: school } = useSchool(schoolId);
+  const { data: campuses } = useCampuses(schoolId);
+  const [campusSel, setCampusSel] = useState<CampusSelection>("all");
+
+  const campusPupils = filterByCampus(pupils ?? [], campusSel);
 
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -143,11 +149,20 @@ function OwnerIndex() {
         title="Owner Dashboard"
         description="Overview of your school's pupils, staff and fee collections."
         actions={
-          subscription ? (
-            <Pill tone={subscription.status === "active" ? "emerald" : "gold"}>
-              <CheckCircle2 className="size-3" /> {subscription.plan} · {subscription.status}
-            </Pill>
-          ) : null
+          <div className="flex items-center gap-3">
+            {campuses && campuses.length >= 2 && (
+              <CampusSwitcher
+                campuses={campuses}
+                selected={campusSel}
+                onSelect={setCampusSel}
+              />
+            )}
+            {subscription ? (
+              <Pill tone={subscription.status === "active" ? "emerald" : "gold"}>
+                <CheckCircle2 className="size-3" /> {subscription.plan} · {subscription.status}
+              </Pill>
+            ) : null}
+          </div>
         }
       />
 
@@ -158,7 +173,7 @@ function OwnerIndex() {
       ) : (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <StatCard className="stagger-1" label="Pupils enrolled" value={pupils?.length ?? 0} hint="Across all classes" tone="navy" />
+            <StatCard className="stagger-1" label="Pupils enrolled" value={campusPupils.length} hint={campusSel === "all" ? "Across all classes" : "This campus"} tone="navy" />
             <StatCard className="stagger-2" label="Staff" value={staff?.length ?? 0} hint={`${teachers} teachers`} tone="navy" />
             <StatCard
               className="stagger-3"
@@ -183,7 +198,7 @@ function OwnerIndex() {
                   <GraduationCap className="size-3.5" /> Pupils
                 </div>
                 <div className="numeric mt-2 text-2xl font-semibold text-emerald">
-                  {pupils?.length ?? 0}
+                  {campusPupils.length}
                 </div>
               </div>
               <div className="rounded-lg border border-hairline bg-secondary/40 p-4">
