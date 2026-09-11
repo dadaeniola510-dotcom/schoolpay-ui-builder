@@ -1,5 +1,5 @@
 /**
- * Canonical application URL helper.
+ * Canonical application URL helper + school subdomain architecture.
  *
  * Production absolute URLs (canonical <link>, Open Graph url, invite links,
  * public share URLs) are built from the trusted `APP_URL` environment value —
@@ -12,6 +12,11 @@
  * functions via `process.env["APP_URL"]`. Server-only secrets
  * (service-role key, Paystack secret, Gemini key, DB password) are NEVER
  * referenced here.
+ *
+ * School public homepages live on their own subdomain:
+ *   https://{school-slug}.schoolpaylite.com.ng
+ * The slug is extracted from the request host SERVER-SIDE (and only for tenant
+ * resolution — never to generate URLs sent to users). See extractSchoolSubdomain.
  */
 
 function stripTrailingSlash(value: string): string {
@@ -21,6 +26,16 @@ function stripTrailingSlash(value: string): string {
 /** Raw APP_URL value with no trailing slash, or "" when unset. */
 export function appUrl(): string {
   return stripTrailingSlash(process.env["APP_URL"] ?? "");
+}
+
+/** The bare apex domain derived from APP_URL, e.g. "schoolpaylite.com.ng". "" when unset (dev). */
+export function appDomain(): string {
+  try {
+    const u = appUrl();
+    return u ? new URL(u).hostname.replace(/^www\./, "") : "";
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -44,4 +59,60 @@ export function canonicalUrl(path: string = "/"): string {
   const origin = canonicalOrigin();
   const clean = path.startsWith("/") ? path : `/${path}`;
   return `${origin}${clean}`;
+}
+
+/** Platform subdomains reserved for the app itself — never assignable as a school slug. */
+export const RESERVED_SUBDOMAINS = new Set([
+  "www",
+  "app",
+  "admin",
+  "api",
+  "auth",
+  "login",
+  "dashboard",
+  "mail",
+  "support",
+  "help",
+  "status",
+  "cdn",
+  "static",
+]);
+
+export function isReservedSubdomain(slug: string): boolean {
+  return RESERVED_SUBDOMAINS.has(slug.toLowerCase());
+}
+
+/** Valid school slug: lowercase letters/digits/hyphens, 2-63 chars, no leading/trailing hyphen, no dot. */
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/;
+export function isValidSlug(slug: string): boolean {
+  return SLUG_RE.test(slug);
+}
+
+/**
+ * Canonical public URL for a school's homepage: https://{slug}.schoolpaylite.com.ng
+ * In dev (no APP_URL) falls back to the path-based route so the page still resolves.
+ */
+export function getSchoolPublicUrl(slug: string): string {
+  const s = (slug ?? "").trim().toLowerCase();
+  const domain = appDomain();
+  if (domain && isValidSlug(s)) return `https://${s}.${domain}`;
+  return canonicalUrl(`/s/${s}`);
+}
+
+/**
+ * SERVER-SIDE ONLY: extract a school slug from the request Host header, strictly
+ * validated against *.{appDomain}. Used ONLY for tenant resolution — never to
+ * generate URLs sent to users. Returns null for the root domain, www, reserved
+ * subdomains, invalid formats, or when APP_URL is unset (dev/preview).
+ */
+export function extractSchoolSubdomain(host: string): string | null {
+  const domain = appDomain();
+  if (!domain) return null; // dev/preview — no canonical domain to match against
+  const h = ((host || "").split(":")[0] ?? "").toLowerCase();
+  if (!h.endsWith("." + domain)) return null;
+  const sub = h.slice(0, h.length - domain.length - 1);
+  if (!sub || sub.includes(".")) return null; // root domain or deeper subdomain
+  if (isReservedSubdomain(sub)) return null;
+  if (!isValidSlug(sub)) return null;
+  return sub;
 }
