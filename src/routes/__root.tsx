@@ -79,7 +79,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: (ctx) => {
     // Canonical/OG URL for the current page, built from the trusted APP_URL —
     // never the request Host header (prevents host-header URL poisoning).
-    const pathname = ctx.matches[ctx.matches.length - 1]?.pathname ?? "/";
+    const leaf = ctx.matches[ctx.matches.length - 1];
+    // The school public route (/s/$schoolSlug) emits its own subdomain
+    // canonical/og:url, so the root only provides them for platform pages.
+    const isSchoolSite = leaf?.pathname?.startsWith("/s/") ?? false;
+    const pathname = leaf?.pathname ?? "/";
     const canonical = canonicalUrl(pathname);
     return {
       meta: [
@@ -97,11 +101,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
           content: "Fees, records and reporting for schools — verified and audit-ready.",
         },
         { property: "og:type", content: "website" },
-        { property: "og:url", content: canonical },
+        ...(isSchoolSite ? [] : [{ property: "og:url", content: canonical }]),
         { name: "twitter:card", content: "summary_large_image" },
       ],
       links: [
-        { rel: "canonical", href: canonical },
+        ...(isSchoolSite ? [] : [{ rel: "canonical", href: canonical }]),
         {
           rel: "stylesheet",
           href: appCss,

@@ -15,6 +15,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
 import type { PricingTier } from "./pricing";
+import { isReservedSubdomain } from "./url";
 
 export type RegisterSchoolInput = {
   name: string;
@@ -61,6 +62,23 @@ function slugify(name: string): string {
     .replace(/[\s_-]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
+}
+
+/**
+ * Build a unique, URL-safe, reserved-subdomain-safe slug for a new school.
+ * Collisions (an existing school with the same slug) get a deterministic
+ * `-2`, `-3`, … suffix so two schools never share a public subdomain.
+ */
+async function uniqueSlug(sb: ReturnType<typeof svcClient>, name: string): Promise<string> {
+  let base = slugify(name) || `school-${Date.now()}`;
+  if (isReservedSubdomain(base)) base = `${base}-school`;
+  let slug = base;
+  let n = 2;
+  for (;;) {
+    const { data } = await sb.from("schools").select("id").eq("slug", slug).maybeSingle();
+    if (!data) return slug;
+    slug = `${base}-${n++}`;
+  }
 }
 
 /** Upload a base64-encoded file to the school-documents bucket. Returns the public URL. */
@@ -130,7 +148,7 @@ export const registerSchoolServer = createServerFn({ method: "POST" })
       .from("schools")
       .insert({
         name: data.name,
-        slug: slugify(data.name) || `school-${Date.now()}`,
+        slug: await uniqueSlug(sb, data.name),
         email: data.email,
         phone: data.phone,
         address: `${data.address}, ${data.state}`,

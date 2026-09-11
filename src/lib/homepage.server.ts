@@ -78,6 +78,21 @@ export const getSchoolHomepageServer = createServerFn({ method: "GET" })
     };
   });
 
+/**
+ * List every school slug that has a public homepage (used by the sitemap).
+ * Returns slugs for all schools that have a non-empty slug — the public
+ * resolver exposes the same set, so the sitemap matches what is reachable.
+ */
+export async function listPublicSchoolSlugs(): Promise<string[]> {
+  const sb = svcClient();
+  const { data } = await sb
+    .from("schools")
+    .select("slug")
+    .not("slug", "is", null)
+    .neq("slug", "");
+  return (data ?? []).map((s: { slug: string | null }) => s.slug).filter((s): s is string => Boolean(s));
+}
+
 /* ------------------------------------------------------------------ */
 /* Save settings (principal / owner)                                   */
 /* ------------------------------------------------------------------ */

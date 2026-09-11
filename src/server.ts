@@ -1,7 +1,7 @@
 import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
-import { canonicalOrigin } from "./lib/url";
+import { canonicalOrigin, extractSchoolSubdomain, getSchoolPublicUrl } from "./lib/url";
 import { renderErrorPage } from "./lib/error-page";
 
 type ServerEntry = {
@@ -91,10 +91,15 @@ function isH3SwallowedErrorBody(body: string): boolean {
  * the canonical APP_URL origin so the sitemap never leaks a Vercel/Base44/
  * localhost host.
  */
-function buildSitemap(): Response {
+async function buildSitemap(): Promise<Response> {
   const base = canonicalOrigin();
-  const paths = ["/", "/login", "/register-school", "/parent-signup"];
-  const urls = paths.map((p) => `  <url><loc>${base}${p}</loc></url>`).join("\n");
+  const platformPaths = ["/", "/login", "/register-school", "/parent-signup"];
+  const platformUrls = platformPaths.map((p) => `  <url><loc>${base}${p}</loc></url>`);
+  // Public school homepages — one subdomain URL per school slug.
+  const { listPublicSchoolSlugs } = await import("./lib/homepage.server");
+  const slugs = await listPublicSchoolSlugs().catch(() => []);
+  const schoolUrls = slugs.map((s) => `  <url><loc>${getSchoolPublicUrl(s)}</loc></url>`);
+  const urls = [...platformUrls, ...schoolUrls].join("\n");
   const xml =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
@@ -124,10 +129,28 @@ export default {
       }
       // Public sitemap — generated from the canonical APP_URL origin.
       if (url.pathname === "/sitemap.xml" && request.method === "GET") {
-        return withSecurityHeaders(buildSitemap());
+        return withSecurityHeaders(await buildSitemap());
       }
 
       const handler = await getServerEntry();
+
+      // School subdomain tenant resolution: {slug}.schoolpaylite.com.ng/ is
+      // rewritten to the school homepage route. The slug is extracted
+      // SERVER-SIDE from the validated host (never from the browser/URL) and is
+      // used only for tenant resolution — the route emits the subdomain
+      // canonical. An unknown/reserved slug falls through to normal routing,
+      // which 404s on the /s/{slug} resolver.
+      const schoolSlug = extractSchoolSubdomain(request.headers.get("host") ?? "");
+      if (schoolSlug && url.pathname === "/") {
+        const rewriteUrl = new URL(request.url);
+        rewriteUrl.pathname = `/s/${schoolSlug}`;
+        return withSecurityHeaders(
+          await normalizeCatastrophicSsrResponse(
+            await handler.fetch(new Request(rewriteUrl, request), env, ctx),
+          ),
+        );
+      }
+
       const response = await handler.fetch(request, env, ctx);
       return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
