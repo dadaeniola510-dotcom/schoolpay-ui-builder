@@ -179,6 +179,21 @@ export type FeeCreditAllocationRow = {
   allocated_at: string;
 };
 
+/** Finance ledger record of a reversed payment (original payment preserved). */
+export type PaymentReversalRow = {
+  id: string;
+  payment_id: string;
+  school_id: string;
+  pupil_id: string | null;
+  reason: string;
+  reversed_by: string | null;
+  reversed_at: string;
+  applied_reversed_kobo: number;
+  credit_reversed_kobo: number;
+  flagged: boolean;
+  review_note: string | null;
+};
+
 export type SubscriptionRow = {
   id: string;
   school_id: string;
@@ -435,6 +450,37 @@ export function usePupilFeeCredits(pupilId: string | null | undefined): AsyncSta
       allocations: (allocRes.data ?? []) as FeeCreditAllocationRow[],
     };
   }, [pupilId]);
+}
+
+/** Finance: every fee credit in the school that still has value left to spend. */
+export function useSchoolFeeCredits(schoolId: string | null | undefined): AsyncState<FeeCreditRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    const { data, error } = await sb
+      .from("fee_credits")
+      .select("*")
+      .eq("school_id", schoolId)
+      .gt("remaining_amount_kobo", 0)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as FeeCreditRow[];
+  }, [schoolId]);
+}
+
+/** Super Admin: every flagged payment reversal across all schools (RLS-scoped). */
+export function useFlaggedReversals(): AsyncState<PaymentReversalRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb) return [];
+    const { data, error } = await sb
+      .from("payment_reversals")
+      .select("*")
+      .eq("flagged", true)
+      .order("reversed_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as PaymentReversalRow[];
+  }, []);
 }
 
 export function useSchoolSubscription(

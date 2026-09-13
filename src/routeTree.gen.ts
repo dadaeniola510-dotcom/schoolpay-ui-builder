@@ -27,6 +27,7 @@ import { Route as AdminApprovalsRouteImport } from './routes/admin.approvals'
 import { Route as AdminAuditRouteImport } from './routes/admin.audit'
 import { Route as AdminLibraryRouteImport } from './routes/admin.library'
 import { Route as AdminPaymentSettingsRouteImport } from './routes/admin.payment-settings'
+import { Route as AdminReversalsRouteImport } from './routes/admin.reversals'
 import { Route as AdminSchoolsRouteImport } from './routes/admin.schools'
 import { Route as AdminStaffRouteImport } from './routes/admin.staff'
 import { Route as AdminSubscriptionsRouteImport } from './routes/admin.subscriptions'
@@ -35,6 +36,7 @@ import { Route as DashboardSuperAdminRouteImport } from './routes/dashboard.supe
 import { Route as FinanceIndexRouteImport } from './routes/finance.index'
 import { Route as FinanceApprovalsRouteImport } from './routes/finance.approvals'
 import { Route as FinanceCommunicationSettingsRouteImport } from './routes/finance.communication-settings'
+import { Route as FinanceCreditsRouteImport } from './routes/finance.credits'
 import { Route as FinanceFeeOverridesRouteImport } from './routes/finance.fee-overrides'
 import { Route as FinanceFeeStructuresRouteImport } from './routes/finance.fee-structures'
 import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
@@ -185,6 +187,11 @@ const AdminPaymentSettingsRoute = AdminPaymentSettingsRouteImport.update({
   path: '/payment-settings',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminReversalsRoute = AdminReversalsRouteImport.update({
+  id: '/reversals',
+  path: '/reversals',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSchoolsRoute = AdminSchoolsRouteImport.update({
   id: '/schools',
   path: '/schools',
@@ -226,6 +233,11 @@ const FinanceCommunicationSettingsRoute =
     path: '/communication-settings',
     getParentRoute: () => FinanceRoute,
   } as any)
+const FinanceCreditsRoute = FinanceCreditsRouteImport.update({
+  id: '/credits',
+  path: '/credits',
+  getParentRoute: () => FinanceRoute,
+} as any)
 const FinanceFeeOverridesRoute = FinanceFeeOverridesRouteImport.update({
   id: '/fee-overrides',
   path: '/fee-overrides',
@@ -544,6 +556,7 @@ export interface FileRoutesByFullPath {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/library': typeof AdminLibraryRoute
   '/admin/payment-settings': typeof AdminPaymentSettingsRoute
+  '/admin/reversals': typeof AdminReversalsRoute
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
@@ -551,6 +564,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
   '/finance/approvals': typeof FinanceApprovalsRoute
   '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
+  '/finance/credits': typeof FinanceCreditsRoute
   '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
   '/finance/fee-structures': typeof FinanceFeeStructuresRoute
   '/finance/reports': typeof FinanceReportsRoute
@@ -625,12 +639,14 @@ export interface FileRoutesByTo {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/library': typeof AdminLibraryRoute
   '/admin/payment-settings': typeof AdminPaymentSettingsRoute
+  '/admin/reversals': typeof AdminReversalsRoute
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
   '/finance/approvals': typeof FinanceApprovalsRoute
   '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
+  '/finance/credits': typeof FinanceCreditsRoute
   '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
   '/finance/fee-structures': typeof FinanceFeeStructuresRoute
   '/finance/reports': typeof FinanceReportsRoute
@@ -712,6 +728,7 @@ export interface FileRoutesById {
   '/admin/audit': typeof AdminAuditRoute
   '/admin/library': typeof AdminLibraryRoute
   '/admin/payment-settings': typeof AdminPaymentSettingsRoute
+  '/admin/reversals': typeof AdminReversalsRoute
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
@@ -719,6 +736,7 @@ export interface FileRoutesById {
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
   '/finance/approvals': typeof FinanceApprovalsRoute
   '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
+  '/finance/credits': typeof FinanceCreditsRoute
   '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
   '/finance/fee-structures': typeof FinanceFeeStructuresRoute
   '/finance/reports': typeof FinanceReportsRoute
@@ -801,6 +819,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/library'
     | '/admin/payment-settings'
+    | '/admin/reversals'
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
@@ -808,6 +827,7 @@ export interface FileRouteTypes {
     | '/dashboard/super-admin'
     | '/finance/approvals'
     | '/finance/communication-settings'
+    | '/finance/credits'
     | '/finance/fee-overrides'
     | '/finance/fee-structures'
     | '/finance/reports'
@@ -882,12 +902,14 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/library'
     | '/admin/payment-settings'
+    | '/admin/reversals'
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
     | '/dashboard/super-admin'
     | '/finance/approvals'
     | '/finance/communication-settings'
+    | '/finance/credits'
     | '/finance/fee-overrides'
     | '/finance/fee-structures'
     | '/finance/reports'
@@ -968,6 +990,7 @@ export interface FileRouteTypes {
     | '/admin/audit'
     | '/admin/library'
     | '/admin/payment-settings'
+    | '/admin/reversals'
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
@@ -975,6 +998,7 @@ export interface FileRouteTypes {
     | '/dashboard/super-admin'
     | '/finance/approvals'
     | '/finance/communication-settings'
+    | '/finance/credits'
     | '/finance/fee-overrides'
     | '/finance/fee-structures'
     | '/finance/reports'
@@ -1186,6 +1210,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPaymentSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/reversals': {
+      id: '/admin/reversals'
+      path: '/reversals'
+      fullPath: '/admin/reversals'
+      preLoaderRoute: typeof AdminReversalsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/schools': {
       id: '/admin/schools'
       path: '/schools'
@@ -1240,6 +1271,13 @@ declare module '@tanstack/react-router' {
       path: '/communication-settings'
       fullPath: '/finance/communication-settings'
       preLoaderRoute: typeof FinanceCommunicationSettingsRouteImport
+      parentRoute: typeof FinanceRoute
+    }
+    '/finance/credits': {
+      id: '/finance/credits'
+      path: '/credits'
+      fullPath: '/finance/credits'
+      preLoaderRoute: typeof FinanceCreditsRouteImport
       parentRoute: typeof FinanceRoute
     }
     '/finance/fee-overrides': {
@@ -1663,6 +1701,7 @@ interface AdminRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
   AdminLibraryRoute: typeof AdminLibraryRoute
   AdminPaymentSettingsRoute: typeof AdminPaymentSettingsRoute
+  AdminReversalsRoute: typeof AdminReversalsRoute
   AdminSchoolsRoute: typeof AdminSchoolsRoute
   AdminStaffRoute: typeof AdminStaffRoute
   AdminSubscriptionsRoute: typeof AdminSubscriptionsRoute
@@ -1674,6 +1713,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAuditRoute: AdminAuditRoute,
   AdminLibraryRoute: AdminLibraryRoute,
   AdminPaymentSettingsRoute: AdminPaymentSettingsRoute,
+  AdminReversalsRoute: AdminReversalsRoute,
   AdminSchoolsRoute: AdminSchoolsRoute,
   AdminStaffRoute: AdminStaffRoute,
   AdminSubscriptionsRoute: AdminSubscriptionsRoute,
@@ -1685,6 +1725,7 @@ const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 interface FinanceRouteChildren {
   FinanceApprovalsRoute: typeof FinanceApprovalsRoute
   FinanceCommunicationSettingsRoute: typeof FinanceCommunicationSettingsRoute
+  FinanceCreditsRoute: typeof FinanceCreditsRoute
   FinanceFeeOverridesRoute: typeof FinanceFeeOverridesRoute
   FinanceFeeStructuresRoute: typeof FinanceFeeStructuresRoute
   FinanceReportsRoute: typeof FinanceReportsRoute
@@ -1695,6 +1736,7 @@ interface FinanceRouteChildren {
 const FinanceRouteChildren: FinanceRouteChildren = {
   FinanceApprovalsRoute: FinanceApprovalsRoute,
   FinanceCommunicationSettingsRoute: FinanceCommunicationSettingsRoute,
+  FinanceCreditsRoute: FinanceCreditsRoute,
   FinanceFeeOverridesRoute: FinanceFeeOverridesRoute,
   FinanceFeeStructuresRoute: FinanceFeeStructuresRoute,
   FinanceReportsRoute: FinanceReportsRoute,

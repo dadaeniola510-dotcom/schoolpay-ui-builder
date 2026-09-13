@@ -7,6 +7,7 @@ import {
   ScrollText,
   Library,
   Users,
+  Flag,
 } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
@@ -24,6 +25,7 @@ const nav: NavItem[] = [
   { label: "Schools", to: "/admin/schools", icon: Building2 },
   { label: "Subscriptions", to: "/admin/subscriptions", icon: Wallet },
   { label: "Payment Settings", to: "/admin/payment-settings", icon: Wallet },
+  { label: "Flagged Reversals", to: "/admin/reversals", icon: Flag },
   { label: "Audit Log", to: "/admin/audit", icon: ScrollText },
   { label: "Shared Library", to: "/admin/library", icon: Library },
   { label: "Manage Staff", to: "/admin/staff", icon: Users, locked: true },

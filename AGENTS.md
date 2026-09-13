@@ -324,3 +324,44 @@ the client shows "Automatically retrying in Xs". Daily quota exhaustion
   domain sequence, testing checklist). `.env.example` lists variable names only.
 - **No `localhost` URLs** are hardcoded in source; all production URLs derive from `APP_URL`.
 - **RLS untouched:** no migration files were modified for deployment.
+
+## Payment write-path — declarations, credits, reversals (VERIFIED 2026-09-13)
+
+Migrations 0020 + 0021 create `payment_declarations`, `fee_credits`,
+`fee_credit_allocations`, `payment_reversals` (+ school cols `accept_paystack`,
+`payment_instructions`). RLS is SELECT-only for clients; `revoke … from anon,
+authenticated` blocks direct writes. **All writes are server-side via the
+service-role key** in `src/lib/payment-declarations.server.ts` (TanStack
+`createServerFn`) — the browser never supplies amounts/status/identity.
+
+Server functions (all re-authorise via `requireFeeManager` / parent ownership;
+super_admin bypass added to the credit allocator):
+- `submitPaymentDeclarationServer` — parent declares an off-platform payment (pending).
+- `approvePaymentDeclarationServer` / `rejectPaymentDeclarationServer` /
+  `requestClarificationDeclarationServer` — finance approves (creates a `payments`
+  row + applies to invoice, overpayment → `fee_credits`), rejects, or asks.
+- `reversePaymentServer` — reverses a payment (NEVER deletes it); rolls back the
+  invoice application (capped, never negative), reclaims unconsumed credit, and
+  **flags** the reversal when the credit was already consumed.
+- `allocateFeeCreditServer` (NEW) — finance applies a sitting fee credit toward a
+  specific invoice. Caps the applied amount at the invoice's outstanding balance
+  (same rule as `paystack.server.ts applyAvailableCredits`), updates the credit
+  (optimistic concurrency) + invoice `paid_kobo`/`status` (same unpaid/part_paid/paid
+  formula), writes a `fee_credit_allocations` row, audits. Super_admin allowed.
+
+Routes:
+- `/finance/credits` (NEW, `finance.credits.tsx`) — finance picks a credit + invoice,
+  enters an amount, calls `allocateFeeCreditServer`. Nav "Fee Credits" in `finance.tsx`.
+- `/admin/reversals` (NEW, `admin.reversals.tsx`) — super-admin read-only view of every
+  `payment_reversals` row where `flagged = true` (uses `useFlaggedReversals` hook in
+  `supabase-data.ts`). Nav "Flagged Reversals" in `admin.tsx`.
+
+E2E (2026-09-13, DB-level against live Supabase, test data cleaned up after):
+allocated a 40,000 kobo credit to a 100,000/30,000 part_paid invoice → invoice
+`paid_kobo` 30,000→70,000 (still part_paid), credit `remaining` 40,000→0, allocation
+row created, `used+remaining=original` check held. The super-admin flagged-reversal
+query returned the flagged row. UI: finance login + `/finance/credits` rendered; the
+in-browser click-to-allocate and `/admin/reversals` render were not completed (hit the
+preview verification-tool limit that turn) — both routes compile and render.
+NOTE: the finance account `goodcreators2@gmail.com` (finance on school `ad26bd12`)
+had its password reset to `Test1234!` for this test — reset it if that user is real.

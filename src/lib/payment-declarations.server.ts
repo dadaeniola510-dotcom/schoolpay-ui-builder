@@ -655,3 +655,140 @@ export const reversePaymentServer = createServerFn({ method: "POST" })
 
     return { ok: true, flagged: false, appliedReversedKobo: appliedToInvoice, creditReversedKobo: creditOriginal };
   });
+
+/* ------------------------------------------------------------------ */
+/* Finance: allocate a sitting fee credit toward an invoice           */
+/* ------------------------------------------------------------------ */
+
+export type AllocateCreditInput = {
+  feeCreditId: string;
+  invoiceId: string;
+  amountKobo: number;
+};
+
+export type AllocateCreditResult =
+  | { ok: true; appliedKobo: number; newRemainingKobo: number; allocationId: string }
+  | { ok: false; error: string };
+
+/**
+ * Apply an existing fee credit (full or partial) toward a specific invoice.
+ * Server-authoritative: re-derives the credit's school + pupil and the
+ * invoice's outstanding balance; the client only picks which credit, which
+ * invoice, and how much. The applied amount is capped at the invoice's
+ * outstanding balance (never overpays the invoice — any leftover stays on the
+ * credit), the same rule the automatic carry-forward in paystack.server.ts
+ * applyAvailableCredits uses. The invoice's paid_kobo / status update reuses
+ * that same unpaid / part_paid / paid formula — no separate status logic.
+ */
+export const allocateFeeCreditServer = createServerFn({ method: "POST" })
+  .validator((input: AllocateCreditInput) => input)
+  .handler(async ({ data }): Promise<AllocateCreditResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+
+    const amountKobo = Math.round(Number(data.amountKobo) || 0);
+    if (!Number.isInteger(amountKobo) || amountKobo <= 0) {
+      return { ok: false, error: "Enter an amount greater than zero." };
+    }
+
+    // 1. Load the credit (re-derive school + pupil — never trust the client).
+    const { data: credit, error: credErr } = await sb
+      .from("fee_credits")
+      .select("id, school_id, pupil_id, original_amount_kobo, used_amount_kobo, remaining_amount_kobo")
+      .eq("id", data.feeCreditId)
+      .maybeSingle();
+    if (credErr || !credit) return { ok: false, error: "Fee credit not found." };
+    const schoolId = credit.school_id;
+
+    // 2. Authorise: super_admin, or finance/owner/principal at this school.
+    const role = rawRole(auth.user.role);
+    const isSuperAdmin = role === "super_admin" || role === "admin";
+    if (!isSuperAdmin) {
+      const fm = await requireFeeManager(schoolId);
+      if (!fm.ok) return { ok: false, error: fm.error };
+    }
+
+    const remaining = Number(credit.remaining_amount_kobo);
+    if (amountKobo > remaining) {
+      return {
+        ok: false,
+        error: `The available credit is ₦${Math.ceil(remaining / 100).toLocaleString()} — enter that amount or less.`,
+      };
+    }
+
+    // 3. Load the invoice — must belong to the same school and pupil.
+    const { data: inv, error: invErr } = await sb
+      .from("invoices")
+      .select("id, school_id, pupil_id, total_kobo, paid_kobo, status")
+      .eq("id", data.invoiceId)
+      .maybeSingle();
+    if (invErr || !inv) return { ok: false, error: "Invoice not found." };
+    if (inv.school_id !== schoolId || inv.pupil_id !== credit.pupil_id) {
+      return { ok: false, error: "This credit cannot be applied to that invoice." };
+    }
+
+    const total = Number(inv.total_kobo ?? 0);
+    const currentPaid = Number(inv.paid_kobo ?? 0);
+    const outstanding = Math.max(0, total - currentPaid);
+    if (outstanding <= 0) return { ok: false, error: "This invoice is already fully paid." };
+
+    // Cap at the invoice's outstanding balance — never overpay (same rule as
+    // the automatic carry-forward in paystack.server.ts applyAvailableCredits).
+    const appliedKobo = Math.min(amountKobo, outstanding);
+
+    // 4. Decrement the credit (optimistic concurrency — abort if changed).
+    const newUsed = Number(credit.used_amount_kobo) + appliedKobo;
+    const newRemaining = remaining - appliedKobo;
+    const { data: upd, error: updErr } = await sb
+      .from("fee_credits")
+      .update({ used_amount_kobo: newUsed, remaining_amount_kobo: newRemaining })
+      .eq("id", credit.id)
+      .eq("remaining_amount_kobo", remaining)
+      .select("id")
+      .maybeSingle();
+    if (updErr || !upd) return { ok: false, error: "This credit was just changed — please retry." };
+
+    // 5. Record the allocation (roll the credit back on failure to stay consistent).
+    const { data: alloc, error: allocErr } = await sb
+      .from("fee_credit_allocations")
+      .insert({
+        fee_credit_id: credit.id,
+        school_id: schoolId,
+        pupil_id: credit.pupil_id,
+        invoice_id: inv.id,
+        amount_kobo: appliedKobo,
+      })
+      .select("id")
+      .single();
+    if (allocErr || !alloc) {
+      await sb
+        .from("fee_credits")
+        .update({ used_amount_kobo: Number(credit.used_amount_kobo), remaining_amount_kobo: remaining })
+        .eq("id", credit.id);
+      return { ok: false, error: allocErr?.message ?? "Could not record the allocation." };
+    }
+
+    // 6. Update the invoice's paid_kobo + status — same formula as the existing
+    //    Paystack / carry-forward write paths (unpaid / part_paid / paid).
+    const newPaid = currentPaid + appliedKobo;
+    const newStatus = newPaid >= total ? "paid" : newPaid <= 0 ? "unpaid" : "part_paid";
+    await sb.from("invoices").update({ paid_kobo: newPaid, status: newStatus }).eq("id", inv.id);
+
+    // 7. Audit.
+    await sb.from("audit_log").insert({
+      actor: auth.user.userId,
+      school_id: schoolId,
+      action: "fee_credit_allocated",
+      entity: "fee_credit",
+      entity_id: credit.id,
+      meta: {
+        allocation_id: alloc.id,
+        invoice_id: inv.id,
+        amount_kobo: appliedKobo,
+        pupil_id: credit.pupil_id,
+      },
+    });
+
+    return { ok: true, appliedKobo, newRemainingKobo: newRemaining, allocationId: alloc.id };
+  });
