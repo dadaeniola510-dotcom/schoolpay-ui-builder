@@ -523,3 +523,135 @@ export const saveSchoolPaymentSettingsServer = createServerFn({ method: "POST" }
 
     return { ok: true };
   });
+
+/* ------------------------------------------------------------------ */
+/* Finance: reverse an approved payment                                */
+/* ------------------------------------------------------------------ */
+
+export type ReverseResult =
+  | { ok: true; flagged: boolean; appliedReversedKobo: number; creditReversedKobo: number }
+  | { ok: false; error: string };
+
+/**
+ * Reverse an approved payment. NEVER deletes the payment — records a
+ * `payment_reversals` ledger entry, rolls back the invoice application (capped
+ * at the current paid_kobo so balances never go negative), and reclaims the
+ * unconsumed fee credit. If the payment's credit was already consumed, the
+ * reversal is FLAGGED for finance review instead of being applied
+ * destructively. Server-authoritative: re-derives school ownership, amounts,
+ * and credit state; the client only supplies a reason.
+ */
+export const reversePaymentServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string; paymentId: string; reason: string }) => input)
+  .handler(async ({ data }): Promise<ReverseResult> => {
+    const auth = await requireFeeManager(data.schoolId);
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const reason = (data.reason ?? "").trim();
+    if (!reason) return { ok: false, error: "Provide a reason for the reversal." };
+    const sb = svcClient();
+
+    // 1. Load the payment (school-scoped — re-derived, never trusted from client).
+    const { data: payment, error: payErr } = await sb
+      .from("payments")
+      .select("id, school_id, pupil_id, invoice_id, amount_kobo, status")
+      .eq("id", data.paymentId)
+      .eq("school_id", data.schoolId)
+      .maybeSingle();
+    if (payErr || !payment) return { ok: false, error: "Payment not found in this school." };
+    if (payment.status !== "success") return { ok: false, error: "Only successful payments can be reversed." };
+
+    // 2. Already reversed?
+    const { data: existingRev } = await sb
+      .from("payment_reversals")
+      .select("id")
+      .eq("payment_id", payment.id)
+      .maybeSingle();
+    if (existingRev) return { ok: false, error: "This payment has already been reversed." };
+
+    // 3. Fee credit created by this payment (if any).
+    const { data: credit } = await sb
+      .from("fee_credits")
+      .select("id, original_amount_kobo, used_amount_kobo, remaining_amount_kobo")
+      .eq("source_payment_id", payment.id)
+      .maybeSingle();
+    const creditOriginal = credit ? Number(credit.original_amount_kobo) : 0;
+    const creditUsed = credit ? Number(credit.used_amount_kobo) : 0;
+
+    // 4. Credit already consumed → FLAG for review (do not auto-modify).
+    if (creditUsed > 0) {
+      await sb.from("payment_reversals").insert({
+        payment_id: payment.id,
+        school_id: data.schoolId,
+        pupil_id: payment.pupil_id,
+        reason,
+        reversed_by: auth.user.userId,
+        applied_reversed_kobo: 0,
+        credit_reversed_kobo: 0,
+        flagged: true,
+        review_note: "Fee credit from this payment was already consumed; manual review required.",
+      });
+      await sb.from("audit_log").insert({
+        actor: auth.user.userId,
+        school_id: data.schoolId,
+        action: "payment_reversal_flagged",
+        entity: "payment",
+        entity_id: payment.id,
+        meta: { reason, credit_used_kobo: creditUsed },
+      });
+      return { ok: true, flagged: true, appliedReversedKobo: 0, creditReversedKobo: 0 };
+    }
+
+    // 5. Reverse the invoice application (capped — never negative).
+    const appliedToInvoice = Math.max(0, Number(payment.amount_kobo) - creditOriginal);
+    if (payment.invoice_id) {
+      const { data: inv } = await sb
+        .from("invoices")
+        .select("id, paid_kobo, total_kobo")
+        .eq("id", payment.invoice_id)
+        .maybeSingle();
+      if (inv) {
+        const newPaid = Math.max(0, Number(inv.paid_kobo ?? 0) - appliedToInvoice);
+        const newStatus =
+          newPaid <= 0 ? "unpaid" : newPaid >= Number(inv.total_kobo ?? 0) ? "paid" : "part_paid";
+        await sb.from("invoices").update({ paid_kobo: newPaid, status: newStatus }).eq("id", inv.id);
+      }
+    }
+
+    // 6. Reclaim the unconsumed credit (remaining → 0, used → original; check holds).
+    if (credit) {
+      await sb
+        .from("fee_credits")
+        .update({ used_amount_kobo: creditOriginal, remaining_amount_kobo: 0 })
+        .eq("id", credit.id);
+      await sb.from("audit_log").insert({
+        actor: auth.user.userId,
+        school_id: data.schoolId,
+        action: "fee_credit_reversed",
+        entity: "fee_credit",
+        entity_id: credit.id,
+        meta: { amount_kobo: creditOriginal, payment_id: payment.id },
+      });
+    }
+
+    // 7. Record the reversal ledger entry (original payment preserved).
+    await sb.from("payment_reversals").insert({
+      payment_id: payment.id,
+      school_id: data.schoolId,
+      pupil_id: payment.pupil_id,
+      reason,
+      reversed_by: auth.user.userId,
+      applied_reversed_kobo: appliedToInvoice,
+      credit_reversed_kobo: creditOriginal,
+      flagged: false,
+    });
+    await sb.from("audit_log").insert({
+      actor: auth.user.userId,
+      school_id: data.schoolId,
+      action: "payment_reversed",
+      entity: "payment",
+      entity_id: payment.id,
+      meta: { reason, applied_reversed_kobo: appliedToInvoice, credit_reversed_kobo: creditOriginal },
+    });
+
+    return { ok: true, flagged: false, appliedReversedKobo: appliedToInvoice, creditReversedKobo: creditOriginal };
+  });

@@ -297,6 +297,18 @@ export async function applyAvailableCredits(
     const newPaid = (inv.paid_kobo ?? 0) + totalApplied;
     const newStatus = newPaid >= total ? "paid" : "part_paid";
     await sb.from("invoices").update({ paid_kobo: newPaid, status: newStatus }).eq("id", opts.invoiceId);
+    // Audit the credit consumption (actor null — automatic carry-forward).
+    await sb
+      .from("audit_log")
+      .insert({
+        actor: null,
+        school_id: opts.schoolId,
+        action: "fee_credit_consumed",
+        entity: "invoice",
+        entity_id: opts.invoiceId,
+        meta: { amount_kobo: totalApplied, pupil_id: opts.pupilId },
+      })
+      .then(() => undefined, () => undefined);
   }
   return totalApplied;
 }
@@ -354,14 +366,51 @@ export async function applyFeePayment(
 
   if (!invoice) return { paymentId: payment.id, invoice: null, newPaidKobo: null, newStatus: null };
 
-  const newPaidKobo = (invoice.paid_kobo ?? 0) + params.amountKobo;
-  const newStatus = newPaidKobo >= invoice.total_kobo ? "paid" : "part_paid";
+  // Credit-aware application: the invoice's paid_kobo is capped at its total.
+  // Any overage becomes a reusable fee credit for the pupil (never lost, never
+  // double-counted as revenue). The direct-manual path (recordManualPaymentServer)
+  // blocks overpayment upstream, so this only creates credit for Paystack
+  // overpayments — exactly the desired behaviour.
+  const rawPaidKobo = (invoice.paid_kobo ?? 0) + params.amountKobo;
+  const totalKobo = invoice.total_kobo;
+  const newPaidKobo = Math.min(rawPaidKobo, totalKobo);
+  const overageKobo = Math.max(0, rawPaidKobo - totalKobo);
+  const newStatus = newPaidKobo >= totalKobo ? "paid" : "part_paid";
   await sb
     .from("invoices")
     .update({ paid_kobo: newPaidKobo, status: newStatus })
     .eq("id", params.invoiceId);
 
-  return { paymentId: payment.id, invoice, newPaidKobo, newStatus };
+  if (overageKobo > 0 && params.pupilId) {
+    await sb.from("fee_credits").insert({
+      school_id: params.schoolId,
+      pupil_id: params.pupilId,
+      source_payment_id: payment.id,
+      source_declaration_id: null,
+      original_amount_kobo: overageKobo,
+      used_amount_kobo: 0,
+      remaining_amount_kobo: overageKobo,
+    });
+    // Best-effort audit (actor is nullable — Paystack has no user actor).
+    await sb
+      .from("audit_log")
+      .insert({
+        actor: params.paidBy ?? null,
+        school_id: params.schoolId,
+        action: "fee_credit_created",
+        entity: "payment",
+        entity_id: payment.id,
+        meta: { amount_kobo: overageKobo, pupil_id: params.pupilId, source: params.channel },
+      })
+      .then(() => undefined, () => undefined);
+  }
+
+  return {
+    paymentId: payment.id,
+    invoice: { id: invoice.id, total_kobo: totalKobo, paid_kobo: newPaidKobo },
+    newPaidKobo,
+    newStatus,
+  };
 }
 
 export type InitFeePaymentInput = {
@@ -518,6 +567,19 @@ async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: an
     reference,
     paidAt: eventData.paid_at ?? new Date().toISOString(),
   });
+
+  // Audit the verified Paystack payment (actor null — system/webhook event).
+  await sb
+    .from("audit_log")
+    .insert({
+      actor: null,
+      school_id: schoolId,
+      action: "paystack_payment_verified",
+      entity: "payment",
+      entity_id: result.paymentId,
+      meta: { reference, amount_kobo: amountKobo, pupil_id: pupilId },
+    })
+    .then(() => undefined, () => undefined);
 
   if (result.invoice) {
     // Send WhatsApp payment confirmation (best-effort — never blocks the flow)

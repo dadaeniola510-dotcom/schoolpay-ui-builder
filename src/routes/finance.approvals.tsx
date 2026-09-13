@@ -10,7 +10,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, XCircle, HelpCircle, Loader2, ExternalLink, Inbox } from "lucide-react";
+import { CheckCircle2, XCircle, HelpCircle, Loader2, ExternalLink, Inbox, RotateCcw } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, Pill, Money } from "@/components/dashboard/primitives";
@@ -24,14 +24,17 @@ import {
   useSchoolPupils,
   useClasses,
   useInvoices,
+  useAsync,
   type PaymentDeclarationRow,
   type PupilRow,
 } from "@/lib/supabase-data";
+import { getSupabase } from "@/lib/supabase";
 import { koboToNaira, outstanding, formatDate } from "@/lib/dashboard-utils";
 import {
   approvePaymentDeclarationServer,
   rejectPaymentDeclarationServer,
   requestClarificationDeclarationServer,
+  reversePaymentServer,
 } from "@/lib/payment-declarations.server";
 
 export const Route = createFileRoute("/finance/approvals")({
@@ -74,6 +77,8 @@ function FinanceApprovals() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [note, setNote] = useState("");
+  const [reverseId, setReverseId] = useState<string | null>(null);
+  const [reverseReason, setReverseReason] = useState("");
 
   const { data: declarations, loading, reload } = useSchoolDeclarations(schoolId, tab);
   const { data: pupils } = useSchoolPupils(schoolId);
@@ -99,6 +104,20 @@ function FinanceApprovals() {
     });
     return map;
   }, [invoices]);
+
+  // Parent names for the declarations (RLS-scoped to the finance user's school).
+  const declaredByIds = useMemo(
+    () => [...new Set((declarations ?? []).map((d) => d.declared_by).filter(Boolean))] as string[],
+    [declarations],
+  );
+  const { data: parentMap } = useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || declaredByIds.length === 0) return new Map<string, string>();
+    const { data } = await sb.from("profiles").select("id, full_name").in("id", declaredByIds);
+    const m = new Map<string, string>();
+    (data ?? []).forEach((p: any) => m.set(p.id, p.full_name ?? "—"));
+    return m;
+  }, [declaredByIds.join(",")]);
 
   const list = useMemo(() => {
     let rows = declarations ?? [];
@@ -163,6 +182,40 @@ function FinanceApprovals() {
       toast.success("Clarification requested.");
       reload();
     }
+  }
+
+  async function reverse(d: PaymentDeclarationRow) {
+    if (!d.approved_payment_id) {
+      toast.error("No linked payment to reverse.");
+      return;
+    }
+    if (reverseId !== d.id) {
+      setReverseId(d.id);
+      setReverseReason("");
+      return;
+    }
+    if (!reverseReason.trim()) {
+      toast.error("Enter a reason for the reversal.");
+      return;
+    }
+    setBusyId(d.id);
+    const res = await reversePaymentServer({
+      data: { schoolId: schoolId!, paymentId: d.approved_payment_id, reason: reverseReason },
+    });
+    setBusyId(null);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success(
+      res.flagged
+        ? "Flagged for review — the fee credit was already consumed."
+        : "Payment reversed and credit reclaimed.",
+    );
+    setReverseId(null);
+    setReverseReason("");
+    reload();
+    reloadInvoices();
   }
 
   return (
@@ -233,6 +286,9 @@ function FinanceApprovals() {
                     <p className="font-mono text-xs text-slate">
                       {formatDate(d.payment_date)} · {methodLabel(d.method)} · Ref {d.reference ?? "—"}
                     </p>
+                    <p className="text-xs text-slate">
+                      Parent: {parentMap?.get(d.declared_by) ?? "—"}
+                    </p>
                     {d.note && <p className="text-xs text-slate">Note: {d.note}</p>}
                     {d.review_note && <p className="text-xs text-slate">Finance: {d.review_note}</p>}
                     {d.proof_url && (
@@ -301,6 +357,37 @@ function FinanceApprovals() {
                         <XCircle className="mr-1 h-4 w-4" /> {noteFor === d.id ? "Confirm reject" : "Reject"}
                       </Button>
                     </div>
+                  </div>
+                )}
+
+                {tab === "approved" && d.approved_payment_id && (
+                  <div className="mt-4 space-y-3 border-t border-slate/12 pt-4">
+                    {reverseId === d.id && (
+                      <div className="space-y-1.5">
+                        <Label className="text-navy">Reason for reversal</Label>
+                        <Textarea
+                          value={reverseReason}
+                          onChange={(e) => setReverseReason(e.target.value)}
+                          rows={2}
+                          className="border-slate/30 bg-white"
+                          placeholder="Why is this payment being reversed?"
+                        />
+                        <p className="text-xs text-slate">
+                          The original payment is preserved. If its fee credit was already used, the
+                          reversal will be flagged for review instead of applied.
+                        </p>
+                      </div>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="rounded-xl border-destructive/40 text-destructive"
+                      disabled={isBusy}
+                      onClick={() => reverse(d)}
+                    >
+                      <RotateCcw className="mr-1 h-4 w-4" />
+                      {reverseId === d.id ? "Confirm reverse" : "Reverse payment"}
+                    </Button>
                   </div>
                 )}
               </SectionCard>

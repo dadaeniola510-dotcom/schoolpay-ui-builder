@@ -62,6 +62,38 @@ Without the migrations:
 - `teacher_subjects` table missing → teacher-subject assignments fall back to app_metadata
 - `admin` enum value missing → creating admin accounts will fail
 
+**Migrations `0020_payment_methods_credits.sql` and `0021_payment_reversals.sql`
+are NOT yet applied to the live DB** (IPv6-only direct DB + Supavisor tenant
+unreachable from the IPv4 sandbox). They are appended to
+`supabase/APPLY_ALL_MIGRATIONS.sql` — the user must run that file in the
+Supabase SQL Editor to activate: school `accept_paystack`/`payment_instructions`
+columns, `payment_declarations`, `fee_credits`, `fee_credit_allocations`, and
+`payment_reversals` tables. Until applied, the new flows degrade gracefully
+(empty arrays; server fns return clear errors) and existing Paystack/finance
+flows are unaffected.
+
+## Flexible payment methods + finance approval + fee credits (0020/0021)
+
+- `src/lib/payment-declarations.server.ts` — parent declaration submit, finance
+  approve/reject/clarify, owner payment settings, and `reversePaymentServer`.
+  All server-authoritative (requireAuth/requireFeeManager/owner checks); the
+  client never supplies amounts, approval status, pupil/parent/school ids, or
+  credit values.
+- `applyFeePayment` (paystack.server.ts) is now credit-aware: invoice paid_kobo
+  is capped at total; Paystack overpayments create a `fee_credits` row (Task 2).
+  The direct-manual path blocks overpayment upstream, so it is unaffected.
+- `applyAvailableCredits` (paystack.server.ts) auto-applies available credit
+  when `findOrCreateInvoice` creates a NEW invoice (next-term carry-forward),
+  with an optimistic-concurrency guard against double-spend.
+- Audit events (audit_log, actor nullable for system events):
+  payment_submitted/approved/rejected/clarification, fee_credit_created/consumed/reversed,
+  paystack_payment_verified, payment_reversed, payment_reversal_flagged, payment_setting_changed.
+- Reversal (0021): never deletes a payment; rolls back the invoice application
+  (capped, no negatives); reclaims unconsumed credit; if the credit was already
+  consumed it is FLAGGED for finance review instead of applied destructively.
+- RLS on all new tables: parent-of-pupil OR school staff OR super_admin SELECT
+  only; no client writes (service role only); no `USING(true)`/`WITH CHECK(true)`.
+
 ## Platform-critical table RLS (Group 1, VERIFIED 2026-09-10)
 
 Migrations `0013_platform_critical_rls.sql`, `0014_secure_rpc_functions.sql`,
