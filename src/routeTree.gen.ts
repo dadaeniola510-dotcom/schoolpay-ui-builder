@@ -33,6 +33,7 @@ import { Route as AdminSubscriptionsRouteImport } from './routes/admin.subscript
 import { Route as DashboardOwnerRouteImport } from './routes/dashboard.owner'
 import { Route as DashboardSuperAdminRouteImport } from './routes/dashboard.super-admin'
 import { Route as FinanceIndexRouteImport } from './routes/finance.index'
+import { Route as FinanceApprovalsRouteImport } from './routes/finance.approvals'
 import { Route as FinanceCommunicationSettingsRouteImport } from './routes/finance.communication-settings'
 import { Route as FinanceFeeOverridesRouteImport } from './routes/finance.fee-overrides'
 import { Route as FinanceFeeStructuresRouteImport } from './routes/finance.fee-structures'
@@ -212,6 +213,11 @@ const DashboardSuperAdminRoute = DashboardSuperAdminRouteImport.update({
 const FinanceIndexRoute = FinanceIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => FinanceRoute,
+} as any)
+const FinanceApprovalsRoute = FinanceApprovalsRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
   getParentRoute: () => FinanceRoute,
 } as any)
 const FinanceCommunicationSettingsRoute =
@@ -543,6 +549,7 @@ export interface FileRoutesByFullPath {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
+  '/finance/approvals': typeof FinanceApprovalsRoute
   '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
   '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
   '/finance/fee-structures': typeof FinanceFeeStructuresRoute
@@ -622,6 +629,7 @@ export interface FileRoutesByTo {
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
+  '/finance/approvals': typeof FinanceApprovalsRoute
   '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
   '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
   '/finance/fee-structures': typeof FinanceFeeStructuresRoute
@@ -709,6 +717,7 @@ export interface FileRoutesById {
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
+  '/finance/approvals': typeof FinanceApprovalsRoute
   '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
   '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
   '/finance/fee-structures': typeof FinanceFeeStructuresRoute
@@ -797,6 +806,7 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/dashboard/owner'
     | '/dashboard/super-admin'
+    | '/finance/approvals'
     | '/finance/communication-settings'
     | '/finance/fee-overrides'
     | '/finance/fee-structures'
@@ -876,6 +886,7 @@ export interface FileRouteTypes {
     | '/admin/staff'
     | '/admin/subscriptions'
     | '/dashboard/super-admin'
+    | '/finance/approvals'
     | '/finance/communication-settings'
     | '/finance/fee-overrides'
     | '/finance/fee-structures'
@@ -962,6 +973,7 @@ export interface FileRouteTypes {
     | '/admin/subscriptions'
     | '/dashboard/owner'
     | '/dashboard/super-admin'
+    | '/finance/approvals'
     | '/finance/communication-settings'
     | '/finance/fee-overrides'
     | '/finance/fee-structures'
@@ -1214,6 +1226,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/finance/'
       preLoaderRoute: typeof FinanceIndexRouteImport
+      parentRoute: typeof FinanceRoute
+    }
+    '/finance/approvals': {
+      id: '/finance/approvals'
+      path: '/approvals'
+      fullPath: '/finance/approvals'
+      preLoaderRoute: typeof FinanceApprovalsRouteImport
       parentRoute: typeof FinanceRoute
     }
     '/finance/communication-settings': {
@@ -1664,6 +1683,7 @@ const AdminRouteChildren: AdminRouteChildren = {
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface FinanceRouteChildren {
+  FinanceApprovalsRoute: typeof FinanceApprovalsRoute
   FinanceCommunicationSettingsRoute: typeof FinanceCommunicationSettingsRoute
   FinanceFeeOverridesRoute: typeof FinanceFeeOverridesRoute
   FinanceFeeStructuresRoute: typeof FinanceFeeStructuresRoute
@@ -1673,6 +1693,7 @@ interface FinanceRouteChildren {
 }
 
 const FinanceRouteChildren: FinanceRouteChildren = {
+  FinanceApprovalsRoute: FinanceApprovalsRoute,
   FinanceCommunicationSettingsRoute: FinanceCommunicationSettingsRoute,
   FinanceFeeOverridesRoute: FinanceFeeOverridesRoute,
   FinanceFeeStructuresRoute: FinanceFeeStructuresRoute,

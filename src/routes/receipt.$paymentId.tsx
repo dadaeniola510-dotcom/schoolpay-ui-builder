@@ -23,6 +23,7 @@ type ReceiptData = {
   pupil: PupilRow | null;
   school: SchoolRow | null;
   className: string | null;
+  feeCreditKobo: number | null;
 };
 
 function ReceiptPage() {
@@ -81,8 +82,17 @@ function ReceiptPage() {
           className = (classRow as ClassRow | null)?.name ?? null;
         }
 
+        // Fee credit created by this payment (overpayment), if any.
+        let feeCreditKobo: number | null = null;
+        const { data: creditRow } = await sb
+          .from("fee_credits")
+          .select("original_amount_kobo")
+          .eq("source_payment_id", paymentId)
+          .maybeSingle();
+        if (creditRow) feeCreditKobo = (creditRow as any).original_amount_kobo;
+
         if (!cancelled) {
-          setData({ payment: paymentRow, pupil, school, className });
+          setData({ payment: paymentRow, pupil, school, className, feeCreditKobo });
           setLoading(false);
         }
       } catch (err: any) {
@@ -117,7 +127,7 @@ function ReceiptPage() {
     );
   }
 
-  const { payment, pupil, school, className } = data;
+  const { payment, pupil, school, className, feeCreditKobo } = data;
   const pupilName = pupil
     ? `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim()
     : "—";
@@ -194,6 +204,9 @@ function ReceiptPage() {
               ["Date paid", dateStr],
               ["Time", timeStr],
               ["Status", payment.status === "success" ? "Successful" : payment.status],
+              ...(feeCreditKobo
+                ? ([["Fee credit created", formatNaira(feeCreditKobo / 100)]] as [string, string][])
+                : []),
             ].map(([label, value]) => (
               <div key={label} className="flex items-center justify-between gap-3 py-3">
                 <dt className="text-slate">{label}</dt>

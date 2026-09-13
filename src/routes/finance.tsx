@@ -10,9 +10,10 @@ import { useAuth } from "@/lib/auth-context";
 
 const nav: NavItem[] = [
   { label: "Record Payment", to: "/finance", icon: UserRoundPlus },
-  { label: "Fee Structures", to: "/finance/fee-structures", icon: ListChecks },
-  { label: "Fee Overrides", to: "/finance/fee-overrides", icon: ShieldQuestion },
-  { label: "Payment Reports", to: "/finance/reports", icon: FileBarChart },
+  { label: "Payment Approvals", to: "/finance/approvals", icon: ListChecks },
+  { label: "Fee Structures", to: "/finance/fee-structures", icon: ShieldQuestion },
+  { label: "Fee Overrides", to: "/finance/fee-overrides", icon: FileBarChart },
+  { label: "Payment Reports", to: "/finance/reports", icon: Settings },
   { label: "Communication Settings", to: "/finance/communication-settings", icon: MessageSquare },
   { label: "Account Settings", to: "/finance/settings", icon: Settings },
 ];

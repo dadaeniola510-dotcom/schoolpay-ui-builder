@@ -18,6 +18,17 @@ export type PaymentRecord = {
   description: string;
 };
 
+/** A parent-submitted manual payment and its finance-approval status. */
+export type DeclarationSummary = {
+  id: string;
+  amount: number;
+  date: string;
+  method: string;
+  reference: string;
+  status: "Pending" | "Approved" | "Rejected" | "Needs clarification";
+  note?: string | null;
+};
+
 export type AttendanceDay = {
   date: string;
   status: "Present" | "Absent" | "Late" | "Excused";
@@ -85,11 +96,13 @@ export type Child = {
   fees: {
     termTotal: number;
     paid: number;
+    feeCredit?: number;
     minimumPaymentPercent: number;
     dueDate: string;
     breakdown: FeeLine[];
   };
   payments: PaymentRecord[];
+  declarations?: DeclarationSummary[];
   attendance: AttendanceDay[];
   assignments: Assignment[];
   events: CalendarEvent[];

@@ -136,6 +136,49 @@ export type PaymentRow = {
   payment_type: string | null;
 };
 
+/** Parent-submitted manual payment awaiting finance approval. */
+export type PaymentDeclarationRow = {
+  id: string;
+  school_id: string;
+  pupil_id: string;
+  declared_by: string;
+  amount_kobo: number;
+  payment_date: string;
+  method: string;
+  reference: string | null;
+  note: string | null;
+  proof_url: string | null;
+  status: "pending" | "approved" | "rejected" | "needs_clarification";
+  review_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  approved_payment_id: string | null;
+  created_at: string;
+};
+
+/** Reusable fee credit (overpayment / reversal). */
+export type FeeCreditRow = {
+  id: string;
+  school_id: string;
+  pupil_id: string;
+  source_payment_id: string | null;
+  source_declaration_id: string | null;
+  original_amount_kobo: number;
+  used_amount_kobo: number;
+  remaining_amount_kobo: number;
+  created_at: string;
+};
+
+export type FeeCreditAllocationRow = {
+  id: string;
+  fee_credit_id: string;
+  school_id: string;
+  pupil_id: string;
+  invoice_id: string | null;
+  amount_kobo: number;
+  allocated_at: string;
+};
+
 export type SubscriptionRow = {
   id: string;
   school_id: string;
@@ -332,6 +375,66 @@ export function useSchoolPayments(schoolId: string | null | undefined): AsyncSta
     if (error) throw error;
     return (data ?? []) as PaymentRow[];
   }, [schoolId]);
+}
+
+/** Finance: payment declarations for the school, optionally filtered by status. */
+export function useSchoolDeclarations(
+  schoolId: string | null | undefined,
+  status?: string,
+): AsyncState<PaymentDeclarationRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return [];
+    let q = sb
+      .from("payment_declarations")
+      .select("*")
+      .eq("school_id", schoolId)
+      .order("created_at", { ascending: false });
+    if (status && status !== "all") q = q.eq("status", status);
+    const { data, error } = await q;
+    if (error) throw error;
+    return (data ?? []) as PaymentDeclarationRow[];
+  }, [schoolId, status]);
+}
+
+/** Parent: declarations for one pupil (the parent's own child — RLS-scoped). */
+export function usePupilDeclarations(pupilId: string | null | undefined): AsyncState<PaymentDeclarationRow[]> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !pupilId) return [];
+    const { data, error } = await sb
+      .from("payment_declarations")
+      .select("*")
+      .eq("pupil_id", pupilId)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as PaymentDeclarationRow[];
+  }, [pupilId]);
+}
+
+/** Parent/finance: fee credits for a pupil, with their allocation history. */
+export function usePupilFeeCredits(pupilId: string | null | undefined): AsyncState<{
+  credits: FeeCreditRow[];
+  allocations: FeeCreditAllocationRow[];
+}> {
+  return useAsync(async () => {
+    const sb = getSupabase();
+    if (!sb || !pupilId) return { credits: [], allocations: [] };
+    const [credRes, allocRes] = await Promise.all([
+      sb.from("fee_credits").select("*").eq("pupil_id", pupilId).order("created_at", { ascending: false }),
+      sb
+        .from("fee_credit_allocations")
+        .select("*")
+        .eq("pupil_id", pupilId)
+        .order("allocated_at", { ascending: false }),
+    ]);
+    if (credRes.error) throw credRes.error;
+    if (allocRes.error) throw allocRes.error;
+    return {
+      credits: (credRes.data ?? []) as FeeCreditRow[],
+      allocations: (allocRes.data ?? []) as FeeCreditAllocationRow[],
+    };
+  }, [pupilId]);
 }
 
 export function useSchoolSubscription(

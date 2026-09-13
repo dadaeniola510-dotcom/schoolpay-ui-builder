@@ -213,12 +213,92 @@ export async function findOrCreateInvoice(
     .single();
 
   if (invErr || !newInvoice) return { ok: false, error: "Could not create invoice." };
+  // Carry-forward: when a new invoice is created, automatically apply any
+  // available fee credit so last term's overpayment reduces this term's
+  // outstanding balance. No-op when the pupil has no credit.
+  await applyAvailableCredits(sb, {
+    schoolId: opts.schoolId,
+    pupilId: opts.pupilId,
+    invoiceId: newInvoice.id,
+    invoiceTotalKobo: totalKobo,
+  });
+  const { data: refreshed } = await sb
+    .from("invoices")
+    .select("paid_kobo")
+    .eq("id", newInvoice.id)
+    .maybeSingle();
   return {
     ok: true,
     invoiceId: newInvoice.id,
     totalKobo: newInvoice.total_kobo,
-    paidKobo: newInvoice.paid_kobo,
+    paidKobo: refreshed?.paid_kobo ?? newInvoice.paid_kobo,
   };
+}
+
+/**
+ * Apply a pupil's available fee credits to an invoice (next-term carry-forward
+ * and finance-triggered allocation). For each credit, the amount used is capped
+ * at the invoice's outstanding balance. Double-spend is prevented with an
+ * optimistic-concurrency guard: the credit's `remaining_amount_kobo` is only
+ * decremented if it is unchanged since it was read. Each use is recorded as a
+ * `fee_credit_allocations` row (the auditable ledger). Returns the total kobo
+ * applied. No-op when no credit exists or the invoice is already settled.
+ */
+export async function applyAvailableCredits(
+  sb: ReturnType<typeof svcClient>,
+  opts: { schoolId: string; pupilId: string; invoiceId: string; invoiceTotalKobo: number },
+): Promise<number> {
+  const { data: inv } = await sb
+    .from("invoices")
+    .select("paid_kobo, total_kobo")
+    .eq("id", opts.invoiceId)
+    .maybeSingle();
+  if (!inv) return 0;
+  const total = inv.total_kobo ?? opts.invoiceTotalKobo;
+  let outstanding = Math.max(0, total - (inv.paid_kobo ?? 0));
+  if (outstanding <= 0) return 0;
+
+  const { data: credits } = await sb
+    .from("fee_credits")
+    .select("id, used_amount_kobo, remaining_amount_kobo")
+    .eq("pupil_id", opts.pupilId)
+    .eq("school_id", opts.schoolId)
+    .gt("remaining_amount_kobo", 0)
+    .order("created_at", { ascending: true });
+  if (!credits || credits.length === 0) return 0;
+
+  let totalApplied = 0;
+  for (const c of credits) {
+    if (outstanding <= 0) break;
+    const use = Math.min(c.remaining_amount_kobo, outstanding);
+    const { data: upd, error } = await sb
+      .from("fee_credits")
+      .update({
+        used_amount_kobo: c.used_amount_kobo + use,
+        remaining_amount_kobo: c.remaining_amount_kobo - use,
+      })
+      .eq("id", c.id)
+      .eq("remaining_amount_kobo", c.remaining_amount_kobo)
+      .select("id")
+      .maybeSingle();
+    if (error || !upd) continue; // changed concurrently — skip this credit
+    await sb.from("fee_credit_allocations").insert({
+      fee_credit_id: c.id,
+      school_id: opts.schoolId,
+      pupil_id: opts.pupilId,
+      invoice_id: opts.invoiceId,
+      amount_kobo: use,
+    });
+    totalApplied += use;
+    outstanding -= use;
+  }
+
+  if (totalApplied > 0) {
+    const newPaid = (inv.paid_kobo ?? 0) + totalApplied;
+    const newStatus = newPaid >= total ? "paid" : "part_paid";
+    await sb.from("invoices").update({ paid_kobo: newPaid, status: newStatus }).eq("id", opts.invoiceId);
+  }
+  return totalApplied;
 }
 
 /**
