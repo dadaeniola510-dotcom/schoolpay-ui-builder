@@ -118,9 +118,15 @@ export function SiteFooter() {
           <p className="numeric text-xs text-muted-foreground">
             &copy; {year ?? new Date().getFullYear()} SchoolPay Lite · Avenix Labs
           </p>
-          <p className="text-xs text-muted-foreground">
-            schoolpaylite.com.ng
-          </p>
+          <div className="flex items-center gap-4 text-xs text-muted-foreground">
+            <Link to="/privacy" className="transition-colors hover:text-brass">
+              Privacy
+            </Link>
+            <Link to="/terms" className="transition-colors hover:text-brass">
+              Terms
+            </Link>
+            <span>schoolpaylite.com.ng</span>
+          </div>
         </div>
       </div>
     </footer>

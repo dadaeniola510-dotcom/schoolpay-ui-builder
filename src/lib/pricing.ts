@@ -99,5 +99,5 @@ export function regularPrice(name: PricingTier): number {
 }
 
 export function formatNaira(value: number): string {
-  return `₦${value.toLocaleString("en-NG")}`;
+  return `₦${Math.round(value).toLocaleString("en-NG")}`;
 }

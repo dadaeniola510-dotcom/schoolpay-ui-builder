@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Printer } from "lucide-react";
 
 import { getSupabase } from "@/lib/supabase";
-import { formatNaira } from "@/lib/parent-mock";
+import { formatNaira } from "@/lib/pricing";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Button } from "@/components/ui/button";
 import type { PaymentRow, PupilRow, SchoolRow, ClassRow } from "@/lib/supabase-data";

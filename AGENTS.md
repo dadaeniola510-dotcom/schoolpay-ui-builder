@@ -69,6 +69,12 @@ and the school columns (`accept_paystack`, `payment_instructions`) are confirmed
 present in the live Supabase project. RLS is active on all four tables with
 SELECT-only policies and `revoke insert, update, delete from anon, authenticated`.
 
+**Migration `0022_homework_draft_rls.sql` is PENDING APPLICATION.** It updates
+the `homework_school_read` RLS policy to block draft homework (`published = false`)
+from students/parents at the database level (previously client-side only). Staff
+retain full draft access. Run it in the Supabase SQL Editor (also appended to
+`APPLY_ALL_MIGRATIONS.sql`).
+
 ## Flexible payment methods + finance approval + fee credits (0020/0021)
 
 - `src/lib/payment-declarations.server.ts` — parent declaration submit, finance
@@ -167,9 +173,12 @@ requires a `user_roles` row whose `school_id` matches the row's `school_id`.
   The behavioral test must be run AFTER the migration is fully applied — an early
   run returned full-DB totals (a race, not a bypass). All throwaway test accounts
   and the verification script have since been cleaned up.
-- FOLLOW-UP (low priority): `homework_school_read` does not filter `published`;
-  draft visibility is enforced client-side only, so a parent/student could read
-  draft homework via a direct query. Add a `published` check in a later pass.
+- RESOLVED (migration `0022_homework_draft_rls.sql`, PENDING manual application):
+  `homework_school_read` now filters `published = true` for non-staff users.
+  Staff (teacher/principal/owner/finance/admin/super_admin) retain full access
+  to drafts; students/parents can only read published homework via direct query.
+  The migration file is in `supabase/migrations/` and appended to
+  `APPLY_ALL_MIGRATIONS.sql` — run it in the Supabase SQL Editor.
 
 ## Test accounts (ogadap school)
 
@@ -463,3 +472,31 @@ security claims.
 
 **Build:** `bun run build` succeeds. Zero new TypeScript errors. Pre-existing
 errors (14 files: communication, campus, AI chat, register, settings) unchanged.
+
+## Legal pages + production audit fixes (2026-09-14)
+
+**Legal pages** (NEW, launch blocker resolved):
+- `/privacy` (`src/routes/privacy.tsx`) — Privacy Policy specific to SchoolPay
+  Lite: covers pupil records, payment info (Paystack), contact data, AI Study
+  Assistant data flow (Gemini), data retention, parental rights for minors,
+  Nigeria Data Protection Act 2023 / NDPR compliance, security measures (RLS,
+  server-side auth, secrets isolation, CSP). Contact: avenixlabsadmin@gmail.com.
+- `/terms` (`src/routes/terms.tsx`) — Terms of Service: account types, 14-day
+  trial, subscription billing, 7-day grace + suspension (data preserved),
+  Paystack payments, acceptable use, CBT exam security, AI Study Assistant
+  disclaimer, limitation of liability, Nigerian governing law.
+- Footer (`SiteFooter.tsx`) updated with Privacy + Terms links.
+- Both pages use `PublicShell` (shared header/footer), Fraunces/Inter typography,
+  and the established design system. Content requires final business/legal review.
+
+**Homework draft RLS fix** (migration `0022_homework_draft_rls.sql`):
+- `homework_school_read` policy updated: `published = true` OR user is staff.
+- Students/parents can no longer read draft homework via direct Supabase query.
+- Staff (teacher/principal/owner/finance/admin/super_admin) retain full draft access.
+- **PENDING manual application** — run in Supabase SQL Editor.
+
+**formatNaira import fix:**
+- `src/routes/receipt.$paymentId.tsx` now imports `formatNaira` from `@/lib/pricing`
+  instead of `@/lib/parent-mock` (code smell fix).
+- `formatNaira` in `pricing.ts` updated with `Math.round()` to match the
+  behaviour previously provided by `parent-mock.ts` (handles kobo→naira division).

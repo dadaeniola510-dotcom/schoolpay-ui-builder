@@ -17,10 +17,12 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as ParentRouteImport } from './routes/parent'
 import { Route as ParentSignupRouteImport } from './routes/parent-signup'
 import { Route as PrincipalRouteImport } from './routes/principal'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RegisterSchoolRouteImport } from './routes/register-school'
 import { Route as StaffLoginRouteImport } from './routes/staff-login'
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as TeacherRouteImport } from './routes/teacher'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WaitingRoomRouteImport } from './routes/waiting-room'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminApprovalsRouteImport } from './routes/admin.approvals'
@@ -137,6 +139,11 @@ const PrincipalRoute = PrincipalRouteImport.update({
   path: '/principal',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RegisterSchoolRoute = RegisterSchoolRouteImport.update({
   id: '/register-school',
   path: '/register-school',
@@ -155,6 +162,11 @@ const StudentRoute = StudentRouteImport.update({
 const TeacherRoute = TeacherRouteImport.update({
   id: '/teacher',
   path: '/teacher',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WaitingRoomRoute = WaitingRoomRouteImport.update({
@@ -547,10 +559,12 @@ export interface FileRoutesByFullPath {
   '/parent': typeof ParentRouteWithChildren
   '/parent-signup': typeof ParentSignupRoute
   '/principal': typeof PrincipalRouteWithChildren
+  '/privacy': typeof PrivacyRoute
   '/register-school': typeof RegisterSchoolRoute
   '/staff-login': typeof StaffLoginRoute
   '/student': typeof StudentRouteWithChildren
   '/teacher': typeof TeacherRouteWithChildren
+  '/terms': typeof TermsRoute
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
@@ -632,8 +646,10 @@ export interface FileRoutesByTo {
   '/accept-invite': typeof AcceptInviteRoute
   '/login': typeof LoginRoute
   '/parent-signup': typeof ParentSignupRoute
+  '/privacy': typeof PrivacyRoute
   '/register-school': typeof RegisterSchoolRoute
   '/staff-login': typeof StaffLoginRoute
+  '/terms': typeof TermsRoute
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
@@ -719,10 +735,12 @@ export interface FileRoutesById {
   '/parent': typeof ParentRouteWithChildren
   '/parent-signup': typeof ParentSignupRoute
   '/principal': typeof PrincipalRouteWithChildren
+  '/privacy': typeof PrivacyRoute
   '/register-school': typeof RegisterSchoolRoute
   '/staff-login': typeof StaffLoginRoute
   '/student': typeof StudentRouteWithChildren
   '/teacher': typeof TeacherRouteWithChildren
+  '/terms': typeof TermsRoute
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
@@ -810,10 +828,12 @@ export interface FileRouteTypes {
     | '/parent'
     | '/parent-signup'
     | '/principal'
+    | '/privacy'
     | '/register-school'
     | '/staff-login'
     | '/student'
     | '/teacher'
+    | '/terms'
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
@@ -895,8 +915,10 @@ export interface FileRouteTypes {
     | '/accept-invite'
     | '/login'
     | '/parent-signup'
+    | '/privacy'
     | '/register-school'
     | '/staff-login'
+    | '/terms'
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
@@ -981,10 +1003,12 @@ export interface FileRouteTypes {
     | '/parent'
     | '/parent-signup'
     | '/principal'
+    | '/privacy'
     | '/register-school'
     | '/staff-login'
     | '/student'
     | '/teacher'
+    | '/terms'
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
@@ -1071,10 +1095,12 @@ export interface RootRouteChildren {
   ParentRoute: typeof ParentRouteWithChildren
   ParentSignupRoute: typeof ParentSignupRoute
   PrincipalRoute: typeof PrincipalRouteWithChildren
+  PrivacyRoute: typeof PrivacyRoute
   RegisterSchoolRoute: typeof RegisterSchoolRoute
   StaffLoginRoute: typeof StaffLoginRoute
   StudentRoute: typeof StudentRouteWithChildren
   TeacherRoute: typeof TeacherRouteWithChildren
+  TermsRoute: typeof TermsRoute
   WaitingRoomRoute: typeof WaitingRoomRoute
   DashboardOwnerRoute: typeof DashboardOwnerRouteWithChildren
   DashboardSuperAdminRoute: typeof DashboardSuperAdminRoute
@@ -1140,6 +1166,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/register-school': {
       id: '/register-school'
       path: '/register-school'
@@ -1166,6 +1199,13 @@ declare module '@tanstack/react-router' {
       path: '/teacher'
       fullPath: '/teacher'
       preLoaderRoute: typeof TeacherRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/waiting-room': {
@@ -1920,10 +1960,12 @@ const rootRouteChildren: RootRouteChildren = {
   ParentRoute: ParentRouteWithChildren,
   ParentSignupRoute: ParentSignupRoute,
   PrincipalRoute: PrincipalRouteWithChildren,
+  PrivacyRoute: PrivacyRoute,
   RegisterSchoolRoute: RegisterSchoolRoute,
   StaffLoginRoute: StaffLoginRoute,
   StudentRoute: StudentRouteWithChildren,
   TeacherRoute: TeacherRouteWithChildren,
+  TermsRoute: TermsRoute,
   WaitingRoomRoute: WaitingRoomRoute,
   DashboardOwnerRoute: DashboardOwnerRouteWithChildren,
   DashboardSuperAdminRoute: DashboardSuperAdminRoute,
