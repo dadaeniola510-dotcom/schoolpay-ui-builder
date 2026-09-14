@@ -18,8 +18,10 @@ import type {
   ReportCardRow,
   FeeStructureRow,
   TermRow,
+  PaymentDeclarationRow,
+  FeeCreditRow,
 } from "./supabase-data";
-import type { Child } from "./parent-mock";
+import type { Child, DeclarationSummary } from "./parent-mock";
 
 type ParentFetchResult = {
   children: Child[];
@@ -47,6 +49,8 @@ function mapPupilToChild(
   reportCards: ReportCardRow[],
   feeStructures: FeeStructureRow[],
   currentTermId: string | null,
+  declarations: PaymentDeclarationRow[],
+  credits: FeeCreditRow[],
 ): Child {
   const firstName = pupil.first_name ?? "";
   const lastName = pupil.last_name ?? "";
@@ -147,6 +151,27 @@ function mapPupilToChild(
     principalComment: "",
   }));
 
+  const pupilCredits = credits.filter((c) => c.pupil_id === pupil.id);
+  const feeCredit = pupilCredits.reduce((s, c) => s + (c.remaining_amount_kobo ?? 0), 0) / 100;
+  const mappedDeclarations: DeclarationSummary[] = declarations
+    .filter((d) => d.pupil_id === pupil.id)
+    .map((d) => ({
+      id: d.id,
+      amount: d.amount_kobo / 100,
+      date: fmtDate(d.payment_date),
+      method: d.method,
+      reference: d.reference ?? "—",
+      status:
+        d.status === "pending"
+          ? "Pending"
+          : d.status === "approved"
+            ? "Approved"
+            : d.status === "rejected"
+              ? "Rejected"
+              : "Needs clarification",
+      note: d.note ?? null,
+    }));
+
   return {
     id: pupil.id,
     schoolId: pupil.school_id,
@@ -162,6 +187,7 @@ function mapPupilToChild(
     fees: {
       termTotal,
       paid,
+      feeCredit,
       minimumPaymentPercent,
       dueDate: latestInvoice?.due_on
         ? fmtDate(latestInvoice.due_on)
@@ -169,6 +195,7 @@ function mapPupilToChild(
       breakdown,
     },
     payments: mappedPayments,
+    declarations: mappedDeclarations,
     attendance: mappedAttendance,
     assignments: [],
     events: [],
@@ -208,7 +235,7 @@ export function useParentChildren(
     //    for each school in parallel
     const schoolData = await Promise.all(
       schoolIds.map(async (schoolId) => {
-        const [schoolRes, classesRes, housesRes, paymentsRes, invoicesRes, attendanceRes, reportsRes, feesRes, termsRes] =
+        const [schoolRes, classesRes, housesRes, paymentsRes, invoicesRes, attendanceRes, reportsRes, feesRes, termsRes, declRes, credRes] =
           await Promise.all([
             sb.from("schools").select("*").eq("id", schoolId).maybeSingle(),
             sb.from("classes").select("*").eq("school_id", schoolId),
@@ -219,6 +246,8 @@ export function useParentChildren(
             sb.from("report_cards").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
             sb.from("fee_structures").select("*").eq("school_id", schoolId),
             sb.from("terms").select("*").eq("school_id", schoolId),
+            sb.from("payment_declarations").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
+            sb.from("fee_credits").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
           ]);
 
         const terms = (termsRes.data as TermRow[]) ?? [];
@@ -235,6 +264,8 @@ export function useParentChildren(
           reportCards: (reportsRes.data as ReportCardRow[]) ?? [],
           feeStructures: (feesRes.data as FeeStructureRow[]) ?? [],
           currentTermId: currentTerm?.id ?? null,
+          declarations: (declRes.data as PaymentDeclarationRow[]) ?? [],
+          credits: (credRes.data as FeeCreditRow[]) ?? [],
         };
       }),
     );
@@ -260,6 +291,8 @@ export function useParentChildren(
         sd?.reportCards ?? [],
         sd?.feeStructures ?? [],
         sd?.currentTermId ?? null,
+        sd?.declarations ?? [],
+        sd?.credits ?? [],
       );
     });
   }, [userId]);

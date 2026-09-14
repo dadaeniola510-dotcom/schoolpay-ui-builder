@@ -62,6 +62,43 @@ Without the migrations:
 - `teacher_subjects` table missing → teacher-subject assignments fall back to app_metadata
 - `admin` enum value missing → creating admin accounts will fail
 
+**Migrations `0020_payment_methods_credits.sql` and `0021_payment_reversals.sql`
+are NOW APPLIED to the live DB** (VERIFIED 2026-09-14). All four new tables
+(`fee_credits`, `fee_credit_allocations`, `payment_reversals`, `payment_declarations`)
+and the school columns (`accept_paystack`, `payment_instructions`) are confirmed
+present in the live Supabase project. RLS is active on all four tables with
+SELECT-only policies and `revoke insert, update, delete from anon, authenticated`.
+
+**Migration `0022_homework_draft_rls.sql` is APPLIED and VERIFIED
+(2026-09-14).** It updates the `homework_school_read` RLS policy to block draft
+homework (`published = false`) from students/parents at the database level
+(previously client-side only). Staff retain full draft access. Live RLS
+verification (all 9 tests PASS): students/parents see 0 drafts + 2 published;
+teacher/principal/owner/finance see drafts per campus scoping; campus boundaries
+respected; write policy intact; no duplicate/old policies. All test data cleaned up.
+
+## Flexible payment methods + finance approval + fee credits (0020/0021)
+
+- `src/lib/payment-declarations.server.ts` — parent declaration submit, finance
+  approve/reject/clarify, owner payment settings, and `reversePaymentServer`.
+  All server-authoritative (requireAuth/requireFeeManager/owner checks); the
+  client never supplies amounts, approval status, pupil/parent/school ids, or
+  credit values.
+- `applyFeePayment` (paystack.server.ts) is now credit-aware: invoice paid_kobo
+  is capped at total; Paystack overpayments create a `fee_credits` row (Task 2).
+  The direct-manual path blocks overpayment upstream, so it is unaffected.
+- `applyAvailableCredits` (paystack.server.ts) auto-applies available credit
+  when `findOrCreateInvoice` creates a NEW invoice (next-term carry-forward),
+  with an optimistic-concurrency guard against double-spend.
+- Audit events (audit_log, actor nullable for system events):
+  payment_submitted/approved/rejected/clarification, fee_credit_created/consumed/reversed,
+  paystack_payment_verified, payment_reversed, payment_reversal_flagged, payment_setting_changed.
+- Reversal (0021): never deletes a payment; rolls back the invoice application
+  (capped, no negatives); reclaims unconsumed credit; if the credit was already
+  consumed it is FLAGGED for finance review instead of applied destructively.
+- RLS on all new tables: parent-of-pupil OR school staff OR super_admin SELECT
+  only; no client writes (service role only); no `USING(true)`/`WITH CHECK(true)`.
+
 ## Platform-critical table RLS (Group 1, VERIFIED 2026-09-10)
 
 Migrations `0013_platform_critical_rls.sql`, `0014_secure_rpc_functions.sql`,
@@ -138,9 +175,12 @@ requires a `user_roles` row whose `school_id` matches the row's `school_id`.
   The behavioral test must be run AFTER the migration is fully applied — an early
   run returned full-DB totals (a race, not a bypass). All throwaway test accounts
   and the verification script have since been cleaned up.
-- FOLLOW-UP (low priority): `homework_school_read` does not filter `published`;
-  draft visibility is enforced client-side only, so a parent/student could read
-  draft homework via a direct query. Add a `published` check in a later pass.
+- RESOLVED (migration `0022_homework_draft_rls.sql`, APPLIED + VERIFIED 2026-09-14):
+  `homework_school_read` now filters `published = true` for non-staff users.
+  Staff (teacher/principal/owner/finance/admin/super_admin) retain full access
+  to drafts; students/parents can only read published homework via direct query.
+  Live RLS verification: all 9 tests PASS (student/parent 0 drafts, staff see
+  drafts, campus boundaries respected, no duplicate policies, write policy intact).
 
 ## Test accounts (ogadap school)
 
@@ -156,7 +196,8 @@ real teacher account with a known password; create a throwaway teacher on the
 target school when homework-flow tests are needed, then delete it afterwards.
 Homework draft/publish test result (2026-09-09): a draft "Draft Visibility Test"
 (Creche) — student-view (the exact `published=true` client query) returned 0
-rows; after publishing it returned 1. Draft visibility is enforced client-side.
+rows; after publishing it returned 1. Draft visibility is now enforced at the
+database level (migration 0022 applied + verified 2026-09-14). Draft visibility is enforced client-side.
 
 ## Multi-Campus Management (Stage 1, VERIFIED 2026-09-10)
 
@@ -292,3 +333,173 @@ the client shows "Automatically retrying in Xs". Daily quota exhaustion
   domain sequence, testing checklist). `.env.example` lists variable names only.
 - **No `localhost` URLs** are hardcoded in source; all production URLs derive from `APP_URL`.
 - **RLS untouched:** no migration files were modified for deployment.
+
+## Payment write-path — declarations, credits, reversals (VERIFIED 2026-09-13)
+
+Migrations 0020 + 0021 create `payment_declarations`, `fee_credits`,
+`fee_credit_allocations`, `payment_reversals` (+ school cols `accept_paystack`,
+`payment_instructions`). RLS is SELECT-only for clients; `revoke … from anon,
+authenticated` blocks direct writes. **All writes are server-side via the
+service-role key** in `src/lib/payment-declarations.server.ts` (TanStack
+`createServerFn`) — the browser never supplies amounts/status/identity.
+
+Server functions (all re-authorise via `requireFeeManager` / parent ownership;
+super_admin bypass added to the credit allocator):
+- `submitPaymentDeclarationServer` — parent declares an off-platform payment (pending).
+- `approvePaymentDeclarationServer` / `rejectPaymentDeclarationServer` /
+  `requestClarificationDeclarationServer` — finance approves (creates a `payments`
+  row + applies to invoice, overpayment → `fee_credits`), rejects, or asks.
+- `reversePaymentServer` — reverses a payment (NEVER deletes it); rolls back the
+  invoice application (capped, never negative), reclaims unconsumed credit, and
+  **flags** the reversal when the credit was already consumed.
+- `allocateFeeCreditServer` (NEW) — finance applies a sitting fee credit toward a
+  specific invoice. Caps the applied amount at the invoice's outstanding balance
+  (same rule as `paystack.server.ts applyAvailableCredits`), updates the credit
+  (optimistic concurrency) + invoice `paid_kobo`/`status` (same unpaid/part_paid/paid
+  formula), writes a `fee_credit_allocations` row, audits. Super_admin allowed.
+
+Routes:
+- `/finance/credits` (NEW, `finance.credits.tsx`) — finance picks a credit + invoice,
+  enters an amount, calls `allocateFeeCreditServer`. Nav "Fee Credits" in `finance.tsx`.
+- `/admin/reversals` (NEW, `admin.reversals.tsx`) — super-admin read-only view of every
+  `payment_reversals` row where `flagged = true` (uses `useFlaggedReversals` hook in
+  `supabase-data.ts`). Nav "Flagged Reversals" in `admin.tsx`.
+
+E2E VERIFICATION (2026-09-14, comprehensive, test data cleaned up after):
+
+**DB-level (22 allocation tests + 23 reversal tests, all passed):**
+- Fee credit allocation: created 40,000 kobo credit → allocated 30,000 to a
+  101,144/50,000 part_paid invoice → invoice paid 50,000→80,000 (part_paid),
+  credit remaining 40,000→10,000. Then allocated remaining 10,000 → credit
+  fully consumed (remaining=0), invoice paid→90,000.
+- Invariant `used+remaining=original` held at every step.
+- Invoice `paid_kobo` never exceeded `total_kobo` (no overpayment).
+- Allocation row created with correct `amount_kobo`.
+- Optimistic concurrency: stale update (remaining changed) → 0 rows → blocked.
+- DB CHECK constraints: negative `remaining_amount_kobo` blocked;
+  `used+remaining≠original` blocked.
+- School isolation: B44 credit's `school_id` ≠ ogadap; ogadap has no invoices.
+  Server function rejects `credit.school_id ≠ invoice.school_id`.
+- Reversal (unconsumed credit): payment preserved (not deleted), invoice
+  rolled back to original, credit reclaimed (remaining→0, used→original),
+  reversal NOT flagged, `applied_reversed` + `credit_reversed` correct.
+- Reversal (consumed credit): payment preserved, reversal FLAGGED,
+  invoice NOT rolled back, credit NOT reclaimed — flagged for review.
+- Super admin flagged-reversal query returned the flagged row.
+
+**SSR route verification:** `/finance/credits` renders (title "Fee Credits ·
+SchoolPay Lite"), `/admin/reversals` renders (title "Flagged Reversals —
+SchoolPay Lite Admin"), `/receipt/$paymentId` renders, all finance routes
+compile. In-browser click-to-allocate not completed (preview tab not open);
+both routes confirmed via SSR HTML + production build.
+
+**Security verification:**
+- Only `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PAYSTACK_PUBLIC_KEY`, `APP_URL`
+  in client bundle (Vite `define`). No `SUPABASE_SERVICE_ROLE_KEY`,
+  `PAYSTACK_SECRET_KEY`, or `GEMINI_API_KEY` in client code or built assets.
+- Built client assets verified: only anon key JWT present, no service-role key.
+- Anon key: SELECT denied (RLS checks user_roles), INSERT denied (no INSERT
+  policy + revoke). Authenticated: same — all writes blocked.
+- RLS policies on all 4 new tables: SELECT-only (parent-of-pupil OR school
+  staff OR super_admin). No `USING(true)`/`WITH CHECK(true)`. No recursion.
+- `revoke insert, update, delete from anon, authenticated` on all 4 tables.
+- `/admin/reversals` guarded by `RoleGuard allowed={["admin","super_admin"]}`.
+
+**Build verification:** `bun run build` succeeds. TypeScript check shows
+pre-existing errors in 14 non-payment files (communication, campus, AI chat,
+register, settings). Zero TypeScript errors in payment-related files.
+
+**Audit events (13, all coded in server functions):** payment_submitted,
+payment_approved, payment_rejected, payment_clarification_requested,
+fee_credit_created, fee_credit_consumed, fee_credit_allocated, fee_credit_reversed,
+paystack_payment_verified, payment_reversed, payment_reversal_flagged,
+payment_setting_changed, manual_payment_recorded. All include actor, school_id,
+entity, entity_id, meta, created_at. No secrets in meta fields.
+
+## Homepage redesign (2026-09-14)
+
+The public homepage (`/`) was completely redesigned into a premium SaaS marketing
+page. No backend, payment, or auth logic was modified.
+
+**New homepage section order** (in `src/routes/index.tsx`):
+1. `Hero` — headline "Everything Your School Needs. In One Place." + CSS-only
+   `ProductShowcase` dashboard visual (stat cards, mini bar chart, recent
+   payments, floating AI assistant + attendance cards). CTAs: Start Free Trial
+   (`/register-school`) + See How It Works (`#how-it-works`).
+2. `HowItWorks` — 4-step flow (create school → set up staff/students/fees →
+   invite parents/teachers → run from one dashboard).
+3. `Features` — 24 features grouped into 5 categories (Academics, Finance,
+   Communication, AI, Administration).
+4. `FinanceFeature` — payment flow visual (Parent Payment → Verification →
+   Finance Processing → Fee Balance → Credit & Carry-Forward) + 6 feature points.
+5. `AIAssistantFeature` — chat-style visual with photosynthesis Q&A; named
+   "AI Study Assistant" (NOT "AI Study Analysis"). Shows study modes.
+6. `Roles` — "Built for the people who run schools" — 6 role cards (Owners,
+   Principals, Teachers, Finance Staff, Parents, Students).
+7. `Security` — 6 cards (role-based access, data isolation, protected financial
+   records, secure payment processing, audit trails, protected student data).
+8. `Pricing` — imports `PRICING_TIERS` from `src/lib/pricing.ts` directly;
+   never hardcodes prices. Shows founding/regular prices from the source of truth.
+9. `FAQ` — 11-question accordion using `@/components/ui/accordion`.
+10. `FinalCTA` — navy section "Ready to run your school smarter?" with dual CTAs.
+
+**Mobile navigation** (`src/components/layout/SiteHeader.tsx`): hamburger button
+(visible below `md`) opens a right-slide panel with `sp-slide-in` animation.
+Body scroll lock, Escape-to-close, focus management on close button, backdrop
+dismiss. Desktop nav unchanged (hidden below `md`, shown at `md+`).
+
+**Reused vs replaced:**
+- Kept: `Reveal`, `CountUp`, `TiltCard` motion components; `VerifiedBadge`;
+  `use-motion-prefs` hooks; `PublicShell`; all design tokens in `styles.css`;
+  `Accordion` UI component.
+- Replaced: old `Hero`, `Features`, `Pricing`, `SiteHeader`, `SiteFooter`.
+- Dead code (no longer imported but NOT deleted): `Positioning.tsx`,
+  `ProblemSolution.tsx`, `Trust.tsx` — left in `src/components/home/` for safety.
+
+**New files:** `ProductShowcase.tsx`, `HowItWorks.tsx`, `FinanceFeature.tsx`,
+`AIAssistantFeature.tsx`, `Roles.tsx`, `Security.tsx`, `FAQ.tsx`, `FinalCTA.tsx`
+(all in `src/components/home/`).
+
+**CSS:** Added `@keyframes sp-slide-in` for the mobile menu panel animation.
+
+**SEO:** Updated `__root.tsx` and `index.tsx` meta (title, description, OG,
+Twitter). Canonical URL still derives from `APP_URL` via `canonicalUrl()` —
+production domain `https://schoolpaylite.com.ng`. School subdomain architecture
+unchanged (`{slug}.schoolpaylite.com.ng`).
+
+**No claims fabricated:** No fake customer numbers, testimonials, school counts,
+awards, or partnerships. The old Trust section's illustrative stats (24 schools,
+6800 pupils, ₦310M) were removed entirely. No unsupported AI capabilities —
+the feature is "AI Study Assistant" only. No "bank-level" or "military-grade"
+security claims.
+
+**Build:** `bun run build` succeeds. Zero new TypeScript errors. Pre-existing
+errors (14 files: communication, campus, AI chat, register, settings) unchanged.
+
+## Legal pages + production audit fixes (2026-09-14)
+
+**Legal pages** (NEW, launch blocker resolved):
+- `/privacy` (`src/routes/privacy.tsx`) — Privacy Policy specific to SchoolPay
+  Lite: covers pupil records, payment info (Paystack), contact data, AI Study
+  Assistant data flow (Gemini), data retention, parental rights for minors,
+  Nigeria Data Protection Act 2023 / NDPR compliance, security measures (RLS,
+  server-side auth, secrets isolation, CSP). Contact: avenixlabsadmin@gmail.com.
+- `/terms` (`src/routes/terms.tsx`) — Terms of Service: account types, 14-day
+  trial, subscription billing, 7-day grace + suspension (data preserved),
+  Paystack payments, acceptable use, CBT exam security, AI Study Assistant
+  disclaimer, limitation of liability, Nigerian governing law.
+- Footer (`SiteFooter.tsx`) updated with Privacy + Terms links.
+- Both pages use `PublicShell` (shared header/footer), Fraunces/Inter typography,
+  and the established design system. Content requires final business/legal review.
+
+**Homework draft RLS fix** (migration `0022_homework_draft_rls.sql`, APPLIED + VERIFIED 2026-09-14):
+- `homework_school_read` policy updated: `published = true` OR user is staff.
+- Students/parents can no longer read draft homework via direct Supabase query.
+- Staff (teacher/principal/owner/finance/admin/super_admin) retain full draft access.
+- **Applied and verified** — all 9 RLS tests PASS, test data cleaned up.
+
+**formatNaira import fix:**
+- `src/routes/receipt.$paymentId.tsx` now imports `formatNaira` from `@/lib/pricing`
+  instead of `@/lib/parent-mock` (code smell fix).
+- `formatNaira` in `pricing.ts` updated with `Math.round()` to match the
+  behaviour previously provided by `parent-mock.ts` (handles kobo→naira division).

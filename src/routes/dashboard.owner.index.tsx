@@ -32,6 +32,7 @@ import { sendPrincipalInviteServer } from "@/lib/invite.server";
 import { setPrincipalFeeAccessServer } from "@/lib/owner-settings.server";
 import { assignCampusToStaffServer } from "@/lib/campus.server";
 import { PaymentAccountSection } from "@/components/owner/PaymentAccountSection";
+import { PaymentMethodsSection } from "@/components/owner/PaymentMethodsSection";
 import {
   generateInviteCode,
   inviteLinkFor,
@@ -323,6 +324,7 @@ function OwnerIndex() {
           </SectionCard>
 
           <PaymentAccountSection schoolId={schoolId ?? ""} businessName={school?.name ?? null} />
+          <PaymentMethodsSection schoolId={schoolId ?? ""} />
         </div>
       )}
     </div>

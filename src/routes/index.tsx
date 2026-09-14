@@ -1,30 +1,45 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { AIAssistantFeature } from "@/components/home/AIAssistantFeature";
+import { FAQ } from "@/components/home/FAQ";
 import { Features } from "@/components/home/Features";
+import { FinanceFeature } from "@/components/home/FinanceFeature";
+import { FinalCTA } from "@/components/home/FinalCTA";
 import { Hero } from "@/components/home/Hero";
-import { Positioning } from "@/components/home/Positioning";
+import { HowItWorks } from "@/components/home/HowItWorks";
 import { Pricing } from "@/components/home/Pricing";
-import { ProblemSolution } from "@/components/home/ProblemSolution";
-import { Trust } from "@/components/home/Trust";
+import { Roles } from "@/components/home/Roles";
+import { Security } from "@/components/home/Security";
 import { PublicShell } from "@/components/layout/PublicShell";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "SchoolPay Lite — Verified School Fee Payments in Nigeria" },
+      {
+        title: "SchoolPay Lite — School Management Platform for Nigerian Schools",
+      },
       {
         name: "description",
         content:
-          "SchoolPay Lite helps Nigerian private schools collect fees, send reminders, track attendance and publish report cards — with verified schools and transparent naira pricing.",
+          "SchoolPay Lite helps Nigerian schools manage fees, payments, attendance, exams, report cards, homework, parent communication and AI study assistance — all in one secure platform. Free trial, no credit card required.",
       },
-      { property: "og:title", content: "SchoolPay Lite — Verified School Fee Payments in Nigeria" },
+      {
+        property: "og:title",
+        content: "SchoolPay Lite — School Management Platform for Nigerian Schools",
+      },
       {
         property: "og:description",
         content:
-          "Fee collection, reminders, attendance, report cards and payment plans for Nigerian private schools. Verified schools, transparent naira pricing.",
+          "Everything your school needs in one place: fee collection via Paystack, exams & CBT, report cards, attendance, homework, parent communication and AI study tools. Built for Nigerian schools.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "SchoolPay Lite — School Management Platform" },
+      {
+        name: "twitter:description",
+        content:
+          "Fees, payments, attendance, exams, report cards and AI study tools for Nigerian schools. Free trial, no credit card required.",
+      },
     ],
   }),
   component: Home,
@@ -34,11 +49,15 @@ function Home() {
   return (
     <PublicShell>
       <Hero />
-      <ProblemSolution />
-      <Positioning />
+      <HowItWorks />
       <Features />
-      <Trust />
+      <FinanceFeature />
+      <AIAssistantFeature />
+      <Roles />
+      <Security />
       <Pricing />
+      <FAQ />
+      <FinalCTA />
     </PublicShell>
   );
 }

@@ -89,16 +89,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       meta: [
         { charSet: "utf-8" },
         { name: "viewport", content: "width=device-width, initial-scale=1" },
-        { title: "SchoolPay Lite — School fees, records and reporting" },
+        { title: "SchoolPay Lite — School Management Platform for Nigerian Schools" },
         {
           name: "description",
           content:
-            "SchoolPay Lite helps Nigerian schools collect fees, keep official pupil records and publish report cards.",
+            "SchoolPay Lite helps Nigerian schools manage fees, payments, attendance, exams, report cards, homework, parent communication and AI study assistance — all in one secure platform.",
         },
-        { property: "og:title", content: "SchoolPay Lite" },
+        { property: "og:title", content: "SchoolPay Lite — School Management Platform" },
         {
           property: "og:description",
-          content: "Fees, records and reporting for schools — verified and audit-ready.",
+          content:
+            "Everything your school needs in one place: fees, payments, attendance, exams, report cards, communication and AI study tools. Built for Nigerian schools.",
         },
         { property: "og:type", content: "website" },
         ...(isSchoolSite ? [] : [{ property: "og:url", content: canonical }]),

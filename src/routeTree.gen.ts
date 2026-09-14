@@ -17,23 +17,28 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as ParentRouteImport } from './routes/parent'
 import { Route as ParentSignupRouteImport } from './routes/parent-signup'
 import { Route as PrincipalRouteImport } from './routes/principal'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RegisterSchoolRouteImport } from './routes/register-school'
 import { Route as StaffLoginRouteImport } from './routes/staff-login'
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as TeacherRouteImport } from './routes/teacher'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WaitingRoomRouteImport } from './routes/waiting-room'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminApprovalsRouteImport } from './routes/admin.approvals'
 import { Route as AdminAuditRouteImport } from './routes/admin.audit'
 import { Route as AdminLibraryRouteImport } from './routes/admin.library'
 import { Route as AdminPaymentSettingsRouteImport } from './routes/admin.payment-settings'
+import { Route as AdminReversalsRouteImport } from './routes/admin.reversals'
 import { Route as AdminSchoolsRouteImport } from './routes/admin.schools'
 import { Route as AdminStaffRouteImport } from './routes/admin.staff'
 import { Route as AdminSubscriptionsRouteImport } from './routes/admin.subscriptions'
 import { Route as DashboardOwnerRouteImport } from './routes/dashboard.owner'
 import { Route as DashboardSuperAdminRouteImport } from './routes/dashboard.super-admin'
 import { Route as FinanceIndexRouteImport } from './routes/finance.index'
+import { Route as FinanceApprovalsRouteImport } from './routes/finance.approvals'
 import { Route as FinanceCommunicationSettingsRouteImport } from './routes/finance.communication-settings'
+import { Route as FinanceCreditsRouteImport } from './routes/finance.credits'
 import { Route as FinanceFeeOverridesRouteImport } from './routes/finance.fee-overrides'
 import { Route as FinanceFeeStructuresRouteImport } from './routes/finance.fee-structures'
 import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
@@ -134,6 +139,11 @@ const PrincipalRoute = PrincipalRouteImport.update({
   path: '/principal',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RegisterSchoolRoute = RegisterSchoolRouteImport.update({
   id: '/register-school',
   path: '/register-school',
@@ -152,6 +162,11 @@ const StudentRoute = StudentRouteImport.update({
 const TeacherRoute = TeacherRouteImport.update({
   id: '/teacher',
   path: '/teacher',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WaitingRoomRoute = WaitingRoomRouteImport.update({
@@ -184,6 +199,11 @@ const AdminPaymentSettingsRoute = AdminPaymentSettingsRouteImport.update({
   path: '/payment-settings',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminReversalsRoute = AdminReversalsRouteImport.update({
+  id: '/reversals',
+  path: '/reversals',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSchoolsRoute = AdminSchoolsRouteImport.update({
   id: '/schools',
   path: '/schools',
@@ -214,12 +234,22 @@ const FinanceIndexRoute = FinanceIndexRouteImport.update({
   path: '/',
   getParentRoute: () => FinanceRoute,
 } as any)
+const FinanceApprovalsRoute = FinanceApprovalsRouteImport.update({
+  id: '/approvals',
+  path: '/approvals',
+  getParentRoute: () => FinanceRoute,
+} as any)
 const FinanceCommunicationSettingsRoute =
   FinanceCommunicationSettingsRouteImport.update({
     id: '/communication-settings',
     path: '/communication-settings',
     getParentRoute: () => FinanceRoute,
   } as any)
+const FinanceCreditsRoute = FinanceCreditsRouteImport.update({
+  id: '/credits',
+  path: '/credits',
+  getParentRoute: () => FinanceRoute,
+} as any)
 const FinanceFeeOverridesRoute = FinanceFeeOverridesRouteImport.update({
   id: '/fee-overrides',
   path: '/fee-overrides',
@@ -529,21 +559,26 @@ export interface FileRoutesByFullPath {
   '/parent': typeof ParentRouteWithChildren
   '/parent-signup': typeof ParentSignupRoute
   '/principal': typeof PrincipalRouteWithChildren
+  '/privacy': typeof PrivacyRoute
   '/register-school': typeof RegisterSchoolRoute
   '/staff-login': typeof StaffLoginRoute
   '/student': typeof StudentRouteWithChildren
   '/teacher': typeof TeacherRouteWithChildren
+  '/terms': typeof TermsRoute
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/library': typeof AdminLibraryRoute
   '/admin/payment-settings': typeof AdminPaymentSettingsRoute
+  '/admin/reversals': typeof AdminReversalsRoute
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
+  '/finance/approvals': typeof FinanceApprovalsRoute
   '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
+  '/finance/credits': typeof FinanceCreditsRoute
   '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
   '/finance/fee-structures': typeof FinanceFeeStructuresRoute
   '/finance/reports': typeof FinanceReportsRoute
@@ -611,18 +646,23 @@ export interface FileRoutesByTo {
   '/accept-invite': typeof AcceptInviteRoute
   '/login': typeof LoginRoute
   '/parent-signup': typeof ParentSignupRoute
+  '/privacy': typeof PrivacyRoute
   '/register-school': typeof RegisterSchoolRoute
   '/staff-login': typeof StaffLoginRoute
+  '/terms': typeof TermsRoute
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/library': typeof AdminLibraryRoute
   '/admin/payment-settings': typeof AdminPaymentSettingsRoute
+  '/admin/reversals': typeof AdminReversalsRoute
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
+  '/finance/approvals': typeof FinanceApprovalsRoute
   '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
+  '/finance/credits': typeof FinanceCreditsRoute
   '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
   '/finance/fee-structures': typeof FinanceFeeStructuresRoute
   '/finance/reports': typeof FinanceReportsRoute
@@ -695,21 +735,26 @@ export interface FileRoutesById {
   '/parent': typeof ParentRouteWithChildren
   '/parent-signup': typeof ParentSignupRoute
   '/principal': typeof PrincipalRouteWithChildren
+  '/privacy': typeof PrivacyRoute
   '/register-school': typeof RegisterSchoolRoute
   '/staff-login': typeof StaffLoginRoute
   '/student': typeof StudentRouteWithChildren
   '/teacher': typeof TeacherRouteWithChildren
+  '/terms': typeof TermsRoute
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
   '/admin/library': typeof AdminLibraryRoute
   '/admin/payment-settings': typeof AdminPaymentSettingsRoute
+  '/admin/reversals': typeof AdminReversalsRoute
   '/admin/schools': typeof AdminSchoolsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/admin/subscriptions': typeof AdminSubscriptionsRoute
   '/dashboard/owner': typeof DashboardOwnerRouteWithChildren
   '/dashboard/super-admin': typeof DashboardSuperAdminRoute
+  '/finance/approvals': typeof FinanceApprovalsRoute
   '/finance/communication-settings': typeof FinanceCommunicationSettingsRoute
+  '/finance/credits': typeof FinanceCreditsRoute
   '/finance/fee-overrides': typeof FinanceFeeOverridesRoute
   '/finance/fee-structures': typeof FinanceFeeStructuresRoute
   '/finance/reports': typeof FinanceReportsRoute
@@ -783,21 +828,26 @@ export interface FileRouteTypes {
     | '/parent'
     | '/parent-signup'
     | '/principal'
+    | '/privacy'
     | '/register-school'
     | '/staff-login'
     | '/student'
     | '/teacher'
+    | '/terms'
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
     | '/admin/library'
     | '/admin/payment-settings'
+    | '/admin/reversals'
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
     | '/dashboard/owner'
     | '/dashboard/super-admin'
+    | '/finance/approvals'
     | '/finance/communication-settings'
+    | '/finance/credits'
     | '/finance/fee-overrides'
     | '/finance/fee-structures'
     | '/finance/reports'
@@ -865,18 +915,23 @@ export interface FileRouteTypes {
     | '/accept-invite'
     | '/login'
     | '/parent-signup'
+    | '/privacy'
     | '/register-school'
     | '/staff-login'
+    | '/terms'
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
     | '/admin/library'
     | '/admin/payment-settings'
+    | '/admin/reversals'
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
     | '/dashboard/super-admin'
+    | '/finance/approvals'
     | '/finance/communication-settings'
+    | '/finance/credits'
     | '/finance/fee-overrides'
     | '/finance/fee-structures'
     | '/finance/reports'
@@ -948,21 +1003,26 @@ export interface FileRouteTypes {
     | '/parent'
     | '/parent-signup'
     | '/principal'
+    | '/privacy'
     | '/register-school'
     | '/staff-login'
     | '/student'
     | '/teacher'
+    | '/terms'
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
     | '/admin/library'
     | '/admin/payment-settings'
+    | '/admin/reversals'
     | '/admin/schools'
     | '/admin/staff'
     | '/admin/subscriptions'
     | '/dashboard/owner'
     | '/dashboard/super-admin'
+    | '/finance/approvals'
     | '/finance/communication-settings'
+    | '/finance/credits'
     | '/finance/fee-overrides'
     | '/finance/fee-structures'
     | '/finance/reports'
@@ -1035,10 +1095,12 @@ export interface RootRouteChildren {
   ParentRoute: typeof ParentRouteWithChildren
   ParentSignupRoute: typeof ParentSignupRoute
   PrincipalRoute: typeof PrincipalRouteWithChildren
+  PrivacyRoute: typeof PrivacyRoute
   RegisterSchoolRoute: typeof RegisterSchoolRoute
   StaffLoginRoute: typeof StaffLoginRoute
   StudentRoute: typeof StudentRouteWithChildren
   TeacherRoute: typeof TeacherRouteWithChildren
+  TermsRoute: typeof TermsRoute
   WaitingRoomRoute: typeof WaitingRoomRoute
   DashboardOwnerRoute: typeof DashboardOwnerRouteWithChildren
   DashboardSuperAdminRoute: typeof DashboardSuperAdminRoute
@@ -1104,6 +1166,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/register-school': {
       id: '/register-school'
       path: '/register-school'
@@ -1130,6 +1199,13 @@ declare module '@tanstack/react-router' {
       path: '/teacher'
       fullPath: '/teacher'
       preLoaderRoute: typeof TeacherRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/waiting-room': {
@@ -1174,6 +1250,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminPaymentSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/reversals': {
+      id: '/admin/reversals'
+      path: '/reversals'
+      fullPath: '/admin/reversals'
+      preLoaderRoute: typeof AdminReversalsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/schools': {
       id: '/admin/schools'
       path: '/schools'
@@ -1216,11 +1299,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinanceIndexRouteImport
       parentRoute: typeof FinanceRoute
     }
+    '/finance/approvals': {
+      id: '/finance/approvals'
+      path: '/approvals'
+      fullPath: '/finance/approvals'
+      preLoaderRoute: typeof FinanceApprovalsRouteImport
+      parentRoute: typeof FinanceRoute
+    }
     '/finance/communication-settings': {
       id: '/finance/communication-settings'
       path: '/communication-settings'
       fullPath: '/finance/communication-settings'
       preLoaderRoute: typeof FinanceCommunicationSettingsRouteImport
+      parentRoute: typeof FinanceRoute
+    }
+    '/finance/credits': {
+      id: '/finance/credits'
+      path: '/credits'
+      fullPath: '/finance/credits'
+      preLoaderRoute: typeof FinanceCreditsRouteImport
       parentRoute: typeof FinanceRoute
     }
     '/finance/fee-overrides': {
@@ -1644,6 +1741,7 @@ interface AdminRouteChildren {
   AdminAuditRoute: typeof AdminAuditRoute
   AdminLibraryRoute: typeof AdminLibraryRoute
   AdminPaymentSettingsRoute: typeof AdminPaymentSettingsRoute
+  AdminReversalsRoute: typeof AdminReversalsRoute
   AdminSchoolsRoute: typeof AdminSchoolsRoute
   AdminStaffRoute: typeof AdminStaffRoute
   AdminSubscriptionsRoute: typeof AdminSubscriptionsRoute
@@ -1655,6 +1753,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminAuditRoute: AdminAuditRoute,
   AdminLibraryRoute: AdminLibraryRoute,
   AdminPaymentSettingsRoute: AdminPaymentSettingsRoute,
+  AdminReversalsRoute: AdminReversalsRoute,
   AdminSchoolsRoute: AdminSchoolsRoute,
   AdminStaffRoute: AdminStaffRoute,
   AdminSubscriptionsRoute: AdminSubscriptionsRoute,
@@ -1664,7 +1763,9 @@ const AdminRouteChildren: AdminRouteChildren = {
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface FinanceRouteChildren {
+  FinanceApprovalsRoute: typeof FinanceApprovalsRoute
   FinanceCommunicationSettingsRoute: typeof FinanceCommunicationSettingsRoute
+  FinanceCreditsRoute: typeof FinanceCreditsRoute
   FinanceFeeOverridesRoute: typeof FinanceFeeOverridesRoute
   FinanceFeeStructuresRoute: typeof FinanceFeeStructuresRoute
   FinanceReportsRoute: typeof FinanceReportsRoute
@@ -1673,7 +1774,9 @@ interface FinanceRouteChildren {
 }
 
 const FinanceRouteChildren: FinanceRouteChildren = {
+  FinanceApprovalsRoute: FinanceApprovalsRoute,
   FinanceCommunicationSettingsRoute: FinanceCommunicationSettingsRoute,
+  FinanceCreditsRoute: FinanceCreditsRoute,
   FinanceFeeOverridesRoute: FinanceFeeOverridesRoute,
   FinanceFeeStructuresRoute: FinanceFeeStructuresRoute,
   FinanceReportsRoute: FinanceReportsRoute,
@@ -1857,10 +1960,12 @@ const rootRouteChildren: RootRouteChildren = {
   ParentRoute: ParentRouteWithChildren,
   ParentSignupRoute: ParentSignupRoute,
   PrincipalRoute: PrincipalRouteWithChildren,
+  PrivacyRoute: PrivacyRoute,
   RegisterSchoolRoute: RegisterSchoolRoute,
   StaffLoginRoute: StaffLoginRoute,
   StudentRoute: StudentRouteWithChildren,
   TeacherRoute: TeacherRouteWithChildren,
+  TermsRoute: TermsRoute,
   WaitingRoomRoute: WaitingRoomRoute,
   DashboardOwnerRoute: DashboardOwnerRouteWithChildren,
   DashboardSuperAdminRoute: DashboardSuperAdminRoute,
