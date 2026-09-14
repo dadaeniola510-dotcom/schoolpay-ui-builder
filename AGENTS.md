@@ -403,3 +403,63 @@ fee_credit_created, fee_credit_consumed, fee_credit_allocated, fee_credit_revers
 paystack_payment_verified, payment_reversed, payment_reversal_flagged,
 payment_setting_changed, manual_payment_recorded. All include actor, school_id,
 entity, entity_id, meta, created_at. No secrets in meta fields.
+
+## Homepage redesign (2026-09-14)
+
+The public homepage (`/`) was completely redesigned into a premium SaaS marketing
+page. No backend, payment, or auth logic was modified.
+
+**New homepage section order** (in `src/routes/index.tsx`):
+1. `Hero` — headline "Everything Your School Needs. In One Place." + CSS-only
+   `ProductShowcase` dashboard visual (stat cards, mini bar chart, recent
+   payments, floating AI assistant + attendance cards). CTAs: Start Free Trial
+   (`/register-school`) + See How It Works (`#how-it-works`).
+2. `HowItWorks` — 4-step flow (create school → set up staff/students/fees →
+   invite parents/teachers → run from one dashboard).
+3. `Features` — 24 features grouped into 5 categories (Academics, Finance,
+   Communication, AI, Administration).
+4. `FinanceFeature` — payment flow visual (Parent Payment → Verification →
+   Finance Processing → Fee Balance → Credit & Carry-Forward) + 6 feature points.
+5. `AIAssistantFeature` — chat-style visual with photosynthesis Q&A; named
+   "AI Study Assistant" (NOT "AI Study Analysis"). Shows study modes.
+6. `Roles` — "Built for the people who run schools" — 6 role cards (Owners,
+   Principals, Teachers, Finance Staff, Parents, Students).
+7. `Security` — 6 cards (role-based access, data isolation, protected financial
+   records, secure payment processing, audit trails, protected student data).
+8. `Pricing` — imports `PRICING_TIERS` from `src/lib/pricing.ts` directly;
+   never hardcodes prices. Shows founding/regular prices from the source of truth.
+9. `FAQ` — 11-question accordion using `@/components/ui/accordion`.
+10. `FinalCTA` — navy section "Ready to run your school smarter?" with dual CTAs.
+
+**Mobile navigation** (`src/components/layout/SiteHeader.tsx`): hamburger button
+(visible below `md`) opens a right-slide panel with `sp-slide-in` animation.
+Body scroll lock, Escape-to-close, focus management on close button, backdrop
+dismiss. Desktop nav unchanged (hidden below `md`, shown at `md+`).
+
+**Reused vs replaced:**
+- Kept: `Reveal`, `CountUp`, `TiltCard` motion components; `VerifiedBadge`;
+  `use-motion-prefs` hooks; `PublicShell`; all design tokens in `styles.css`;
+  `Accordion` UI component.
+- Replaced: old `Hero`, `Features`, `Pricing`, `SiteHeader`, `SiteFooter`.
+- Dead code (no longer imported but NOT deleted): `Positioning.tsx`,
+  `ProblemSolution.tsx`, `Trust.tsx` — left in `src/components/home/` for safety.
+
+**New files:** `ProductShowcase.tsx`, `HowItWorks.tsx`, `FinanceFeature.tsx`,
+`AIAssistantFeature.tsx`, `Roles.tsx`, `Security.tsx`, `FAQ.tsx`, `FinalCTA.tsx`
+(all in `src/components/home/`).
+
+**CSS:** Added `@keyframes sp-slide-in` for the mobile menu panel animation.
+
+**SEO:** Updated `__root.tsx` and `index.tsx` meta (title, description, OG,
+Twitter). Canonical URL still derives from `APP_URL` via `canonicalUrl()` —
+production domain `https://schoolpaylite.com.ng`. School subdomain architecture
+unchanged (`{slug}.schoolpaylite.com.ng`).
+
+**No claims fabricated:** No fake customer numbers, testimonials, school counts,
+awards, or partnerships. The old Trust section's illustrative stats (24 schools,
+6800 pupils, ₦310M) were removed entirely. No unsupported AI capabilities —
+the feature is "AI Study Assistant" only. No "bank-level" or "military-grade"
+security claims.
+
+**Build:** `bun run build` succeeds. Zero new TypeScript errors. Pre-existing
+errors (14 files: communication, campus, AI chat, register, settings) unchanged.

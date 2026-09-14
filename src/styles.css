@@ -336,6 +336,12 @@
   to { opacity: 1; transform: none; }
 }
 
+/* Mobile navigation panel slide-in */
+@keyframes sp-slide-in {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
 /* ---- Ported from parent-portal (Parent dashboard reveal + surfaces) ---- */
 
 @utility hairline {
