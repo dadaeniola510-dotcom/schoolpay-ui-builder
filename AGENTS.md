@@ -69,11 +69,13 @@ and the school columns (`accept_paystack`, `payment_instructions`) are confirmed
 present in the live Supabase project. RLS is active on all four tables with
 SELECT-only policies and `revoke insert, update, delete from anon, authenticated`.
 
-**Migration `0022_homework_draft_rls.sql` is PENDING APPLICATION.** It updates
-the `homework_school_read` RLS policy to block draft homework (`published = false`)
-from students/parents at the database level (previously client-side only). Staff
-retain full draft access. Run it in the Supabase SQL Editor (also appended to
-`APPLY_ALL_MIGRATIONS.sql`).
+**Migration `0022_homework_draft_rls.sql` is APPLIED and VERIFIED
+(2026-09-14).** It updates the `homework_school_read` RLS policy to block draft
+homework (`published = false`) from students/parents at the database level
+(previously client-side only). Staff retain full draft access. Live RLS
+verification (all 9 tests PASS): students/parents see 0 drafts + 2 published;
+teacher/principal/owner/finance see drafts per campus scoping; campus boundaries
+respected; write policy intact; no duplicate/old policies. All test data cleaned up.
 
 ## Flexible payment methods + finance approval + fee credits (0020/0021)
 
@@ -173,12 +175,12 @@ requires a `user_roles` row whose `school_id` matches the row's `school_id`.
   The behavioral test must be run AFTER the migration is fully applied — an early
   run returned full-DB totals (a race, not a bypass). All throwaway test accounts
   and the verification script have since been cleaned up.
-- RESOLVED (migration `0022_homework_draft_rls.sql`, PENDING manual application):
+- RESOLVED (migration `0022_homework_draft_rls.sql`, APPLIED + VERIFIED 2026-09-14):
   `homework_school_read` now filters `published = true` for non-staff users.
   Staff (teacher/principal/owner/finance/admin/super_admin) retain full access
   to drafts; students/parents can only read published homework via direct query.
-  The migration file is in `supabase/migrations/` and appended to
-  `APPLY_ALL_MIGRATIONS.sql` — run it in the Supabase SQL Editor.
+  Live RLS verification: all 9 tests PASS (student/parent 0 drafts, staff see
+  drafts, campus boundaries respected, no duplicate policies, write policy intact).
 
 ## Test accounts (ogadap school)
 
@@ -194,7 +196,8 @@ real teacher account with a known password; create a throwaway teacher on the
 target school when homework-flow tests are needed, then delete it afterwards.
 Homework draft/publish test result (2026-09-09): a draft "Draft Visibility Test"
 (Creche) — student-view (the exact `published=true` client query) returned 0
-rows; after publishing it returned 1. Draft visibility is enforced client-side.
+rows; after publishing it returned 1. Draft visibility is now enforced at the
+database level (migration 0022 applied + verified 2026-09-14). Draft visibility is enforced client-side.
 
 ## Multi-Campus Management (Stage 1, VERIFIED 2026-09-10)
 
@@ -489,11 +492,11 @@ errors (14 files: communication, campus, AI chat, register, settings) unchanged.
 - Both pages use `PublicShell` (shared header/footer), Fraunces/Inter typography,
   and the established design system. Content requires final business/legal review.
 
-**Homework draft RLS fix** (migration `0022_homework_draft_rls.sql`):
+**Homework draft RLS fix** (migration `0022_homework_draft_rls.sql`, APPLIED + VERIFIED 2026-09-14):
 - `homework_school_read` policy updated: `published = true` OR user is staff.
 - Students/parents can no longer read draft homework via direct Supabase query.
 - Staff (teacher/principal/owner/finance/admin/super_admin) retain full draft access.
-- **PENDING manual application** — run in Supabase SQL Editor.
+- **Applied and verified** — all 9 RLS tests PASS, test data cleaned up.
 
 **formatNaira import fix:**
 - `src/routes/receipt.$paymentId.tsx` now imports `formatNaira` from `@/lib/pricing`
