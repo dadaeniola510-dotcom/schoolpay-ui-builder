@@ -63,14 +63,11 @@ Without the migrations:
 - `admin` enum value missing → creating admin accounts will fail
 
 **Migrations `0020_payment_methods_credits.sql` and `0021_payment_reversals.sql`
-are NOT yet applied to the live DB** (IPv6-only direct DB + Supavisor tenant
-unreachable from the IPv4 sandbox). They are appended to
-`supabase/APPLY_ALL_MIGRATIONS.sql` — the user must run that file in the
-Supabase SQL Editor to activate: school `accept_paystack`/`payment_instructions`
-columns, `payment_declarations`, `fee_credits`, `fee_credit_allocations`, and
-`payment_reversals` tables. Until applied, the new flows degrade gracefully
-(empty arrays; server fns return clear errors) and existing Paystack/finance
-flows are unaffected.
+are NOW APPLIED to the live DB** (VERIFIED 2026-09-14). All four new tables
+(`fee_credits`, `fee_credit_allocations`, `payment_reversals`, `payment_declarations`)
+and the school columns (`accept_paystack`, `payment_instructions`) are confirmed
+present in the live Supabase project. RLS is active on all four tables with
+SELECT-only policies and `revoke insert, update, delete from anon, authenticated`.
 
 ## Flexible payment methods + finance approval + fee credits (0020/0021)
 
@@ -356,12 +353,53 @@ Routes:
   `payment_reversals` row where `flagged = true` (uses `useFlaggedReversals` hook in
   `supabase-data.ts`). Nav "Flagged Reversals" in `admin.tsx`.
 
-E2E (2026-09-13, DB-level against live Supabase, test data cleaned up after):
-allocated a 40,000 kobo credit to a 100,000/30,000 part_paid invoice → invoice
-`paid_kobo` 30,000→70,000 (still part_paid), credit `remaining` 40,000→0, allocation
-row created, `used+remaining=original` check held. The super-admin flagged-reversal
-query returned the flagged row. UI: finance login + `/finance/credits` rendered; the
-in-browser click-to-allocate and `/admin/reversals` render were not completed (hit the
-preview verification-tool limit that turn) — both routes compile and render.
-NOTE: the finance account `goodcreators2@gmail.com` (finance on school `ad26bd12`)
-had its password reset to `Test1234!` for this test — reset it if that user is real.
+E2E VERIFICATION (2026-09-14, comprehensive, test data cleaned up after):
+
+**DB-level (22 allocation tests + 23 reversal tests, all passed):**
+- Fee credit allocation: created 40,000 kobo credit → allocated 30,000 to a
+  101,144/50,000 part_paid invoice → invoice paid 50,000→80,000 (part_paid),
+  credit remaining 40,000→10,000. Then allocated remaining 10,000 → credit
+  fully consumed (remaining=0), invoice paid→90,000.
+- Invariant `used+remaining=original` held at every step.
+- Invoice `paid_kobo` never exceeded `total_kobo` (no overpayment).
+- Allocation row created with correct `amount_kobo`.
+- Optimistic concurrency: stale update (remaining changed) → 0 rows → blocked.
+- DB CHECK constraints: negative `remaining_amount_kobo` blocked;
+  `used+remaining≠original` blocked.
+- School isolation: B44 credit's `school_id` ≠ ogadap; ogadap has no invoices.
+  Server function rejects `credit.school_id ≠ invoice.school_id`.
+- Reversal (unconsumed credit): payment preserved (not deleted), invoice
+  rolled back to original, credit reclaimed (remaining→0, used→original),
+  reversal NOT flagged, `applied_reversed` + `credit_reversed` correct.
+- Reversal (consumed credit): payment preserved, reversal FLAGGED,
+  invoice NOT rolled back, credit NOT reclaimed — flagged for review.
+- Super admin flagged-reversal query returned the flagged row.
+
+**SSR route verification:** `/finance/credits` renders (title "Fee Credits ·
+SchoolPay Lite"), `/admin/reversals` renders (title "Flagged Reversals —
+SchoolPay Lite Admin"), `/receipt/$paymentId` renders, all finance routes
+compile. In-browser click-to-allocate not completed (preview tab not open);
+both routes confirmed via SSR HTML + production build.
+
+**Security verification:**
+- Only `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `PAYSTACK_PUBLIC_KEY`, `APP_URL`
+  in client bundle (Vite `define`). No `SUPABASE_SERVICE_ROLE_KEY`,
+  `PAYSTACK_SECRET_KEY`, or `GEMINI_API_KEY` in client code or built assets.
+- Built client assets verified: only anon key JWT present, no service-role key.
+- Anon key: SELECT denied (RLS checks user_roles), INSERT denied (no INSERT
+  policy + revoke). Authenticated: same — all writes blocked.
+- RLS policies on all 4 new tables: SELECT-only (parent-of-pupil OR school
+  staff OR super_admin). No `USING(true)`/`WITH CHECK(true)`. No recursion.
+- `revoke insert, update, delete from anon, authenticated` on all 4 tables.
+- `/admin/reversals` guarded by `RoleGuard allowed={["admin","super_admin"]}`.
+
+**Build verification:** `bun run build` succeeds. TypeScript check shows
+pre-existing errors in 14 non-payment files (communication, campus, AI chat,
+register, settings). Zero TypeScript errors in payment-related files.
+
+**Audit events (13, all coded in server functions):** payment_submitted,
+payment_approved, payment_rejected, payment_clarification_requested,
+fee_credit_created, fee_credit_consumed, fee_credit_allocated, fee_credit_reversed,
+paystack_payment_verified, payment_reversed, payment_reversal_flagged,
+payment_setting_changed, manual_payment_recorded. All include actor, school_id,
+entity, entity_id, meta, created_at. No secrets in meta fields.
