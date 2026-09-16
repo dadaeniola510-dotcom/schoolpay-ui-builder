@@ -41,6 +41,7 @@ export function SiteHeader() {
   }, [mobileOpen]);
 
   return (
+    <>
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-6 px-5 sm:px-8">
         <Link to="/" className="flex items-center gap-3 rounded-lg" aria-label="SchoolPay Lite home">
@@ -91,8 +92,12 @@ export function SiteHeader() {
           </svg>
         </button>
       </div>
+    </header>
 
-      {/* Mobile menu overlay */}
+      {/* Mobile menu overlay — rendered OUTSIDE <header> because the header's
+          backdrop-blur creates a containing block that would trap this
+          position:fixed overlay inside the 65px header, causing nav links to
+          overflow over the hero content on mobile. */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Mobile navigation">
           {/* Backdrop */}
@@ -168,7 +173,7 @@ export function SiteHeader() {
           </div>
         </div>
       )}
-    </header>
+    </>
   );
 }
 

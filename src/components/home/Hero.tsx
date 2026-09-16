@@ -46,7 +46,7 @@ export function Hero() {
                 to="/register-school"
                 className="inline-flex items-center justify-center rounded-xl bg-primary px-6 py-3 text-sm font-medium text-primary-foreground shadow-lift transition-transform hover:-translate-y-0.5"
               >
-                Start Your Free Trial
+                Start Free Trial
               </Link>
               <a
                 href="#how-it-works"

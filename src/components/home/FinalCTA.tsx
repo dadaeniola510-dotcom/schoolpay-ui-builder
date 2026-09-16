@@ -20,7 +20,7 @@ export function FinalCTA() {
                 to="/register-school"
                 className="inline-flex items-center justify-center rounded-xl bg-brass px-7 py-3 text-sm font-medium text-navy shadow-lift transition-transform hover:-translate-y-0.5"
               >
-                Start Your Free Trial
+                Start Free Trial
               </Link>
               <Link
                 to="/login"
