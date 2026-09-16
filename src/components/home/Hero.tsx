@@ -62,6 +62,12 @@ export function Hero() {
               No credit card required · 14-day free trial on all paid plans
             </p>
           </Reveal>
+
+          <Reveal delay={400}>
+            <p className="mt-3 text-sm font-medium text-foreground/80">
+              Currently onboarding schools for the 2026/2027 session.
+            </p>
+          </Reveal>
         </div>
 
         {/* Product visual column */}

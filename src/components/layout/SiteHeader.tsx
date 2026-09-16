@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
 
 const NAV_LINKS = [
-  { href: "#features", label: "Features" },
+  { href: "/features", label: "Features" },
   { href: "#how-it-works", label: "How It Works" },
   { href: "#pricing", label: "Pricing" },
   { href: "#faq", label: "FAQ" },
@@ -53,11 +53,17 @@ export function SiteHeader() {
 
         {/* Desktop nav */}
         <nav aria-label="Primary" className="hidden items-center gap-7 text-sm text-muted-foreground md:flex">
-          {NAV_LINKS.map((link) => (
-            <a key={link.href} href={link.href} className="transition-colors hover:text-foreground">
-              {link.label}
-            </a>
-          ))}
+          {NAV_LINKS.map((link) =>
+            link.href.startsWith("#") ? (
+              <a key={link.href} href={link.href} className="transition-colors hover:text-foreground">
+                {link.label}
+              </a>
+            ) : (
+              <Link key={link.href} to={link.href} className="transition-colors hover:text-foreground">
+                {link.label}
+              </Link>
+            ),
+          )}
         </nav>
 
         {/* Desktop CTAs */}
@@ -141,16 +147,27 @@ export function SiteHeader() {
 
             {/* Nav links */}
             <nav aria-label="Mobile" className="flex flex-1 flex-col gap-1 px-4 py-4">
-              {NAV_LINKS.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-lg px-3 py-3 text-base font-medium text-foreground transition-colors hover:bg-secondary"
-                >
-                  {link.label}
-                </a>
-              ))}
+              {NAV_LINKS.map((link) =>
+                link.href.startsWith("#") ? (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => setMobileOpen(false)}
+                    className="rounded-lg px-3 py-3 text-base font-medium text-foreground transition-colors hover:bg-secondary"
+                  >
+                    {link.label}
+                  </a>
+                ) : (
+                  <Link
+                    key={link.href}
+                    to={link.href}
+                    onClick={() => setMobileOpen(false)}
+                    className="rounded-lg px-3 py-3 text-base font-medium text-foreground transition-colors hover:bg-secondary"
+                  >
+                    {link.label}
+                  </Link>
+                ),
+              )}
             </nav>
 
             {/* CTAs */}

@@ -34,9 +34,9 @@ export function SiteFooter() {
             </h2>
             <ul className="mt-4 space-y-3 text-sm">
               <li>
-                <a href="#features" className="text-foreground transition-colors hover:text-brass">
+                <Link to="/features" className="text-foreground transition-colors hover:text-brass">
                   Features
-                </a>
+                </Link>
               </li>
               <li>
                 <a href="#how-it-works" className="text-foreground transition-colors hover:text-brass">
