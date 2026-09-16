@@ -1,15 +1,16 @@
 /**
  * AI Study Assistant — server-side backend.
  *
- * The Gemini API key (GEMINI_API_KEY) is read from the server environment ONLY
- * and never reaches the browser. This module exposes a single raw HTTP
- * handler `handleAiChat(request)` (wired in server.ts under POST /api/ai/chat)
- * that:
+ * The Inference.net API key (INFERENCE_API_KEY) is read from the server
+ * environment ONLY and never reaches the browser. This module exposes a single
+ * raw HTTP handler `handleAiChat(request)` (wired in server.ts under POST
+ * /api/ai/chat) that:
  *   1. Authenticates the student from the spl-auth-token cookie.
  *   2. Loads the student's educational context (school, class, subjects, notes,
  *      homework, shared library) — only material the student is permitted to see.
  *   3. Loads the conversation history (multi-turn memory).
- *   4. Calls Gemini (streamGenerateContent) with a Nigerian-tutor system prompt.
+ *   4. Calls DeepSeek V4 Flash (via Inference.net OpenAI-compatible API) with a
+ *      Nigerian-tutor system prompt.
  *   5. Streams text deltas back to the client as Server-Sent Events.
  *   6. Persists the user + assistant messages (service role, ownership-checked).
  *
@@ -23,9 +24,9 @@ import { createClient } from "@supabase/supabase-js";
 /* Config                                                              */
 /* ------------------------------------------------------------------ */
 
-const MODEL = process.env["GEMINI_MODEL"] || "gemini-3.5-flash";
-const API_KEY = process.env["GEMINI_API_KEY"] || "";
-const GEN_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:streamGenerateContent?alt=sse`;
+const MODEL = process.env["AI_MODEL"] || "deepseek-ai/DeepSeek-V4-Flash-0731";
+const API_KEY = process.env["INFERENCE_API_KEY"] || "";
+const API_ENDPOINT = "https://api.inference.net/v1/chat/completions";
 
 const MAX_OUTPUT_TOKENS = 8192;
 const HISTORY_MESSAGES = 20; // prior turns sent as context
@@ -360,7 +361,7 @@ async function saveMessage(
 }
 
 /* ------------------------------------------------------------------ */
-/* Gemini streaming                                                     */
+/* DeepSeek streaming (Inference.net OpenAI-compatible API)             */
 /* ------------------------------------------------------------------ */
 
 type ChatInput = {
@@ -373,7 +374,7 @@ type ChatInput = {
   image?: { mimeType: string; data: string } | null;
 };
 
-async function streamGemini(
+async function streamChatCompletion(
   systemInstruction: string,
   history: StoredMsg[],
   userTurn: { text: string; image?: { mimeType: string; data: string } | null },
@@ -383,20 +384,39 @@ async function streamGemini(
 ): Promise<{ sources: { title: string; uri: string }[]; error: string | null; errorType?: "rate_limit" | "daily_quota" }> {
   if (!API_KEY) return { sources: [], error: "AI is not configured (missing server key)." };
 
-  const contents: unknown[] = history.map((m) => ({
-    role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: m.content }],
-  }));
-  const userParts: unknown[] = [{ text: userTurn.text }];
-  if (userTurn.image) userParts.push({ inlineData: { mimeType: userTurn.image.mimeType, data: userTurn.image.data } });
-  contents.push({ role: "user", parts: userParts });
+  // Build OpenAI-compatible messages array.
+  const messages: Record<string, unknown>[] = [
+    { role: "system", content: systemInstruction },
+  ];
+  for (const m of history) {
+    messages.push({ role: m.role, content: m.content });
+  }
+  // Current user turn — multimodal if an image is attached.
+  if (userTurn.image) {
+    messages.push({
+      role: "user",
+      content: [
+        { type: "text", text: userTurn.text },
+        { type: "image_url", image_url: { url: `data:${userTurn.image.mimeType};base64,${userTurn.image.data}` } },
+      ],
+    });
+  } else {
+    messages.push({ role: "user", content: userTurn.text });
+  }
 
   const body: Record<string, unknown> = {
-    systemInstruction: { parts: [{ text: systemInstruction }] },
-    contents,
-    generationConfig: { temperature: 0.5, topP: 0.95, maxOutputTokens: MAX_OUTPUT_TOKENS },
+    model: MODEL,
+    messages,
+    temperature: 0.5,
+    top_p: 0.95,
+    max_tokens: MAX_OUTPUT_TOKENS,
+    stream: true,
   };
-  if (webResearch) body["tools"] = [{ google_search: {} }];
+  // NOTE: webResearch (Gemini google_search tool) is not available on
+  // DeepSeek/Inference.net. The system prompt still references research mode,
+  // but live web search is not performed. The webResearch flag is kept in the
+  // signature to preserve the existing call site and client behaviour.
+  void webResearch;
 
   let lastError: string | null = null;
   let nextDelayMs = 0; // set by 429/503 handler, used on next iteration
@@ -412,9 +432,12 @@ async function streamGemini(
     }
     let resp: Response;
     try {
-      resp = await fetch(GEN_ENDPOINT, {
+      resp = await fetch(API_ENDPOINT, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${API_KEY}`,
+        },
         body: JSON.stringify(body),
       });
     } catch (e) {
@@ -427,7 +450,7 @@ async function streamGemini(
       // Parse "Please retry in Xs" from the error body for smarter backoff
       try {
         const errBody = await resp.text();
-        const isDailyQuota = /PerDay/i.test(errBody);
+        const isDailyQuota = /PerDay|daily.*quota|quota.*exhausted/i.test(errBody);
         if (isDailyQuota) {
           // Daily quota exhausted — no point retrying; stop immediately.
           return {
@@ -439,24 +462,25 @@ async function streamGemini(
         const retryMatch = errBody.match(/retry in ([\d.]+)s/i);
         if (retryMatch) {
           nextDelayMs = Math.ceil(parseFloat(retryMatch[1]!) * 1000) + 1000; // +1s buffer
-          lastError = `Gemini rate limit reached — retrying in ${Math.ceil(nextDelayMs / 1000)}s.`;
+          lastError = `AI rate limit reached — retrying in ${Math.ceil(nextDelayMs / 1000)}s.`;
         } else {
           nextDelayMs = Math.min(3000 * Math.pow(2, attempt), 30000);
-          lastError = `Gemini temporarily unavailable (${resp.status}).`;
+          lastError = `AI temporarily unavailable (${resp.status}).`;
         }
       } catch {
         nextDelayMs = Math.min(3000 * Math.pow(2, attempt), 30000);
-        lastError = `Gemini temporarily unavailable (${resp.status}).`;
+        lastError = `AI temporarily unavailable (${resp.status}).`;
       }
       continue; // retry on next iteration
     }
     if (!resp.ok || !resp.body) {
       const txt = await resp.text().catch(() => "");
-      return { sources: [], error: `Gemini error ${resp.status}: ${txt.slice(0, 200)}` };
+      return { sources: [], error: `AI error ${resp.status}: ${txt.slice(0, 200)}` };
     }
 
-    // Stream SSE, forward text deltas, collect grounding sources.
-    const sources: { title: string; uri: string }[] = [];
+    // Stream SSE, forward text deltas. OpenAI-compatible format:
+    //   data: {"choices":[{"delta":{"content":"..."}}]}
+    //   data: [DONE]
     const reader = resp.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -471,41 +495,29 @@ async function streamGemini(
         const line = buffer.slice(0, nl).trim();
         buffer = buffer.slice(nl + 1);
         if (!line.startsWith("data:")) continue;
+        const raw = line.slice(5).trim();
+        if (raw === "[DONE]") continue;
         let payload: unknown;
         try {
-          payload = JSON.parse(line.slice(5).trim());
+          payload = JSON.parse(raw);
         } catch {
           continue;
         }
-        const cand = (payload as { candidates?: Array<Record<string, unknown>> })?.candidates?.[0];
-        if (!cand) continue;
-        const parts = (cand["content"] as { parts?: Array<Record<string, unknown>> } | undefined)?.parts ?? [];
-        for (const p of parts) {
-          const t = p["text"];
-          if (typeof t === "string" && t && !p["thought"]) {
-            sawText = true;
-            onDelta(t);
-          }
-        }
-        const gm = cand["groundingMetadata"] as
-          | { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> }
-          | undefined;
-        if (gm?.groundingChunks) {
-          for (const g of gm.groundingChunks) {
-            const w = g.web;
-            if (w?.uri && !sources.some((s) => s.uri === w.uri)) {
-              sources.push({ title: w.title ?? w.uri, uri: w.uri });
-            }
-          }
+        const delta = (payload as { choices?: Array<{ delta?: { content?: string } }> })?.choices?.[0]?.delta;
+        const t = delta?.content;
+        if (typeof t === "string" && t) {
+          sawText = true;
+          onDelta(t);
         }
       }
     }
 
-    if (!sawText && sources.length === 0 && lastError) {
+    if (!sawText && lastError) {
       // edge: no text and we previously hit a 503 — retry once more
       continue;
     }
-    return { sources, error: null };
+    // DeepSeek does not provide grounding sources; return empty array.
+    return { sources: [], error: null };
   }
   return {
     sources: [],
@@ -608,7 +620,7 @@ export async function handleAiChat(request: Request): Promise<Response> {
       send({ conversationId: transient ? null : conversationId });
 
       let assistantText = "";
-      const { sources, error, errorType } = await streamGemini(
+      const { sources, error, errorType } = await streamChatCompletion(
         systemInstruction,
         history,
         { text: turnText, image },
