@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { PRICING_TIERS, formatNaira, type PricingTier } from "@/lib/pricing";
 import { useAuth } from "@/lib/auth-context";
-import { registerSchoolServer } from "@/lib/register.server";
+import { registerSchoolServer, type RegisterSchoolInput } from "@/lib/register.server";
 
 type FileData = { name: string; base64: string } | null;
 
@@ -265,17 +265,15 @@ export function RegisterWizard() {
         principalPhone: form.principalPhone.trim(),
         cacNumber: form.cacNumber.trim(),
         moeNumber: form.moeNumber.trim(),
-        cacDocBase64: isFree ? undefined : form.cacDoc?.base64,
-        cacDocName: isFree ? undefined : form.cacDoc?.name,
-        moeDocBase64: isFree ? undefined : form.moeDoc?.base64,
-        moeDocName: isFree ? undefined : form.moeDoc?.name,
+        ...(isFree ? {} : { cacDocBase64: form.cacDoc?.base64, cacDocName: form.cacDoc?.name }),
+        ...(isFree ? {} : { moeDocBase64: form.moeDoc?.base64, moeDocName: form.moeDoc?.name }),
         selectedTier: form.tier,
         pupilEstimate: Number(form.pupilEstimate) || 0,
         ownerName: form.ownerName.trim(),
         ownerEmail: form.ownerEmail.trim(),
         ownerPhone: form.ownerPhone.trim(),
         ownerPassword: form.ownerPassword,
-      },
+      } as RegisterSchoolInput,
     });
 
     if (!result.ok) {

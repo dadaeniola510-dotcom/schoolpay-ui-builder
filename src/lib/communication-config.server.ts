@@ -204,7 +204,7 @@ export const getEmailConfigServer = createServerFn({ method: "POST" })
   });
 
 export const saveEmailConfigServer = createServerFn({ method: "POST" })
-  .validator((input: { schoolId: string; provider: string; smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string; fromAddress: string }) => input)
+  .validator((input: { schoolId: string; provider: string; smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword: string; fromAddress: string; fromName?: string; secure?: boolean }) => input)
   .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
     const auth = await requireCommsAdmin(data.schoolId);
     if (!auth.ok) return { ok: false, error: auth.error };

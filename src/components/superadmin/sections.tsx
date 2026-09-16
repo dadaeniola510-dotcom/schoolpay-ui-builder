@@ -91,7 +91,7 @@ export function PendingApprovals() {
         schoolId: school.id,
         decision,
         tier: (tier || school.plan || "Free") as any,
-        notes: notes || undefined,
+        ...(notes ? { notes } : {}),
       },
     });
     setBusy(false);
@@ -114,7 +114,7 @@ export function PendingApprovals() {
       data: {
         schoolId: school.id,
         reason: reason || "Did not meet verification requirements.",
-        notes: notes || undefined,
+        ...(notes ? { notes } : {}),
       },
     });
     setBusy(false);
@@ -497,8 +497,8 @@ export function SharedLibrary() {
         data: {
           kind,
           title: title.trim(),
-          subject: subject.trim() || undefined,
-          year: year ? Number(year) : undefined,
+          ...(subject.trim() ? { subject: subject.trim() } : {}),
+          ...(year ? { year: Number(year) } : {}),
           fileName: file.name,
           fileBase64,
         },

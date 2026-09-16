@@ -2,7 +2,7 @@
  * Client-side bridge for the AI Study Assistant.
  *
  * AI generation + message persistence happen on the server (POST /api/ai/chat),
- * where the Gemini key lives. Conversation list / history / rename / delete use
+ * where the Dahl/DeepSeek API key lives. Conversation list / history / rename / delete use
  * the browser Supabase client (anon key) under RLS — a student can only touch
  * their own conversations.
  */
@@ -30,6 +30,7 @@ export type ChatStreamOptions = {
   mode?: string;
   webResearch?: boolean;
   action?: string;
+  regenerate?: boolean;
   image?: { mimeType: string; data: string } | null;
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
@@ -60,9 +61,10 @@ export async function streamChat(opts: ChatStreamOptions): Promise<{
         mode: opts.mode ?? "",
         webResearch: !!opts.webResearch,
         action: opts.action ?? "",
+        regenerate: !!opts.regenerate,
         image: opts.image ?? null,
       }),
-      signal: opts.signal,
+      signal: opts.signal ?? null,
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") return { conversationId, sources, error: "stopped" };

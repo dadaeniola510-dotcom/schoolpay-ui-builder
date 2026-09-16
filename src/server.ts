@@ -121,8 +121,8 @@ export default {
         const { handlePaystackWebhook } = await import("./lib/paystack.server");
         return withSecurityHeaders(await handlePaystackWebhook(request));
       }
-      // AI Study Assistant — streaming chat (Gemini). The API key stays
-      // server-side; only text deltas + sources reach the browser.
+      // AI Study Assistant — streaming chat (DeepSeek V4 Flash via Dahl).
+      // The API key stays server-side; only text deltas reach the browser.
       if (url.pathname === "/api/ai/chat" && request.method === "POST") {
         const { handleAiChat } = await import("./lib/ai-assistant.server");
         return withSecurityHeaders(await handleAiChat(request));

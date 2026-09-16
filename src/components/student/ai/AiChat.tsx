@@ -211,8 +211,8 @@ export function AiChat() {
         message: opts.action ? "" : trimmed,
         mode: useMode,
         webResearch: useResearch,
-        action: opts.action,
-        regenerate: opts.regenerate,
+        action: opts.action ?? "",
+        regenerate: opts.regenerate ?? false,
         image: image ? { mimeType: image.mimeType, data: image.data } : null,
         signal: controller.signal,
         onDelta: (d) => {
@@ -230,7 +230,7 @@ export function AiChat() {
         onError: (err, errorType) => {
           setRetrySeconds(null);
           setMessages((m) =>
-            m.map((x) => (x.id === placeholderId ? { ...x, error: err, errorType, pending: false } : x)),
+            m.map((x) => (x.id === placeholderId ? { ...x, error: err, errorType: errorType ?? "error", pending: false } : x)),
           );
         },
         onDone: (sources) => {
@@ -249,9 +249,10 @@ export function AiChat() {
         setMessages(fresh);
         refreshConversations(result.conversationId);
       }
-      if (result.error && result.error !== "stopped" && !acc) {
+      const errMsg = result.error;
+      if (errMsg && errMsg !== "stopped" && !acc) {
         setMessages((m) =>
-          m.map((x) => (x.id === placeholderId ? { ...x, error: result.error, errorType: "error", pending: false } : x)),
+          m.map((x) => (x.id === placeholderId ? { ...x, error: errMsg, errorType: "error", pending: false } : x)),
         );
       }
       void optimistic;

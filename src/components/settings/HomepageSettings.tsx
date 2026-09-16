@@ -119,13 +119,13 @@ export function HomepageSettings() {
   /* ---------------------------------------------------------------- */
 
   async function handleUpload(file: File, purpose: "logo" | "hero" | "campus") {
-    if (!schoolId) return toast.error("Your account isn't linked to a school.");
+    if (!schoolId) return void toast.error("Your account isn't linked to a school.");
     if (!IMAGE_TYPES.includes(file.type))
-      return toast.error("Only PNG, JPEG, WebP or GIF images are allowed.");
+      return void toast.error("Only PNG, JPEG, WebP or GIF images are allowed.");
     if (file.size > MAX_IMAGE_BYTES)
-      return toast.error("Image must be 5 MB or smaller.");
+      return void toast.error("Image must be 5 MB or smaller.");
     if (purpose === "campus" && form.campusPhotos.length >= MAX_CAMPUS_PHOTOS)
-      return toast.error(`You can upload at most ${MAX_CAMPUS_PHOTOS} campus photos.`);
+      return void toast.error(`You can upload at most ${MAX_CAMPUS_PHOTOS} campus photos.`);
 
     setUploading(purpose);
     try {
@@ -159,10 +159,10 @@ export function HomepageSettings() {
   /* ---------------------------------------------------------------- */
 
   async function save() {
-    if (!schoolId) return toast.error("Your account isn't linked to a school.");
-    if (!form.displayName.trim()) return toast.error("Display name is required.");
+    if (!schoolId) return void toast.error("Your account isn't linked to a school.");
+    if (!form.displayName.trim()) return void toast.error("Display name is required.");
     if (!/^#[0-9a-fA-F]{6}$/.test(form.primaryColor.trim()))
-      return toast.error("Primary colour must be a hex value like #6366f1.");
+      return void toast.error("Primary colour must be a hex value like #6366f1.");
 
     setSaving(true);
     try {

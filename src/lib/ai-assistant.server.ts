@@ -1,15 +1,15 @@
 /**
  * AI Study Assistant — server-side backend.
  *
- * The Inference.net API key (INFERENCE_API_KEY) is read from the server
- * environment ONLY and never reaches the browser. This module exposes a single
+ * The Dahl API key (INFERENCE_API_KEY) is read from the server environment
+ * ONLY and never reaches the browser. This module exposes a single
  * raw HTTP handler `handleAiChat(request)` (wired in server.ts under POST
  * /api/ai/chat) that:
  *   1. Authenticates the student from the spl-auth-token cookie.
  *   2. Loads the student's educational context (school, class, subjects, notes,
  *      homework, shared library) — only material the student is permitted to see.
  *   3. Loads the conversation history (multi-turn memory).
- *   4. Calls DeepSeek V4 Flash (via Inference.net OpenAI-compatible API) with a
+ *   4. Calls DeepSeek V4 Flash (via Dahl OpenAI-compatible API) with a
  *      Nigerian-tutor system prompt.
  *   5. Streams text deltas back to the client as Server-Sent Events.
  *   6. Persists the user + assistant messages (service role, ownership-checked).
@@ -26,7 +26,7 @@ import { createClient } from "@supabase/supabase-js";
 
 const MODEL = process.env["AI_MODEL"] || "deepseek-ai/DeepSeek-V4-Flash-0731";
 const API_KEY = process.env["INFERENCE_API_KEY"] || "";
-const API_ENDPOINT = "https://api.inference.net/v1/chat/completions";
+const API_ENDPOINT = "https://inference.dahl.global/v1/chat/completions";
 
 const MAX_OUTPUT_TOKENS = 8192;
 const HISTORY_MESSAGES = 20; // prior turns sent as context
@@ -361,7 +361,7 @@ async function saveMessage(
 }
 
 /* ------------------------------------------------------------------ */
-/* DeepSeek streaming (Inference.net OpenAI-compatible API)             */
+/* DeepSeek streaming (Dahl OpenAI-compatible API)                     */
 /* ------------------------------------------------------------------ */
 
 type ChatInput = {
@@ -412,8 +412,8 @@ async function streamChatCompletion(
     max_tokens: MAX_OUTPUT_TOKENS,
     stream: true,
   };
-  // NOTE: webResearch (Gemini google_search tool) is not available on
-  // DeepSeek/Inference.net. The system prompt still references research mode,
+  // NOTE: web research (Gemini's google_search tool, now removed) is not
+  // available on DeepSeek/Dahl. The system prompt still references research mode,
   // but live web search is not performed. The webResearch flag is kept in the
   // signature to preserve the existing call site and client behaviour.
   void webResearch;

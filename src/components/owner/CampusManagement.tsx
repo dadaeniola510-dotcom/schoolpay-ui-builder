@@ -49,7 +49,7 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
     const direct = campusPrincipals.get(campusId);
     if (direct) return { name: direct };
     // School-wide principals cover all campuses
-    if (schoolWidePrincipals.length > 0) return { name: schoolWidePrincipals[0] };
+    if (schoolWidePrincipals.length > 0) return { name: schoolWidePrincipals[0] ?? null };
     return { name: null };
   }
   const [addOpen, setAddOpen] = useState(false);
