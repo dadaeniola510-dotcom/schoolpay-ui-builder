@@ -40,6 +40,10 @@ export const Route = createFileRoute("/s/$schoolSlug")({
     const data = buildSchoolSiteData(loaderData.school, loaderData.settings);
     const description =
       data.tagline || `${data.displayName} — admissions, academics and campus life.`;
+    const links = [
+      { rel: "canonical", href: url },
+      ...(data.faviconUrl ? [{ rel: "icon", href: data.faviconUrl }] : []),
+    ];
     return {
       meta: [
         { title: `${data.displayName} — Admissions & Campus Life` },
@@ -49,7 +53,7 @@ export const Route = createFileRoute("/s/$schoolSlug")({
         { property: "og:type", content: "website" },
         { property: "og:url", content: url },
       ],
-      links: [{ rel: "canonical", href: url }],
+      links,
     };
   },
   component: SchoolSiteRoute,
@@ -69,8 +73,7 @@ function SchoolNotFound() {
       <div className="max-w-md text-center">
         <h1 className="font-display text-4xl font-bold text-foreground">404</h1>
         <p className="mt-3 text-sm text-muted-foreground">
-          We couldn't find that school. Check the link or browse schools on
-          SchoolPay Lite.
+          We couldn't find that school. Check the link or browse schools on SchoolPay Lite.
         </p>
         <Link
           to="/"

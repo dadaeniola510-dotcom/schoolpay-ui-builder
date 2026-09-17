@@ -2,7 +2,12 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
-import { BrandLock } from "@/components/brand/VerifiedBadge";
+import {
+  BrandingScope,
+  SchoolBrandMark,
+  PoweredByFooter,
+} from "@/components/brand/BrandingScope";
+import { useSchoolBranding } from "@/lib/branding-hooks";
 import { cn } from "@/lib/utils";
 
 export type NavItem = {
@@ -28,11 +33,12 @@ export function DashboardShell({
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false);
+  const { branding } = useSchoolBranding();
 
   const sidebar = (
     <div className="flex h-full flex-col bg-navy text-navy-foreground">
       <div className="px-5 py-6">
-        <BrandLock subtitle={roleLabel} />
+        <SchoolBrandMark branding={branding} subtitle={roleLabel} />
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-6">
         {nav.map((item) => {
@@ -61,12 +67,15 @@ export function DashboardShell({
           );
         })}
       </nav>
-      {footer ? <div className="border-t border-sidebar-border px-5 py-4">{footer}</div> : null}
+      <div className="border-t border-sidebar-border px-5 py-4">
+        {footer}
+        <PoweredByFooter branding={branding} className="mt-3" />
+      </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-parchment">
+    <BrandingScope roleLabel={roleLabel} className="min-h-screen bg-parchment">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[264px] lg:block">{sidebar}</aside>
 
       {open ? (
@@ -89,11 +98,11 @@ export function DashboardShell({
           >
             {open ? <X className="size-4" /> : <Menu className="size-4" />}
           </button>
-          <BrandLock subtitle={roleLabel} />
+          <SchoolBrandMark branding={branding} subtitle={roleLabel} />
         </header>
         <main className="mx-auto w-full max-w-[1180px] px-4 py-7 sm:px-7 sm:py-9">{children}</main>
       </div>
-    </div>
+    </BrandingScope>
   );
 }
 

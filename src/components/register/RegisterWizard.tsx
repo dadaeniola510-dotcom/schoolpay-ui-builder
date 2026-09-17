@@ -1,10 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
+import { GraduationCap } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { PRICING_TIERS, formatNaira, type PricingTier } from "@/lib/pricing";
 import { useAuth } from "@/lib/auth-context";
-import { registerSchoolServer } from "@/lib/register.server";
+import { registerSchoolServer, type RegisterSchoolInput } from "@/lib/register.server";
 
 type FileData = { name: string; base64: string } | null;
 
@@ -28,6 +29,12 @@ type FormState = {
   moeNumber: string;
   moeDoc: FileData;
   pupilEstimate: string;
+  // Branding (onboarding)
+  brandPrimary: string;
+  brandSecondary: string;
+  brandAccent: string;
+  brandMotto: string;
+  brandLogo: { name: string; base64: string; contentType: string } | null;
 };
 
 const initialState: FormState = {
@@ -50,7 +57,14 @@ const initialState: FormState = {
   moeNumber: "",
   moeDoc: null,
   pupilEstimate: "",
+  brandPrimary: "#12213b",
+  brandSecondary: "#1f4d3d",
+  brandAccent: "#b8935b",
+  brandMotto: "",
+  brandLogo: null,
 };
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 const isPhone = (v: string) => /^[0-9+\s()-]{7,20}$/.test(v.trim());
@@ -146,6 +160,43 @@ function Field({
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 
+function ColorField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor={id} className="block text-sm font-medium text-foreground">
+        {label}
+      </label>
+      <div className="mt-2 flex items-center gap-2 rounded-xl border border-input bg-background px-3 py-2">
+        <input
+          id={id}
+          type="color"
+          value={HEX_COLOR.test(value) ? value : "#000000"}
+          onChange={(e) => onChange(e.target.value)}
+          className="size-8 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0"
+          aria-label={label}
+        />
+        <input
+          type="text"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+          placeholder="#12213b"
+        />
+      </div>
+    </div>
+  );
+}
+
 function FileField({
   id,
   label,
@@ -226,7 +277,7 @@ export function RegisterWizard() {
 
   // Free tier skips the verification step entirely.
   const steps = useMemo(() => {
-    const base = ["School details", "Contacts"];
+    const base = ["School details", "Contacts", "Branding"];
     if (form.tier !== "Free") base.push("Verification");
     base.push("Review");
     return ["Plan", ...base];
@@ -265,17 +316,22 @@ export function RegisterWizard() {
         principalPhone: form.principalPhone.trim(),
         cacNumber: form.cacNumber.trim(),
         moeNumber: form.moeNumber.trim(),
-        cacDocBase64: isFree ? undefined : form.cacDoc?.base64,
-        cacDocName: isFree ? undefined : form.cacDoc?.name,
-        moeDocBase64: isFree ? undefined : form.moeDoc?.base64,
-        moeDocName: isFree ? undefined : form.moeDoc?.name,
+        ...(isFree ? {} : { cacDocBase64: form.cacDoc?.base64, cacDocName: form.cacDoc?.name }),
+        ...(isFree ? {} : { moeDocBase64: form.moeDoc?.base64, moeDocName: form.moeDoc?.name }),
         selectedTier: form.tier,
         pupilEstimate: Number(form.pupilEstimate) || 0,
         ownerName: form.ownerName.trim(),
         ownerEmail: form.ownerEmail.trim(),
         ownerPhone: form.ownerPhone.trim(),
         ownerPassword: form.ownerPassword,
-      },
+        brandingPrimaryColor: HEX_COLOR.test(form.brandPrimary) ? form.brandPrimary : undefined,
+        brandingSecondaryColor: HEX_COLOR.test(form.brandSecondary) ? form.brandSecondary : undefined,
+        brandingAccentColor: HEX_COLOR.test(form.brandAccent) ? form.brandAccent : undefined,
+        brandingMotto: form.brandMotto.trim() || undefined,
+        brandingLogoBase64: form.brandLogo?.base64,
+        brandingLogoName: form.brandLogo?.name,
+        brandingLogoContentType: form.brandLogo?.contentType,
+      } as RegisterSchoolInput,
     });
 
     if (!result.ok) {
@@ -416,6 +472,62 @@ export function RegisterWizard() {
             <Field id="principalName" label="Principal full name" value={form.principalName} onChange={set("principalName")} error={errors.principalName} placeholder="e.g. Mrs. Adaora Nwosu" />
             <Field id="principalEmail" label="Principal email" value={form.principalEmail} onChange={set("principalEmail")} error={errors.principalEmail} type="email" placeholder="principal@school.edu.ng" />
             <Field id="principalPhone" label="Principal phone" value={form.principalPhone} onChange={set("principalPhone")} error={errors.principalPhone} placeholder="0803 ..." />
+          </div>
+        )}
+
+        {steps[step] === "Branding" && (
+          <div>
+            <h2 className="font-display text-lg font-semibold">Brand your school</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Make the portal feel like your own. These are optional — sensible defaults apply if
+              you skip this step. You can change everything later in Branding settings.
+            </p>
+            <div className="mt-5 grid gap-5 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <FileField
+                  id="brandLogo"
+                  label="School logo (optional)"
+                  fileData={form.brandLogo}
+                  onFile={(f) => {
+                    if (f && f.base64) {
+                      set("brandLogo")({ name: f.name, base64: f.base64, contentType: "image/png" });
+                    } else {
+                      set("brandLogo")(null);
+                    }
+                  }}
+                  hint="PNG, JPEG or WebP, max 5 MB"
+                />
+              </div>
+              <ColorField id="brandPrimary" label="Primary colour" value={form.brandPrimary} onChange={set("brandPrimary")} />
+              <ColorField id="brandAccent" label="Accent colour" value={form.brandAccent} onChange={set("brandAccent")} />
+              <ColorField id="brandSecondary" label="Secondary colour" value={form.brandSecondary} onChange={set("brandSecondary")} />
+              <div className="sm:col-span-2">
+                <Field id="brandMotto" label="School motto (optional)" value={form.brandMotto} onChange={set("brandMotto")} placeholder="e.g. Knowledge · Integrity · Excellence" />
+              </div>
+              <div className="sm:col-span-2">
+                <div className="rounded-xl border border-border bg-background p-4">
+                  <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                    Live preview
+                  </p>
+                  <div
+                    className="flex items-center gap-3 rounded-lg p-4 text-white"
+                    style={{ background: form.brandPrimary }}
+                  >
+                    {form.brandLogo ? (
+                      <img src={`data:image/png;base64,${form.brandLogo.base64}`} alt="Logo preview" className="size-9 rounded-lg object-contain" />
+                    ) : (
+                      <span className="grid size-9 place-items-center rounded-lg" style={{ background: form.brandAccent, color: form.brandPrimary }}>
+                        <GraduationCap className="size-5" />
+                      </span>
+                    )}
+                    <div className="leading-tight">
+                      <p className="font-display text-base font-semibold">{form.schoolName || "Your School Name"}</p>
+                      {form.brandMotto ? <p className="text-[11px] opacity-75">{form.brandMotto}</p> : null}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 

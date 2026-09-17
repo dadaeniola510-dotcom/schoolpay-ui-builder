@@ -51,16 +51,16 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
   useEffect(() => { reload(); /* eslint-disable-next-line */ }, [schoolId]);
 
   async function connect() {
-    if (!bizName.trim()) return toast.error("Business name is required.");
-    if (!bankCode) return toast.error("Select a settlement bank.");
-    if (!/^\d{10}$/.test(accountNumber)) return toast.error("Enter a valid 10-digit account number.");
+    if (!bizName.trim()) return void toast.error("Business name is required.");
+    if (!bankCode) return void toast.error("Select a settlement bank.");
+    if (!/^\d{10}$/.test(accountNumber)) return void toast.error("Enter a valid 10-digit account number.");
     setBusy(true);
     const bank = banks.find((b) => b.code === bankCode);
     const r = await connectSchoolPaymentAccountServer({
       data: { schoolId, businessName: bizName.trim(), bankCode, bankName: bank?.name ?? bankCode, accountNumber },
     });
     setBusy(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) return void toast.error(r.error);
     toast.success("Paystack subaccount connected");
     reload();
   }
@@ -69,7 +69,7 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
     setTesting(true);
     const r = await testPaystackSubaccountServer({ data: { schoolId } });
     setTesting(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) return void toast.error(r.error);
     toast.success("Paystack subaccount verified");
     reload();
   }
@@ -78,7 +78,7 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
     setBusy(true);
     const r = await disconnectSchoolPaymentAccountServer({ data: { schoolId } });
     setBusy(false);
-    if (!r.ok) return toast.error(r.error);
+    if (!r.ok) return void toast.error(r.error);
     toast.success("Payment account disconnected");
     reload();
   }

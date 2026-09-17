@@ -6,13 +6,18 @@
  * The school's primary colour drives every accent via the `--school-primary`
  * CSS variable set on the root element below.
  */
-import { useState, type CSSProperties } from "react";
+import { useState, useEffect, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
 import { GraduationCap, Sparkles, Menu, ArrowRight } from "lucide-react";
 
 import type { SchoolSiteData } from "@/lib/school-homepage";
 import { AuthDialog } from "./AuthDialog";
-import { PhilosophySection, AcademicsSection, CampusLifeSection, AdmissionsSection } from "./sections";
+import {
+  PhilosophySection,
+  AcademicsSection,
+  CampusLifeSection,
+  AdmissionsSection,
+} from "./sections";
 import { FaqSection, ContactSection, SiteFooter } from "./engagement";
 
 const NAV_LINKS = [
@@ -45,13 +50,7 @@ function SchoolMark({ data, size = "md" }: { data: SchoolSiteData; size?: "md" |
   );
 }
 
-function SiteNav({
-  data,
-  onSignIn,
-}: {
-  data: SchoolSiteData;
-  onSignIn: () => void;
-}) {
+function SiteNav({ data, onSignIn }: { data: SchoolSiteData; onSignIn: () => void }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -62,7 +61,10 @@ function SiteNav({
           className="mx-auto flex max-w-3xl items-center justify-center gap-2 rounded-full px-4 py-1.5 text-center"
           style={{ background: "color-mix(in srgb, var(--school-primary) 12%, white)" }}
         >
-          <span className="inline-block size-1.5 shrink-0 rounded-full" style={{ background: "var(--school-primary)" }} />
+          <span
+            className="inline-block size-1.5 shrink-0 rounded-full"
+            style={{ background: "var(--school-primary)" }}
+          />
           <p className="text-xs font-medium text-foreground sm:text-[13px]">
             Admissions open for the 2026/27 session —{" "}
             <Link
@@ -77,7 +79,11 @@ function SiteNav({
       </div>
 
       <nav className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <Link to="/s/$schoolSlug" params={{ schoolSlug: data.slug }} className="flex items-center gap-2.5">
+        <Link
+          to="/s/$schoolSlug"
+          params={{ schoolSlug: data.slug }}
+          className="flex items-center gap-2.5"
+        >
           <SchoolMark data={data} />
           <span className="text-sm font-bold uppercase tracking-[0.14em] text-foreground sm:text-base">
             {data.displayName}
@@ -164,7 +170,10 @@ function Hero({ data, onSignIn }: { data: SchoolSiteData; onSignIn: () => void }
         <div>
           <span
             className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
-            style={{ background: "color-mix(in srgb, var(--school-primary) 12%, white)", color: "var(--school-primary)" }}
+            style={{
+              background: "color-mix(in srgb, var(--school-primary) 12%, white)",
+              color: "var(--school-primary)",
+            }}
           >
             <Sparkles className="size-3.5" />
             Now enrolling for 2026/27
@@ -173,9 +182,8 @@ function Hero({ data, onSignIn }: { data: SchoolSiteData; onSignIn: () => void }
             {data.tagline}
           </h1>
           <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            {data.displayName} is a learning community where curiosity is
-            cultivated, character is built, and every student is prepared to go
-            beyond the syllabus.
+            {data.displayName} is a learning community where curiosity is cultivated, character is
+            built, and every student is prepared to go beyond the syllabus.
           </p>
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -197,7 +205,11 @@ function Hero({ data, onSignIn }: { data: SchoolSiteData; onSignIn: () => void }
 
           <p className="mt-6 text-sm text-muted-foreground">
             Already have an account?{" "}
-            <button onClick={onSignIn} className="font-semibold underline underline-offset-2" style={{ color: "var(--school-primary)" }}>
+            <button
+              onClick={onSignIn}
+              className="font-semibold underline underline-offset-2"
+              style={{ color: "var(--school-primary)" }}
+            >
               Sign in
             </button>
           </p>
@@ -238,7 +250,10 @@ function Hero({ data, onSignIn }: { data: SchoolSiteData; onSignIn: () => void }
               </p>
               <p className="text-sm font-bold text-foreground">{data.displayName}</p>
             </div>
-            <span className="ml-1 inline-block size-2 rounded-full bg-emerald-500" aria-label="Applications open" />
+            <span
+              className="ml-1 inline-block size-2 rounded-full bg-emerald-500"
+              aria-label="Applications open"
+            />
           </div>
         </div>
       </div>
@@ -257,7 +272,10 @@ function StatsBand({ data }: { data: SchoolSiteData }) {
       <div className="mx-auto grid max-w-6xl grid-cols-3 divide-x divide-border/60 px-4 sm:px-6">
         {stats.map((s) => (
           <div key={s.label} className="px-3 py-8 text-center sm:px-6">
-            <p className="font-display text-3xl font-semibold sm:text-4xl" style={{ color: "var(--school-primary)" }}>
+            <p
+              className="font-display text-3xl font-semibold sm:text-4xl"
+              style={{ color: "var(--school-primary)" }}
+            >
               {s.value}
             </p>
             <p className="mt-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:text-xs">
@@ -273,10 +291,31 @@ function StatsBand({ data }: { data: SchoolSiteData }) {
 export function SchoolHomepage({ data }: { data: SchoolSiteData }) {
   const [signInOpen, setSignInOpen] = useState(false);
 
+  // Inject the school's favicon (same source of truth as dashboards).
+  useEffect(() => {
+    if (!data.faviconUrl) return;
+    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"][data-school]');
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "icon";
+      link.setAttribute("data-school", "1");
+      document.head.appendChild(link);
+    }
+    link.href = data.faviconUrl;
+  }, [data.faviconUrl]);
+
   return (
     <div
       className="min-h-screen bg-background font-sans text-foreground"
-      style={{ "--school-primary": data.primaryColor } as CSSProperties}
+      style={
+        {
+          "--school-primary": data.primaryColor,
+          "--school-secondary": data.secondaryColor,
+          "--school-accent": data.accentColor,
+          "--school-bg": data.backgroundColor,
+          "--school-text": data.textColor,
+        } as CSSProperties
+      }
     >
       <SiteNav data={data} onSignIn={() => setSignInOpen(true)} />
       <main>
@@ -289,12 +328,15 @@ export function SchoolHomepage({ data }: { data: SchoolSiteData }) {
         <FaqSection />
         <ContactSection data={data} />
       </main>
+      {data.motto ? (
+        <div className="border-t border-border/60 bg-card/50 px-4 py-6 text-center">
+          <p className="font-display text-lg font-medium italic text-muted-foreground">
+            "{data.motto}"
+          </p>
+        </div>
+      ) : null}
       <SiteFooter data={data} />
-      <AuthDialog
-        open={signInOpen}
-        onOpenChange={setSignInOpen}
-        schoolName={data.displayName}
-      />
+      <AuthDialog open={signInOpen} onOpenChange={setSignInOpen} schoolName={data.displayName} />
     </div>
   );
 }

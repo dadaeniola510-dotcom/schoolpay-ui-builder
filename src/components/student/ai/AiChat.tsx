@@ -4,11 +4,14 @@
  * research toggle, quick-action buttons, image/voice input, markdown + maths.
  */
 import {
+  AlertCircle,
   ArrowDown,
+  BookOpen,
   Bot,
   Check,
   ChevronDown,
   Copy,
+  ExternalLink,
   Globe,
   GraduationCap,
   Highlighter,
@@ -46,6 +49,8 @@ import {
   streamChat,
   type AiConversation,
   type AiMessage,
+  type AiSource,
+  type SearchStatus,
 } from "@/lib/ai-chat-client";
 import { useStudent } from "@/components/student/context";
 import { cn } from "@/lib/utils";
@@ -107,6 +112,7 @@ export function AiChat() {
   const [renameValue, setRenameValue] = useState("");
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [retrySeconds, setRetrySeconds] = useState<number | null>(null);
+  const [searchStatus, setSearchStatus] = useState<SearchStatus | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -201,6 +207,7 @@ export function AiChat() {
         { id: placeholderId, role: "assistant", content: "", sources: null, created_at: new Date().toISOString(), pending: true },
       ]);
       setStreaming(true);
+      setSearchStatus(null);
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -211,8 +218,8 @@ export function AiChat() {
         message: opts.action ? "" : trimmed,
         mode: useMode,
         webResearch: useResearch,
-        action: opts.action,
-        regenerate: opts.regenerate,
+        action: opts.action ?? "",
+        regenerate: opts.regenerate ?? false,
         image: image ? { mimeType: image.mimeType, data: image.data } : null,
         signal: controller.signal,
         onDelta: (d) => {
@@ -223,6 +230,9 @@ export function AiChat() {
         onRetry: (seconds) => {
           setRetrySeconds(seconds);
         },
+        onSearchStatus: (status) => {
+          setSearchStatus(status);
+        },
         onConversationId: (id) => {
           setActiveId(id);
           refreshConversations(id);
@@ -230,7 +240,7 @@ export function AiChat() {
         onError: (err, errorType) => {
           setRetrySeconds(null);
           setMessages((m) =>
-            m.map((x) => (x.id === placeholderId ? { ...x, error: err, errorType, pending: false } : x)),
+            m.map((x) => (x.id === placeholderId ? { ...x, error: err, errorType: errorType ?? "error", pending: false } : x)),
           );
         },
         onDone: (sources) => {
@@ -249,9 +259,10 @@ export function AiChat() {
         setMessages(fresh);
         refreshConversations(result.conversationId);
       }
-      if (result.error && result.error !== "stopped" && !acc) {
+      const errMsg = result.error;
+      if (errMsg && errMsg !== "stopped" && !acc) {
         setMessages((m) =>
-          m.map((x) => (x.id === placeholderId ? { ...x, error: result.error, errorType: "error", pending: false } : x)),
+          m.map((x) => (x.id === placeholderId ? { ...x, error: errMsg, errorType: "error", pending: false } : x)),
         );
       }
       void optimistic;
@@ -493,7 +504,7 @@ export function AiChat() {
                   ? "border-deep-emerald/40 bg-deep-emerald/10 text-deep-emerald"
                   : "border-hairline bg-pure-white text-slate hover:bg-parchment",
               )}
-              title="Toggle web research with cited sources"
+              title="Search the live internet for current information with cited sources"
             >
               <Globe className="size-3.5" />
               {webResearch ? "Web Research ON" : "Web Research"}
@@ -536,6 +547,7 @@ export function AiChat() {
                   isLast={i === messages.length - 1}
                   streaming={streaming}
                   retrySeconds={i === messages.length - 1 ? retrySeconds : null}
+                  searchStatus={i === messages.length - 1 ? searchStatus : null}
                   onRegenerate={() => send({ regenerate: true })}
                   onAction={(a) => send({ action: a })}
                   onSpeak={() => speak(m.content)}
@@ -582,8 +594,15 @@ export function AiChat() {
               accept="image/*,application/pdf"
               className="hidden"
               onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
+              disabled
             />
-            <button type="button" onClick={() => fileRef.current?.click()} className="grid size-9 shrink-0 place-items-center rounded-lg text-slate transition-colors hover:bg-parchment hover:text-ink-navy" aria-label="Attach image or document">
+            <button
+              type="button"
+              disabled
+              title="Image upload is not available — the current AI model is text-only"
+              className="grid size-9 shrink-0 place-items-center rounded-lg text-slate/40 cursor-not-allowed"
+              aria-label="Image upload unavailable (text-only model)"
+            >
               <Sparkles className="size-4.5" />
             </button>
             <button type="button" onClick={toggleVoice} className={cn("grid size-9 shrink-0 place-items-center rounded-lg transition-colors", listening ? "bg-red-100 text-red-600" : "text-slate hover:bg-parchment hover:text-ink-navy")} aria-label="Voice input">
@@ -629,6 +648,7 @@ function MessageBubble({
   isLast,
   streaming,
   retrySeconds,
+  searchStatus,
   onRegenerate,
   onAction,
   onSpeak,
@@ -637,6 +657,7 @@ function MessageBubble({
   isLast: boolean;
   streaming: boolean;
   retrySeconds?: number | null;
+  searchStatus?: SearchStatus | null;
   onRegenerate: () => void;
   onAction: (action: string) => void;
   onSpeak: () => void;
@@ -715,21 +736,14 @@ function MessageBubble({
           </div>
         )}
 
-        {/* Sources */}
+        {/* Sources — platform knowledge + web citations */}
         {message.sources && message.sources.length > 0 && (
-          <div className="mt-2 rounded-lg border border-hairline bg-parchment/50 px-3 py-2">
-            <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate">Sources</p>
-            <ol className="space-y-1">
-              {message.sources.map((s, i) => (
-                <li key={i} className="flex gap-1.5 text-xs">
-                  <span className="font-mono text-brass-gold">{i + 1}.</span>
-                  <a href={s.uri} target="_blank" rel="noopener noreferrer" className="text-deep-emerald underline underline-offset-2 hover:text-brass-gold">
-                    {s.title}
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </div>
+          <SourcesList sources={message.sources} />
+        )}
+
+        {/* Search status (only for the latest message) */}
+        {isLast && searchStatus && !message.error && (
+          <SearchStatusBadge status={searchStatus} />
         )}
 
         {/* Action row */}
@@ -758,6 +772,99 @@ function MessageBubble({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/* ----------------------------- Sources list ----------------------------- */
+
+const PLATFORM_LABELS: Record<string, string> = {
+  note: "School Note",
+  homework: "Homework",
+  library: "Shared Library",
+  past_question: "Past Question",
+};
+
+function SourcesList({ sources }: { sources: AiSource[] }) {
+  const platform = sources.filter((s) => s.kind === "platform");
+  const web = sources.filter((s) => s.kind === "web");
+
+  return (
+    <div className="mt-2 space-y-2">
+      {platform.length > 0 && (
+        <div className="rounded-lg border border-hairline bg-parchment/50 px-3 py-2">
+          <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate">
+            <BookOpen className="size-3 text-brass-gold" /> From your school
+          </p>
+          <ol className="space-y-1">
+            {platform.map((s, i) => (
+              <li key={`p${i}`} className="flex gap-1.5 text-xs">
+                <span className="font-mono text-brass-gold">{i + 1}.</span>
+                <span className="min-w-0">
+                  <span className="text-slate">{PLATFORM_LABELS[s.type ?? "note"]}: </span>
+                  <a
+                    href={s.uri}
+                    target={s.uri.startsWith("http") ? "_blank" : undefined}
+                    rel={s.uri.startsWith("http") ? "noopener noreferrer" : undefined}
+                    className="text-deep-emerald underline underline-offset-2 hover:text-brass-gold"
+                  >
+                    {s.title}
+                  </a>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {web.length > 0 && (
+        <div className="rounded-lg border border-hairline bg-parchment/50 px-3 py-2">
+          <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate">
+            <Globe className="size-3 text-deep-emerald" /> From the web
+          </p>
+          <ol className="space-y-1">
+            {web.map((s, i) => (
+              <li key={`w${i}`} className="flex gap-1.5 text-xs">
+                <span className="font-mono text-deep-emerald">{i + 1}.</span>
+                <span className="min-w-0">
+                  <a
+                    href={s.uri}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-deep-emerald underline underline-offset-2 hover:text-brass-gold"
+                  >
+                    {s.title}
+                  </a>
+                  {s.domain && <span className="text-slate"> · {s.domain}</span>}
+                  <ExternalLink className="ml-1 inline size-2.5 text-slate" />
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ----------------------------- Search status badge ----------------------------- */
+
+function SearchStatusBadge({ status }: { status: SearchStatus }) {
+  if (status.webError) {
+    return (
+      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate">
+        <AlertCircle className="size-3 text-amber-600" />
+        <span>{status.webError}</span>
+      </div>
+    );
+  }
+  const parts: string[] = [];
+  if (status.platformResults > 0) parts.push(`${status.platformResults} school source${status.platformResults > 1 ? "s" : ""}`);
+  if (status.webResearch && status.webResults > 0) parts.push(`${status.webResults} web source${status.webResults > 1 ? "s" : ""}`);
+  if (parts.length === 0) return null;
+  return (
+    <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate">
+      <Search className="size-3 text-brass-gold" />
+      <span>Searched: {parts.join(" · ")}</span>
     </div>
   );
 }

@@ -46,7 +46,7 @@ export function Hero() {
                 to="/register-school"
                 className="inline-flex items-center justify-center rounded-xl bg-primary px-6 py-3 text-sm font-medium text-primary-foreground shadow-lift transition-transform hover:-translate-y-0.5"
               >
-                Start Your Free Trial
+                Start Free Trial
               </Link>
               <a
                 href="#how-it-works"
@@ -60,6 +60,12 @@ export function Hero() {
           <Reveal delay={320}>
             <p className="mt-5 text-sm text-muted-foreground">
               No credit card required · 14-day free trial on all paid plans
+            </p>
+          </Reveal>
+
+          <Reveal delay={400}>
+            <p className="mt-3 text-sm font-medium text-foreground/80">
+              Currently onboarding schools for the 2026/2027 session.
             </p>
           </Reveal>
         </div>

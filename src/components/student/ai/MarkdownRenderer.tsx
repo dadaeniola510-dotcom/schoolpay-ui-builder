@@ -58,7 +58,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({ content }: { co
           // rehype-highlight adds `hljs language-xxx` to <code> inside <pre>
           code({ className, children, node, ...rest }) {
             const isBlock = (node?.position?.start.line ?? 0) !== (node?.position?.end.line ?? 0) || String(children).includes("\n");
-            if (isBlock) return <CodeBlock className={className}>{children}</CodeBlock>;
+            if (isBlock) return <CodeBlock className={className ?? ""}>{children}</CodeBlock>;
             return (
               <code className="rounded bg-parchment px-1.5 py-0.5 font-mono text-[13px] text-brass-gold-soft" {...rest}>
                 {children}

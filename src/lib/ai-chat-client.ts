@@ -2,7 +2,7 @@
  * Client-side bridge for the AI Study Assistant.
  *
  * AI generation + message persistence happen on the server (POST /api/ai/chat),
- * where the Gemini key lives. Conversation list / history / rename / delete use
+ * where the Dahl/DeepSeek API key lives. Conversation list / history / rename / delete use
  * the browser Supabase client (anon key) under RLS — a student can only touch
  * their own conversations.
  */
@@ -16,12 +16,28 @@ export type AiConversation = {
   updated_at: string;
 };
 
+export type AiSource = {
+  kind: "platform" | "web";
+  type?: "note" | "homework" | "library" | "past_question";
+  title: string;
+  uri: string;
+  snippet?: string;
+  domain?: string;
+};
+
 export type AiMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  sources: { title: string; uri: string }[] | null;
+  sources: AiSource[] | null;
   created_at: string;
+};
+
+export type SearchStatus = {
+  platformResults: number;
+  webResults: number;
+  webResearch: boolean;
+  webError: string | null;
 };
 
 export type ChatStreamOptions = {
@@ -30,23 +46,25 @@ export type ChatStreamOptions = {
   mode?: string;
   webResearch?: boolean;
   action?: string;
+  regenerate?: boolean;
   image?: { mimeType: string; data: string } | null;
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
   onConversationId?: (id: string) => void;
   onError?: (msg: string, errorType?: "rate_limit" | "daily_quota" | "error") => void;
-  onDone?: (sources: { title: string; uri: string }[]) => void;
+  onDone?: (sources: AiSource[]) => void;
   onRetry?: (seconds: number) => void;
+  onSearchStatus?: (status: SearchStatus) => void;
 };
 
 /** Streams a chat turn from the server. Resolves with { conversationId, sources }. */
 export async function streamChat(opts: ChatStreamOptions): Promise<{
   conversationId: string | null;
-  sources: { title: string; uri: string }[];
+  sources: AiSource[];
   error: string | null;
 }> {
   let conversationId = opts.conversationId ?? null;
-  let sources: { title: string; uri: string }[] = [];
+  let sources: AiSource[] = [];
   let error: string | null = null;
 
   let resp: Response;
@@ -60,9 +78,10 @@ export async function streamChat(opts: ChatStreamOptions): Promise<{
         mode: opts.mode ?? "",
         webResearch: !!opts.webResearch,
         action: opts.action ?? "",
+        regenerate: !!opts.regenerate,
         image: opts.image ?? null,
       }),
-      signal: opts.signal,
+      signal: opts.signal ?? null,
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") return { conversationId, sources, error: "stopped" };
@@ -110,6 +129,9 @@ export async function streamChat(opts: ChatStreamOptions): Promise<{
       }
       if (typeof payload["d"] === "string") opts.onDelta?.(payload["d"] as string);
       if (typeof payload["retry"] === "number") opts.onRetry?.(payload["retry"] as number);
+      if (payload["searchStatus"] && typeof payload["searchStatus"] === "object") {
+        opts.onSearchStatus?.(payload["searchStatus"] as SearchStatus);
+      }
       if (typeof payload["error"] === "string") {
         error = payload["error"] as string;
         const et = payload["errorType"];
@@ -120,7 +142,7 @@ export async function streamChat(opts: ChatStreamOptions): Promise<{
       if (payload["done"] === true) {
         const s = payload["sources"];
         if (Array.isArray(s)) {
-          sources = s as { title: string; uri: string }[];
+          sources = s as AiSource[];
           opts.onDone?.(sources);
         }
       }

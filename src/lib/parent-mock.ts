@@ -13,7 +13,7 @@ export type PaymentRecord = {
   reference: string;
   date: string;
   amount: number;
-  method: "Card" | "Bank transfer" | "USSD";
+  method: "Card" | "Bank transfer" | "USSD" | "Cash";
   status: "Successful" | "Pending" | "Failed";
   description: string;
 };

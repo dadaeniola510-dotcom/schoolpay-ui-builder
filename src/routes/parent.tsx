@@ -10,9 +10,14 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
+import {
+  BrandingScope,
+  SchoolBrandMark,
+  PoweredByFooter,
+} from "@/components/brand/BrandingScope";
+import { useSchoolBranding } from "@/lib/branding-hooks";
 import { ParentProvider, useParent } from "@/components/parent/context";
 import { AddChildDialog } from "@/components/parent/add-child-dialog";
-import { VerifiedBadge } from "@/components/parent/primitives";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { cn } from "@/lib/utils";
 
@@ -46,19 +51,14 @@ const nav = [
 ] as const;
 
 function ParentLayout() {
+  const { branding } = useSchoolBranding();
   return (
     <>
     <RoleGuard allowed={["parent"]} loginPath="/login">
       <ParentProvider>
-        <div className="min-h-screen bg-parchment text-navy">
+        <BrandingScope roleLabel="Parent Portal" className="min-h-screen bg-parchment text-navy">
         <aside className="fixed inset-y-0 left-0 z-20 hidden w-[15.5rem] flex-col bg-navy px-5 py-6 lg:flex">
-          <div className="flex items-center gap-3">
-            <VerifiedBadge className="h-9 w-9" />
-            <div className="min-w-0">
-              <p className="truncate font-display text-lg text-parchment">SchoolPay Lite</p>
-              <p className="text-xs text-parchment/60">Parent portal</p>
-            </div>
-          </div>
+          <SchoolBrandMark branding={branding} subtitle="Parent portal" className="text-parchment" />
 
           <nav className="mt-8 flex flex-1 flex-col gap-1">
             {nav.map((item) => (
@@ -74,16 +74,19 @@ function ParentLayout() {
             ))}
           </nav>
 
-          <AddChildDialog
-            trigger={
-              <Button
-                variant="outline"
-                className="w-full justify-start rounded-xl border-parchment/25 bg-transparent text-parchment hover:bg-parchment/10 hover:text-parchment"
-              >
-                <Plus className="mr-2 h-4 w-4" /> Add another child
-              </Button>
-            }
-          />
+          <div className="space-y-3">
+            <AddChildDialog
+              trigger={
+                <Button
+                  variant="outline"
+                  className="w-full justify-start rounded-xl border-parchment/25 bg-transparent text-parchment hover:bg-parchment/10 hover:text-parchment"
+                >
+                  <Plus className="mr-2 h-4 w-4" /> Add another child
+                </Button>
+              }
+            />
+            <PoweredByFooter branding={branding} />
+          </div>
         </aside>
 
         <div className="lg:pl-[15.5rem]">
@@ -106,7 +109,7 @@ function ParentLayout() {
             </Link>
           ))}
         </nav>
-      </div>
+      </BrandingScope>
       </ParentProvider>
     </RoleGuard>
     <Toaster />

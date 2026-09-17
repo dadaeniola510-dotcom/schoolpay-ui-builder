@@ -26,6 +26,7 @@ import type { Child, DeclarationSummary } from "./parent-mock";
 type ParentFetchResult = {
   children: Child[];
   loading: boolean;
+  reload: () => void;
 };
 
 function fmtDate(iso: string | null): string {
@@ -133,7 +134,7 @@ function mapPupilToChild(
         : a.state === "late"
           ? "Late"
           : "Excused") as "Present" | "Absent" | "Late" | "Excused",
-    note: a.note ?? undefined,
+    ...(a.note ? { note: a.note } : {}),
   }));
 
   // Report cards for this pupil
@@ -181,9 +182,7 @@ function mapPupilToChild(
     className: className ?? "Not assigned",
     school: school?.name ?? "Your school",
     houseSystemEnabled,
-    house: house
-      ? { name: house.name, colorToken: "brass", points: house.points, rank: 0 }
-      : undefined,
+    ...(house ? { house: { name: house.name, colorToken: "brass", points: house.points, rank: 0 } } : {}),
     fees: {
       termTotal,
       paid,
@@ -200,7 +199,6 @@ function mapPupilToChild(
     assignments: [],
     events: [],
     reportCards: mappedReports,
-    plan: undefined,
   };
 }
 

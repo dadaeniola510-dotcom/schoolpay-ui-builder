@@ -11,7 +11,12 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { VerifiedBadge } from "@/components/VerifiedBadgeStudent";
+import {
+  BrandingScope,
+  SchoolBrandMark,
+  PoweredByFooter,
+} from "@/components/brand/BrandingScope";
+import { useSchoolBranding } from "@/lib/branding-hooks";
 import { useStudent } from "@/components/student/context";
 import { cn } from "@/lib/utils";
 
@@ -55,14 +60,12 @@ function NavList({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
 
 function SidebarBody({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
   const { pupil, className } = useStudent();
+  const { branding } = useSchoolBranding();
   return (
     <div className="flex h-full flex-col justify-between p-5">
       <div>
-        <Link to="/student" onClick={onNavigate} className="flex items-center gap-2.5">
-          <VerifiedBadge size={30} />
-          <span className="font-display text-lg leading-tight text-parchment">
-            SchoolPay <span className="text-brass-gold-soft">Lite</span>
-          </span>
+        <Link to="/student" onClick={onNavigate}>
+          <SchoolBrandMark branding={branding} className="text-parchment" />
         </Link>
 
         <p className="mt-6 mb-2 px-3 text-[11px] tracking-[0.14em] text-parchment/40 uppercase">
@@ -71,14 +74,17 @@ function SidebarBody({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
         <NavList onNavigate={onNavigate} />
       </div>
 
-      <div className="rounded-2xl border border-parchment/10 bg-parchment/5 p-4">
-        <p className="text-sm font-medium text-parchment">
-          {pupil ? `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim() : "Pupil"}
-        </p>
-        <p className="text-xs text-parchment/60">{className ?? "Not assigned"}</p>
-        <p className="mt-2 font-mono text-[11px] tracking-tight text-brass-gold-soft">
-          {pupil?.admission_no ?? "—"}
-        </p>
+      <div className="space-y-3">
+        <div className="rounded-2xl border border-parchment/10 bg-parchment/5 p-4">
+          <p className="text-sm font-medium text-parchment">
+            {pupil ? `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim() : "Pupil"}
+          </p>
+          <p className="text-xs text-parchment/60">{className ?? "Not assigned"}</p>
+          <p className="mt-2 font-mono text-[11px] tracking-tight text-brass-gold-soft">
+            {pupil?.admission_no ?? "—"}
+          </p>
+        </div>
+        <PoweredByFooter branding={branding} />
       </div>
     </div>
   );
@@ -86,9 +92,10 @@ function SidebarBody({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
 
 export function StudentShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const { branding } = useSchoolBranding();
 
   return (
-    <div className="min-h-screen bg-parchment font-sans text-ink-navy">
+    <BrandingScope roleLabel="Student Portal" className="min-h-screen bg-parchment font-sans text-ink-navy">
       <aside className="fixed inset-y-0 left-0 hidden w-64 bg-ink-navy lg:block">
         <SidebarBody />
       </aside>
@@ -118,15 +125,14 @@ export function StudentShell({ children }: { children: ReactNode }) {
           <button aria-label="Open menu" onClick={() => setOpen(true)} className="text-ink-navy">
             <Menu className="size-5" />
           </button>
-          <VerifiedBadge size={22} />
-          <span className="font-display text-base">SchoolPay Lite</span>
+          <SchoolBrandMark branding={branding} className="text-ink-navy" />
         </header>
 
         <main className="load-fade mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-10">
           {children}
         </main>
       </div>
-    </div>
+    </BrandingScope>
   );
 }
 

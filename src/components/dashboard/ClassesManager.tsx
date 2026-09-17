@@ -55,9 +55,9 @@ export function ClassesManager() {
   const defaultCampusId = isCampusLocked
     ? userCampusId
     : campusList.length === 1
-      ? campusList[0].id
+      ? campusList[0]?.id ?? null
       : campusList.length > 1
-        ? campusList.find((c) => c.is_main_campus)?.id ?? campusList[0].id
+        ? campusList.find((c) => c.is_main_campus)?.id ?? campusList[0]?.id ?? null
         : null;
 
   const [name, setName] = useState("");

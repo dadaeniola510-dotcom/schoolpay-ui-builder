@@ -15,6 +15,12 @@ import {
 } from "lucide-react";
 
 import { VerifiedBadge } from "@/components/VerifiedBadgeTeacher";
+import {
+  BrandingScope,
+  SchoolBrandMark,
+  PoweredByFooter,
+} from "@/components/brand/BrandingScope";
+import { useSchoolBranding } from "@/lib/branding-hooks";
 import { Toaster } from "@/components/ui/sonner";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { useApp } from "@/lib/app-state";
@@ -61,6 +67,7 @@ function TeacherLayout() {
   const schoolId = session?.schoolId ?? null;
   const { data: school } = useSchool(schoolId);
   const flags = useTeacherFlags(schoolId, session?.userId ?? null);
+  const { branding } = useSchoolBranding();
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
@@ -78,13 +85,10 @@ function TeacherLayout() {
   return (
     <>
     <RoleGuard allowed={["teacher"]} loginPath="/login">
-    <div className="min-h-screen bg-parchment">
+    <BrandingScope roleLabel="Teacher Portal" className="min-h-screen bg-parchment">
       {/* Mobile top bar */}
       <div className="flex items-center justify-between border-b border-hairline bg-ink-navy px-4 py-3 lg:hidden">
-        <span className="flex items-center gap-2">
-          <VerifiedBadge size={22} />
-          <span className="font-display text-base text-parchment">SchoolPay Lite</span>
-        </span>
+        <SchoolBrandMark branding={branding} subtitle="Teacher" className="text-parchment" />
         <button
           type="button"
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
@@ -100,14 +104,8 @@ function TeacherLayout() {
           mobileOpen ? "flex" : "hidden"
         } lg:flex`}
       >
-        <div className="flex items-center gap-3 px-6 py-7">
-          <VerifiedBadge size={30} />
-          <div>
-            <p className="font-display text-lg leading-none text-parchment">SchoolPay</p>
-            <p className="font-numeric mt-1 text-[10px] uppercase tracking-[0.18em] text-brass">
-              Lite · Teacher
-            </p>
-          </div>
+        <div className="px-6 py-7">
+          <SchoolBrandMark branding={branding} subtitle="Teacher" className="text-parchment" />
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-4">
@@ -144,6 +142,7 @@ function TeacherLayout() {
             <p className="text-sm text-parchment">{session?.name ?? "—"}</p>
             <p className="font-numeric mt-1 text-[11px] text-parchment/55">{session?.email ?? "—"}</p>
           </div>
+          <PoweredByFooter branding={branding} />
         </div>
       </aside>
 
@@ -157,7 +156,7 @@ function TeacherLayout() {
           </div>
         </div>
       </main>
-    </div>
+    </BrandingScope>
     </RoleGuard>
     <Toaster />
     </>

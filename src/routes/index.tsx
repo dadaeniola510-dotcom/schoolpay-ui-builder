@@ -7,6 +7,7 @@ import { FinanceFeature } from "@/components/home/FinanceFeature";
 import { FinalCTA } from "@/components/home/FinalCTA";
 import { Hero } from "@/components/home/Hero";
 import { HowItWorks } from "@/components/home/HowItWorks";
+import { PhotoBreak } from "@/components/home/PhotoBreak";
 import { Pricing } from "@/components/home/Pricing";
 import { Roles } from "@/components/home/Roles";
 import { Security } from "@/components/home/Security";
@@ -50,7 +51,19 @@ function Home() {
     <PublicShell>
       <Hero />
       <HowItWorks />
+      <PhotoBreak
+        src="https://images.unsplash.com/photo-1744809482817-9a9d4fc280af?auto=format&fit=crop&w=1200&q=80"
+        alt="A teacher instructing students in a classroom in Accra, Ghana"
+        heading="Built for the classroom"
+        caption="From attendance to results — everything your teachers need, in one place."
+      />
       <Features />
+      <PhotoBreak
+        src="https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1200&q=80"
+        alt="Students in a classroom with their teacher presenting"
+        heading="Fees without the chasing"
+        caption="Parents pay online or declare transfers — finance staff approve in seconds."
+      />
       <FinanceFeature />
       <AIAssistantFeature />
       <Roles />
