@@ -26,6 +26,15 @@ export type SchoolHomepageSettingsRow = {
   stat_students: string | null;
   stat_ratio: string | null;
   updated_at: string | null;
+  // Branding columns added by migration 0024 (white-label)
+  secondary_color: string | null;
+  accent_color: string | null;
+  background_color: string | null;
+  text_color: string | null;
+  school_motto: string | null;
+  favicon_url: string | null;
+  branding_enabled: boolean | null;
+  show_powered_by: boolean | null;
 };
 
 /** Fully-resolved homepage data — defaults already applied. */
@@ -36,6 +45,12 @@ export type SchoolSiteData = {
   displayName: string;
   tagline: string;
   primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  backgroundColor: string;
+  textColor: string;
+  motto: string;
+  faviconUrl: string | null;
   address: string;
   phone: string;
   logoUrl: string | null;
@@ -69,6 +84,14 @@ export const MAX_CAMPUS_PHOTOS = 6;
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 
+/** Validates a hex colour; returns null if invalid or empty. */
+function validHex(h: string | null | undefined): string | null {
+  if (!h) return null;
+  const c = h.trim();
+  const v = c.startsWith("#") ? c : `#${c}`;
+  return /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Resolver                                                           */
 /* ------------------------------------------------------------------ */
@@ -92,8 +115,17 @@ export function buildSchoolSiteData(
     schoolName: school.name,
     displayName: settings?.display_name?.trim() || school.name,
     tagline: settings?.tagline?.trim() || DEFAULT_TAGLINE,
-    primaryColor: settings?.primary_color?.trim() || DEFAULT_PRIMARY_COLOR,
-    address: settings?.address?.trim() || school.address || "Visit our campus — address available on request.",
+    primaryColor: validHex(settings?.primary_color) ?? DEFAULT_PRIMARY_COLOR,
+    secondaryColor: validHex(settings?.secondary_color) ?? DEFAULT_PRIMARY_COLOR,
+    accentColor: validHex(settings?.accent_color) ?? DEFAULT_PRIMARY_COLOR,
+    backgroundColor: validHex(settings?.background_color) ?? "#ffffff",
+    textColor: validHex(settings?.text_color) ?? "#1a1a1a",
+    motto: settings?.school_motto?.trim() || "",
+    faviconUrl: settings?.favicon_url || null,
+    address:
+      settings?.address?.trim() ||
+      school.address ||
+      "Visit our campus — address available on request.",
     phone: settings?.phone?.trim() || school.phone || "",
     logoUrl: settings?.logo_url || null,
     heroImageUrl: settings?.hero_image_url || DEFAULT_HERO_IMAGE,

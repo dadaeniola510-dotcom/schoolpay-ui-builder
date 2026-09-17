@@ -602,3 +602,66 @@ demands it later, GIN tsvector indexes can be added without code changes.
   tool call) — simpler and more reliable, but means very broad questions may not
   match specific note titles/bodies. This is acceptable for the current content
   model (notes + homework, not a large knowledge base).
+
+## White-label school branding (2026-09-17)
+
+Migration `0024_school_branding.sql` extends `school_homepage_settings` with
+branding columns: `secondary_color`, `accent_color`, `background_color`,
+`text_color`, `school_motto`, `favicon_url`, `branding_enabled` (default true),
+`show_powered_by` (default true). Idempotent (`ADD COLUMN IF NOT EXISTS`).
+Existing rows keep their data; new boolean columns get column defaults.
+
+**MIGRATION NOT YET APPLIED** — the sandbox cannot reach the Supabase DB
+(direct connection is IPv6-only and unreachable; pooler tenant not found on
+any region). The SQL must be run manually in the Supabase SQL Editor.
+
+**Architecture:**
+- `src/lib/branding.ts` — `resolveSchoolBranding()` merges school + settings
+  over platform defaults; `brandingCssVars()` maps to design tokens
+  (--ink-navy, --brass-gold, --sidebar, etc.); `planAllowsWhiteLabel()` gates
+  the "hide Powered-by" option to Medium/Large/Custom plans;
+  `shouldShowPoweredBy()` enforces it. `contrastOn()` computes WCAG luminance
+  for readable foregrounds; `lighten()` for soft surfaces.
+- `src/lib/branding.server.ts` — `getSchoolBrandingServer` (authenticated,
+  own school only via requireAuth); `saveSchoolBrandingServer` (owner/principal
+  via requireSchoolAdmin, same school; validates hex colours, plan-gates
+  show_powered_by server-side by re-reading the plan from DB).
+- `src/lib/branding-db.server.ts` — service-role DB access (settings row +
+  school name/logo/plan join; upsert partial — only branding columns).
+- `src/lib/branding-hooks.ts` — `useSchoolBranding()` client hook resolves
+  the caller's own school branding (session.schoolId), module-cached.
+- `src/components/brand/BrandingScope.tsx` — injects CSS vars, updates
+  document.title + favicon; `SchoolBrandMark` (logo + name, or platform mark);
+  `PoweredByFooter` (plan-gated).
+
+**Dashboards (all wrap in BrandingScope):**
+- Owner/Principal/Finance/Admin: `DashboardShell` → `BrandingScope`
+- Teacher/Parent/Student: direct `BrandingScope` in their layout route
+- Admin has no schoolId → platform theme (correct)
+
+**Public homepage (`/s/$slug`):** `buildSchoolSiteData()` in school-homepage.ts
+resolves the full branding (primary, secondary, accent, background, text,
+motto, favicon) from the same `school_homepage_settings` row. `SchoolHomepage`
+sets `--school-primary/secondary/accent/bg/text` CSS vars, injects favicon,
+shows motto. Route `head()` includes favicon link. Footer shows
+"© {displayName} · Powered by SchoolPay Lite" (school identity primary).
+
+**Registration:** `register.server.ts` saves branding with `school.id` (correct
+key). Branding upsert is after all critical steps (user, school, profile,
+roles); if it fails, the school is still usable with default branding.
+
+**Tenant isolation (verified by code inspection):**
+- `getSchoolBrandingServer`: schoolId from `requireAuth()`, not client input.
+- `saveSchoolBrandingServer`: schoolId from `requireAuth()` + `requireSchoolAdmin()`.
+- `useSchoolBranding`: uses `session.schoolId`.
+- Public homepage: resolved by slug (public identity only — name, logo, colours).
+- Branding is public identity (public-read RLS on school_homepage_settings is correct).
+
+**Saving branding does NOT overwrite homepage content** (tagline, hero_image,
+campus_photos, stats, address, phone) — the upsert only sets branding columns.
+Shared columns (display_name, primary_color, logo_url) are intentionally shared
+between branding and homepage settings (same source of truth).
+
+**Theme safety:** colours validated as #RRGGBB; `contrastOn()` picks white or
+ink for foregrounds; defaults apply when colours are NULL; `brandingEnabled=false`
+returns empty CSS vars (platform theme untouched).
