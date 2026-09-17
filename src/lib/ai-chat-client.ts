@@ -16,12 +16,28 @@ export type AiConversation = {
   updated_at: string;
 };
 
+export type AiSource = {
+  kind: "platform" | "web";
+  type?: "note" | "homework" | "library" | "past_question";
+  title: string;
+  uri: string;
+  snippet?: string;
+  domain?: string;
+};
+
 export type AiMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
-  sources: { title: string; uri: string }[] | null;
+  sources: AiSource[] | null;
   created_at: string;
+};
+
+export type SearchStatus = {
+  platformResults: number;
+  webResults: number;
+  webResearch: boolean;
+  webError: string | null;
 };
 
 export type ChatStreamOptions = {
@@ -36,18 +52,19 @@ export type ChatStreamOptions = {
   onDelta?: (text: string) => void;
   onConversationId?: (id: string) => void;
   onError?: (msg: string, errorType?: "rate_limit" | "daily_quota" | "error") => void;
-  onDone?: (sources: { title: string; uri: string }[]) => void;
+  onDone?: (sources: AiSource[]) => void;
   onRetry?: (seconds: number) => void;
+  onSearchStatus?: (status: SearchStatus) => void;
 };
 
 /** Streams a chat turn from the server. Resolves with { conversationId, sources }. */
 export async function streamChat(opts: ChatStreamOptions): Promise<{
   conversationId: string | null;
-  sources: { title: string; uri: string }[];
+  sources: AiSource[];
   error: string | null;
 }> {
   let conversationId = opts.conversationId ?? null;
-  let sources: { title: string; uri: string }[] = [];
+  let sources: AiSource[] = [];
   let error: string | null = null;
 
   let resp: Response;
@@ -112,6 +129,9 @@ export async function streamChat(opts: ChatStreamOptions): Promise<{
       }
       if (typeof payload["d"] === "string") opts.onDelta?.(payload["d"] as string);
       if (typeof payload["retry"] === "number") opts.onRetry?.(payload["retry"] as number);
+      if (payload["searchStatus"] && typeof payload["searchStatus"] === "object") {
+        opts.onSearchStatus?.(payload["searchStatus"] as SearchStatus);
+      }
       if (typeof payload["error"] === "string") {
         error = payload["error"] as string;
         const et = payload["errorType"];
@@ -122,7 +142,7 @@ export async function streamChat(opts: ChatStreamOptions): Promise<{
       if (payload["done"] === true) {
         const s = payload["sources"];
         if (Array.isArray(s)) {
-          sources = s as { title: string; uri: string }[];
+          sources = s as AiSource[];
           opts.onDone?.(sources);
         }
       }
