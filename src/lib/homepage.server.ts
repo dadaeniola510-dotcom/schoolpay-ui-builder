@@ -13,6 +13,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
 import { requireSchoolAdmin } from "./auth-guard.server";
+import { extractSchoolSubdomain } from "./url";
 import { MAX_CAMPUS_PHOTOS, IMAGE_TYPES, MAX_IMAGE_BYTES } from "./school-homepage";
 import type { SchoolHomepageSettingsRow } from "./school-homepage";
 
@@ -76,6 +77,64 @@ export const getSchoolHomepageServer = createServerFn({ method: "GET" })
         plan: school.plan ?? null,
       },
       settings: (settings as SchoolHomepageSettingsRow) ?? null,
+    };
+  });
+
+/**
+ * Subdomain resolver: detects a school slug from the request's Host header
+ * (SERVER-SIDE ONLY) and loads the school's homepage data. Called by the
+ * index route's loader so that {slug}.schoolpaylite.com.ng/ renders the
+ * school homepage directly at "/" — no URL rewrite, no hydration mismatch.
+ *
+ * Returns { subdomain: false } when the host is the root domain, a reserved
+ * subdomain, or APP_URL is unset (dev/preview). Returns { subdomain: true,
+ * result } when a school slug is extracted; result.ok may be false if the
+ * slug doesn't match a school (caller should 404).
+ */
+export type GetSubdomainSchoolResult =
+  | { subdomain: false }
+  | { subdomain: true; result: GetSchoolHomepageResult };
+
+export const getSubdomainSchoolServer = createServerFn({ method: "GET" })
+  .handler(async (): Promise<GetSubdomainSchoolResult> => {
+    const { getRequest } = await import("@tanstack/react-start/server");
+    const request = getRequest() as Request | null;
+    const host = request?.headers.get("host") ?? "";
+    const slug = extractSchoolSubdomain(host);
+    if (!slug) return { subdomain: false };
+
+    const sb = svcClient();
+    const { data: school, error } = await sb
+      .from("schools")
+      .select("id, name, slug, address, phone, plan")
+      .eq("slug", slug)
+      .maybeSingle();
+
+    if (error) return { subdomain: true, result: { ok: false, error: error.message } };
+    if (!school) return { subdomain: true, result: { ok: false, error: "School not found." } };
+
+    const { data: settings, error: settingsErr } = await sb
+      .from("school_homepage_settings")
+      .select("*")
+      .eq("school_id", school.id)
+      .maybeSingle();
+
+    if (settingsErr) return { subdomain: true, result: { ok: false, error: settingsErr.message } };
+
+    return {
+      subdomain: true,
+      result: {
+        ok: true,
+        school: {
+          id: school.id,
+          name: school.name,
+          slug: school.slug ?? slug,
+          address: school.address,
+          phone: school.phone,
+          plan: school.plan ?? null,
+        },
+        settings: (settings as SchoolHomepageSettingsRow) ?? null,
+      },
     };
   });
 
