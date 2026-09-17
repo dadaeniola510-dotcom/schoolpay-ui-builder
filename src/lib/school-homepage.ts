@@ -7,6 +7,7 @@
  * are used so a homepage never renders empty.
  */
 import type { SchoolRow } from "./supabase-data";
+import { planAllowsWhiteLabel } from "./branding";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                              */
@@ -59,6 +60,8 @@ export type SchoolSiteData = {
   statYears: string;
   statStudents: string;
   statRatio: string;
+  /** Resolved "Powered by" visibility — plan-gated (free/small always show). */
+  showPoweredBy: boolean;
 };
 
 /* ------------------------------------------------------------------ */
@@ -101,13 +104,21 @@ function validHex(h: string | null | undefined): string | null {
  * values (name/slug) are the base; homepage settings override where set.
  */
 export function buildSchoolSiteData(
-  school: Pick<SchoolRow, "id" | "name" | "slug" | "address" | "phone">,
+  school: Pick<SchoolRow, "id" | "name" | "slug" | "address" | "phone" | "plan">,
   settings: SchoolHomepageSettingsRow | null,
 ): SchoolSiteData {
   const campusPhotos =
     Array.isArray(settings?.campus_photos) && settings.campus_photos.length > 0
       ? settings.campus_photos.slice(0, MAX_CAMPUS_PHOTOS)
       : DEFAULT_CAMPUS_PHOTOS;
+
+  // Resolve "Powered by" attribution: lower tiers (free/small) always show it;
+  // Medium/Large/Custom may hide it if show_powered_by=false in settings.
+  // Uses the same planAllowsWhiteLabel() helper as the dashboard PoweredByFooter
+  // so the logic is never duplicated.
+  const showPoweredBy = planAllowsWhiteLabel(school.plan)
+    ? (settings?.show_powered_by ?? true)
+    : true;
 
   return {
     schoolId: school.id,
@@ -133,5 +144,6 @@ export function buildSchoolSiteData(
     statYears: settings?.stat_years?.trim() || DEFAULT_STAT_YEARS,
     statStudents: settings?.stat_students?.trim() || DEFAULT_STAT_STUDENTS,
     statRatio: settings?.stat_ratio?.trim() || DEFAULT_STAT_RATIO,
+    showPoweredBy,
   };
 }

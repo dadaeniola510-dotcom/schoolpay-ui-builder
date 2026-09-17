@@ -36,7 +36,7 @@ export type GetSchoolHomepageInput = { slug: string };
 export type GetSchoolHomepageResult =
   | {
       ok: true;
-      school: { id: string; name: string; slug: string; address: string | null; phone: string | null };
+      school: { id: string; name: string; slug: string; address: string | null; phone: string | null; plan: string | null };
       settings: SchoolHomepageSettingsRow | null;
     }
   | { ok: false; error: string };
@@ -50,7 +50,7 @@ export const getSchoolHomepageServer = createServerFn({ method: "GET" })
     const sb = svcClient();
     const { data: school, error } = await sb
       .from("schools")
-      .select("id, name, slug, address, phone")
+      .select("id, name, slug, address, phone, plan")
       .eq("slug", slug)
       .maybeSingle();
 
@@ -73,6 +73,7 @@ export const getSchoolHomepageServer = createServerFn({ method: "GET" })
         slug: school.slug ?? slug,
         address: school.address,
         phone: school.phone,
+        plan: school.plan ?? null,
       },
       settings: (settings as SchoolHomepageSettingsRow) ?? null,
     };

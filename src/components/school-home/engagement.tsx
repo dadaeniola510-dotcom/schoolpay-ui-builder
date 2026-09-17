@@ -164,11 +164,19 @@ export function SiteFooter({ data }: { data: SchoolSiteData }) {
           <a href="#contact" className="hover:text-foreground">Contact</a>
         </nav>
       </div>
+      {/* Attribution is plan-gated: free/small plans always show it;
+          Medium/Large/Custom may hide it via show_powered_by in settings.
+          Resolved server-side via planAllowsWhiteLabel() in buildSchoolSiteData. */}
       <div className="border-t border-border/60 py-4 text-center text-xs text-muted-foreground">
-        © {new Date().getFullYear()} {data.displayName} · Powered by{" "}
-        <Link to="/" className="font-medium text-foreground underline underline-offset-2">
-          SchoolPay Lite
-        </Link>
+        © {new Date().getFullYear()} {data.displayName}
+        {data.showPoweredBy && (
+          <>
+            {" · Powered by "}
+            <Link to="/" className="font-medium text-foreground underline underline-offset-2">
+              SchoolPay Lite
+            </Link>
+          </>
+        )}
       </div>
     </footer>
   );
