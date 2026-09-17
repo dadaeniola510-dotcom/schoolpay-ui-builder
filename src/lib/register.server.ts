@@ -40,6 +40,14 @@ export type RegisterSchoolInput = {
   ownerEmail: string;
   ownerPhone: string;
   ownerPassword: string;
+  /** Optional initial branding (white-label onboarding step). */
+  brandingPrimaryColor?: string;
+  brandingSecondaryColor?: string;
+  brandingAccentColor?: string;
+  brandingMotto?: string;
+  brandingLogoBase64?: string;
+  brandingLogoName?: string;
+  brandingLogoContentType?: string;
 };
 
 export type RegisterSchoolResult =
@@ -180,6 +188,57 @@ export const registerSchoolServer = createServerFn({ method: "POST" })
     if (roleError) {
       // Non-fatal — the user can still sign in. Log for investigation.
       console.error("[register] Failed to insert user_roles:", roleError.message);
+    }
+
+    // 6. Save initial branding (optional onboarding step). A new school on a
+    //    lower tier must keep "Powered by" visible; show_powered_by defaults true.
+    const HEX = /^#[0-9a-fA-F]{6}$/;
+    const primary =
+      data.brandingPrimaryColor && HEX.test(data.brandingPrimaryColor)
+        ? data.brandingPrimaryColor.toLowerCase()
+        : null;
+    const secondary =
+      data.brandingSecondaryColor && HEX.test(data.brandingSecondaryColor)
+        ? data.brandingSecondaryColor.toLowerCase()
+        : null;
+    const accent =
+      data.brandingAccentColor && HEX.test(data.brandingAccentColor)
+        ? data.brandingAccentColor.toLowerCase()
+        : null;
+
+    if (primary || accent || data.brandingMotto || data.brandingLogoBase64) {
+      let logoUrl: string | null = null;
+      if (data.brandingLogoBase64 && data.brandingLogoName) {
+        try {
+          const ct = data.brandingLogoContentType || "image/png";
+          const buffer = Buffer.from(data.brandingLogoBase64, "base64");
+          const path = `${school.id}/${Date.now()}_${data.brandingLogoName.replace(/[^a-z0-9._-]/gi, "-")}`;
+          const { error: upErr } = await sb.storage
+            .from("school-homepage-media")
+            .upload(path, buffer, { contentType: ct, upsert: false });
+          if (!upErr) {
+            logoUrl = sb.storage.from("school-homepage-media").getPublicUrl(path).data.publicUrl;
+          }
+        } catch (err) {
+          console.error("[register] Branding logo upload failed:", err);
+        }
+      }
+
+      await sb.from("school_homepage_settings").upsert(
+        {
+          school_id: school.id,
+          display_name: data.name,
+          primary_color: primary,
+          secondary_color: secondary,
+          accent_color: accent,
+          school_motto: (data.brandingMotto ?? "").trim() || null,
+          logo_url: logoUrl,
+          branding_enabled: true,
+          show_powered_by: true,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "school_id" },
+      );
     }
 
     return { ok: true, schoolId: school.id, email: data.ownerEmail };

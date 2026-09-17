@@ -53,6 +53,7 @@ import { Route as ParentSchoolRouteImport } from './routes/parent.school'
 import { Route as ParentSettingsRouteImport } from './routes/parent.settings'
 import { Route as PrincipalIndexRouteImport } from './routes/principal.index'
 import { Route as PrincipalAdmissionsRouteImport } from './routes/principal.admissions'
+import { Route as PrincipalBrandingRouteImport } from './routes/principal.branding'
 import { Route as PrincipalCalendarRouteImport } from './routes/principal.calendar'
 import { Route as PrincipalClassesRouteImport } from './routes/principal.classes'
 import { Route as PrincipalCommunicationSettingsRouteImport } from './routes/principal.communication-settings'
@@ -92,6 +93,7 @@ import { Route as TeacherPupilsRouteImport } from './routes/teacher.pupils'
 import { Route as TeacherScoresRouteImport } from './routes/teacher.scores'
 import { Route as TeacherSettingsRouteImport } from './routes/teacher.settings'
 import { Route as DashboardOwnerIndexRouteImport } from './routes/dashboard.owner.index'
+import { Route as DashboardOwnerBrandingRouteImport } from './routes/dashboard.owner.branding'
 import { Route as DashboardOwnerCampusesRouteImport } from './routes/dashboard.owner.campuses'
 import { Route as DashboardOwnerClassesRouteImport } from './routes/dashboard.owner.classes'
 import { Route as DashboardOwnerExamsRouteImport } from './routes/dashboard.owner.exams'
@@ -321,6 +323,11 @@ const PrincipalAdmissionsRoute = PrincipalAdmissionsRouteImport.update({
   path: '/admissions',
   getParentRoute: () => PrincipalRoute,
 } as any)
+const PrincipalBrandingRoute = PrincipalBrandingRouteImport.update({
+  id: '/branding',
+  path: '/branding',
+  getParentRoute: () => PrincipalRoute,
+} as any)
 const PrincipalCalendarRoute = PrincipalCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
@@ -519,6 +526,11 @@ const DashboardOwnerIndexRoute = DashboardOwnerIndexRouteImport.update({
   path: '/',
   getParentRoute: () => DashboardOwnerRoute,
 } as any)
+const DashboardOwnerBrandingRoute = DashboardOwnerBrandingRouteImport.update({
+  id: '/branding',
+  path: '/branding',
+  getParentRoute: () => DashboardOwnerRoute,
+} as any)
 const DashboardOwnerCampusesRoute = DashboardOwnerCampusesRouteImport.update({
   id: '/campuses',
   path: '/campuses',
@@ -597,6 +609,7 @@ export interface FileRoutesByFullPath {
   '/parent/school': typeof ParentSchoolRoute
   '/parent/settings': typeof ParentSettingsRoute
   '/principal/admissions': typeof PrincipalAdmissionsRoute
+  '/principal/branding': typeof PrincipalBrandingRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/classes': typeof PrincipalClassesRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
@@ -639,6 +652,7 @@ export interface FileRoutesByFullPath {
   '/principal/': typeof PrincipalIndexRoute
   '/student/': typeof StudentIndexRoute
   '/teacher/': typeof TeacherIndexRoute
+  '/dashboard/owner/branding': typeof DashboardOwnerBrandingRoute
   '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
   '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
   '/dashboard/owner/exams': typeof DashboardOwnerExamsRoute
@@ -682,6 +696,7 @@ export interface FileRoutesByTo {
   '/parent/school': typeof ParentSchoolRoute
   '/parent/settings': typeof ParentSettingsRoute
   '/principal/admissions': typeof PrincipalAdmissionsRoute
+  '/principal/branding': typeof PrincipalBrandingRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/classes': typeof PrincipalClassesRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
@@ -724,6 +739,7 @@ export interface FileRoutesByTo {
   '/principal': typeof PrincipalIndexRoute
   '/student': typeof StudentIndexRoute
   '/teacher': typeof TeacherIndexRoute
+  '/dashboard/owner/branding': typeof DashboardOwnerBrandingRoute
   '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
   '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
   '/dashboard/owner/exams': typeof DashboardOwnerExamsRoute
@@ -775,6 +791,7 @@ export interface FileRoutesById {
   '/parent/school': typeof ParentSchoolRoute
   '/parent/settings': typeof ParentSettingsRoute
   '/principal/admissions': typeof PrincipalAdmissionsRoute
+  '/principal/branding': typeof PrincipalBrandingRoute
   '/principal/calendar': typeof PrincipalCalendarRoute
   '/principal/classes': typeof PrincipalClassesRoute
   '/principal/communication-settings': typeof PrincipalCommunicationSettingsRoute
@@ -817,6 +834,7 @@ export interface FileRoutesById {
   '/principal/': typeof PrincipalIndexRoute
   '/student/': typeof StudentIndexRoute
   '/teacher/': typeof TeacherIndexRoute
+  '/dashboard/owner/branding': typeof DashboardOwnerBrandingRoute
   '/dashboard/owner/campuses': typeof DashboardOwnerCampusesRoute
   '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
   '/dashboard/owner/exams': typeof DashboardOwnerExamsRoute
@@ -869,6 +887,7 @@ export interface FileRouteTypes {
     | '/parent/school'
     | '/parent/settings'
     | '/principal/admissions'
+    | '/principal/branding'
     | '/principal/calendar'
     | '/principal/classes'
     | '/principal/communication-settings'
@@ -911,6 +930,7 @@ export interface FileRouteTypes {
     | '/principal/'
     | '/student/'
     | '/teacher/'
+    | '/dashboard/owner/branding'
     | '/dashboard/owner/campuses'
     | '/dashboard/owner/classes'
     | '/dashboard/owner/exams'
@@ -954,6 +974,7 @@ export interface FileRouteTypes {
     | '/parent/school'
     | '/parent/settings'
     | '/principal/admissions'
+    | '/principal/branding'
     | '/principal/calendar'
     | '/principal/classes'
     | '/principal/communication-settings'
@@ -996,6 +1017,7 @@ export interface FileRouteTypes {
     | '/principal'
     | '/student'
     | '/teacher'
+    | '/dashboard/owner/branding'
     | '/dashboard/owner/campuses'
     | '/dashboard/owner/classes'
     | '/dashboard/owner/exams'
@@ -1046,6 +1068,7 @@ export interface FileRouteTypes {
     | '/parent/school'
     | '/parent/settings'
     | '/principal/admissions'
+    | '/principal/branding'
     | '/principal/calendar'
     | '/principal/classes'
     | '/principal/communication-settings'
@@ -1088,6 +1111,7 @@ export interface FileRouteTypes {
     | '/principal/'
     | '/student/'
     | '/teacher/'
+    | '/dashboard/owner/branding'
     | '/dashboard/owner/campuses'
     | '/dashboard/owner/classes'
     | '/dashboard/owner/exams'
@@ -1431,6 +1455,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrincipalAdmissionsRouteImport
       parentRoute: typeof PrincipalRoute
     }
+    '/principal/branding': {
+      id: '/principal/branding'
+      path: '/branding'
+      fullPath: '/principal/branding'
+      preLoaderRoute: typeof PrincipalBrandingRouteImport
+      parentRoute: typeof PrincipalRoute
+    }
     '/principal/calendar': {
       id: '/principal/calendar'
       path: '/calendar'
@@ -1704,6 +1735,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardOwnerIndexRouteImport
       parentRoute: typeof DashboardOwnerRoute
     }
+    '/dashboard/owner/branding': {
+      id: '/dashboard/owner/branding'
+      path: '/branding'
+      fullPath: '/dashboard/owner/branding'
+      preLoaderRoute: typeof DashboardOwnerBrandingRouteImport
+      parentRoute: typeof DashboardOwnerRoute
+    }
     '/dashboard/owner/campuses': {
       id: '/dashboard/owner/campuses'
       path: '/campuses'
@@ -1832,6 +1870,7 @@ const ParentRouteWithChildren =
 
 interface PrincipalRouteChildren {
   PrincipalAdmissionsRoute: typeof PrincipalAdmissionsRoute
+  PrincipalBrandingRoute: typeof PrincipalBrandingRoute
   PrincipalCalendarRoute: typeof PrincipalCalendarRoute
   PrincipalClassesRoute: typeof PrincipalClassesRoute
   PrincipalCommunicationSettingsRoute: typeof PrincipalCommunicationSettingsRoute
@@ -1856,6 +1895,7 @@ interface PrincipalRouteChildren {
 
 const PrincipalRouteChildren: PrincipalRouteChildren = {
   PrincipalAdmissionsRoute: PrincipalAdmissionsRoute,
+  PrincipalBrandingRoute: PrincipalBrandingRoute,
   PrincipalCalendarRoute: PrincipalCalendarRoute,
   PrincipalClassesRoute: PrincipalClassesRoute,
   PrincipalCommunicationSettingsRoute: PrincipalCommunicationSettingsRoute,
@@ -1947,6 +1987,7 @@ const TeacherRouteWithChildren =
   TeacherRoute._addFileChildren(TeacherRouteChildren)
 
 interface DashboardOwnerRouteChildren {
+  DashboardOwnerBrandingRoute: typeof DashboardOwnerBrandingRoute
   DashboardOwnerCampusesRoute: typeof DashboardOwnerCampusesRoute
   DashboardOwnerClassesRoute: typeof DashboardOwnerClassesRoute
   DashboardOwnerExamsRoute: typeof DashboardOwnerExamsRoute
@@ -1957,6 +1998,7 @@ interface DashboardOwnerRouteChildren {
 }
 
 const DashboardOwnerRouteChildren: DashboardOwnerRouteChildren = {
+  DashboardOwnerBrandingRoute: DashboardOwnerBrandingRoute,
   DashboardOwnerCampusesRoute: DashboardOwnerCampusesRoute,
   DashboardOwnerClassesRoute: DashboardOwnerClassesRoute,
   DashboardOwnerExamsRoute: DashboardOwnerExamsRoute,
