@@ -206,40 +206,42 @@ export const registerSchoolServer = createServerFn({ method: "POST" })
         ? data.brandingAccentColor.toLowerCase()
         : null;
 
-    if (primary || accent || data.brandingMotto || data.brandingLogoBase64) {
-      let logoUrl: string | null = null;
-      if (data.brandingLogoBase64 && data.brandingLogoName) {
-        try {
-          const ct = data.brandingLogoContentType || "image/png";
-          const buffer = Buffer.from(data.brandingLogoBase64, "base64");
-          const path = `${school.id}/${Date.now()}_${data.brandingLogoName.replace(/[^a-z0-9._-]/gi, "-")}`;
-          const { error: upErr } = await sb.storage
-            .from("school-homepage-media")
-            .upload(path, buffer, { contentType: ct, upsert: false });
-          if (!upErr) {
-            logoUrl = sb.storage.from("school-homepage-media").getPublicUrl(path).data.publicUrl;
-          }
-        } catch (err) {
-          console.error("[register] Branding logo upload failed:", err);
+    // Always create a branding row for the new school, even when all optional
+    // branding fields are skipped. This ensures every school has a
+    // school_homepage_settings record from the start, so the branding settings
+    // page and useSchoolBranding hook always find a row to read/update.
+    let logoUrl: string | null = null;
+    if (data.brandingLogoBase64 && data.brandingLogoName) {
+      try {
+        const ct = data.brandingLogoContentType || "image/png";
+        const buffer = Buffer.from(data.brandingLogoBase64, "base64");
+        const path = `${school.id}/${Date.now()}_${data.brandingLogoName.replace(/[^a-z0-9._-]/gi, "-")}`;
+        const { error: upErr } = await sb.storage
+          .from("school-homepage-media")
+          .upload(path, buffer, { contentType: ct, upsert: false });
+        if (!upErr) {
+          logoUrl = sb.storage.from("school-homepage-media").getPublicUrl(path).data.publicUrl;
         }
+      } catch (err) {
+        console.error("[register] Branding logo upload failed:", err);
       }
-
-      await sb.from("school_homepage_settings").upsert(
-        {
-          school_id: school.id,
-          display_name: data.name,
-          primary_color: primary,
-          secondary_color: secondary,
-          accent_color: accent,
-          school_motto: (data.brandingMotto ?? "").trim() || null,
-          logo_url: logoUrl,
-          branding_enabled: true,
-          show_powered_by: true,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "school_id" },
-      );
     }
+
+    await sb.from("school_homepage_settings").upsert(
+      {
+        school_id: school.id,
+        display_name: data.name,
+        primary_color: primary,
+        secondary_color: secondary,
+        accent_color: accent,
+        school_motto: (data.brandingMotto ? (data.brandingMotto ?? "").trim() : null) || null,
+        logo_url: logoUrl,
+        branding_enabled: true,
+        show_powered_by: true,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "school_id" },
+    );
 
     return { ok: true, schoolId: school.id, email: data.ownerEmail };
   });

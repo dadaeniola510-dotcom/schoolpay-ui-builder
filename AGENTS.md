@@ -611,9 +611,11 @@ branding columns: `secondary_color`, `accent_color`, `background_color`,
 `show_powered_by` (default true). Idempotent (`ADD COLUMN IF NOT EXISTS`).
 Existing rows keep their data; new boolean columns get column defaults.
 
-**MIGRATION NOT YET APPLIED** — the sandbox cannot reach the Supabase DB
-(direct connection is IPv6-only and unreachable; pooler tenant not found on
-any region). The SQL must be run manually in the Supabase SQL Editor.
+**MIGRATION APPLIED + VERIFIED (2026-09-17).** The user ran the SQL in the
+Supabase SQL Editor. All 8 new columns are confirmed present and queryable
+via the Supabase REST API from inside the app container. 3 existing settings
+rows preserved their data (display_name, primary_color); new columns are
+NULL with boolean defaults (branding_enabled=true, show_powered_by=true).
 
 **Architecture:**
 - `src/lib/branding.ts` — `resolveSchoolBranding()` merges school + settings
@@ -646,9 +648,12 @@ sets `--school-primary/secondary/accent/bg/text` CSS vars, injects favicon,
 shows motto. Route `head()` includes favicon link. Footer shows
 "© {displayName} · Powered by SchoolPay Lite" (school identity primary).
 
-**Registration:** `register.server.ts` saves branding with `school.id` (correct
-key). Branding upsert is after all critical steps (user, school, profile,
-roles); if it fails, the school is still usable with default branding.
+**Registration:** `register.server.ts` ALWAYS creates a `school_homepage_settings`
+row for every new school (fixed 2026-09-17 — previously only created when at
+least one optional branding field was provided, leaving schools without a
+branding record if the user skipped all branding fields). The upsert uses
+`school.id` as the key and runs after all critical steps (user, school,
+profile, roles); if it fails, the school is still usable with default branding.
 
 **Tenant isolation (verified by code inspection):**
 - `getSchoolBrandingServer`: schoolId from `requireAuth()`, not client input.
