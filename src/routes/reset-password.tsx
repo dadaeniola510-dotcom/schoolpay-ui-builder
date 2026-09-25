@@ -62,10 +62,27 @@ function ResetPasswordPage() {
     }
 
     const parsed = parseRecoveryHash(initialHref);
-    // Explicit error in the link, or a visit without a recovery token → invalid.
-    if (parsed.error || !parsed.recovery) {
+    // The OTP flow establishes a recovery session via verifyOtp() instead of
+    // a URL hash. /forgot-password sets a sessionStorage flag before navigating
+    // here so we know to look for a session rather than a hash.
+    const otpFlow =
+      typeof sessionStorage !== "undefined" &&
+      sessionStorage.getItem("spl-otp-recovery") === "1";
+
+    // Explicit error in the link → invalid.
+    if (parsed.error) {
       setLinkState("invalid");
       return;
+    }
+    // No recovery hash and not an OTP flow → invalid (direct visit without a
+    // recovery session).
+    if (!parsed.recovery && !otpFlow) {
+      setLinkState("invalid");
+      return;
+    }
+    // One-time use — clear the flag so a refresh lands on "invalid".
+    if (otpFlow && typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem("spl-otp-recovery");
     }
 
     let done = false;
