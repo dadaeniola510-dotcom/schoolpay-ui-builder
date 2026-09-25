@@ -303,11 +303,16 @@ function ForgotPasswordPage() {
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 pattern="^[0-9]+$"
+                containerClassName="gap-1.5 sm:gap-2"
                 className="mt-3"
               >
                 <InputOTPGroup>
                   {Array.from({ length: OTP_LENGTH }).map((_, i) => (
-                    <InputOTPSlot key={i} index={i} className="h-12 w-10 text-base" />
+                    <InputOTPSlot
+                      key={i}
+                      index={i}
+                      className="h-11 w-7 text-sm sm:h-12 sm:w-10 sm:text-base"
+                    />
                   ))}
                 </InputOTPGroup>
               </InputOTP>
