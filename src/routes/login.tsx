@@ -94,6 +94,15 @@ function LoginPage() {
             className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
           />
 
+          <div className="mt-2 flex justify-end">
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-muted-foreground underline hover:text-foreground"
+            >
+              Forgot password?
+            </Link>
+          </div>
+
           {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}
 
           <button
