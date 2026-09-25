@@ -645,8 +645,26 @@ NULL with boolean defaults (branding_enabled=true, show_powered_by=true).
 resolves the full branding (primary, secondary, accent, background, text,
 motto, favicon) from the same `school_homepage_settings` row. `SchoolHomepage`
 sets `--school-primary/secondary/accent/bg/text` CSS vars, injects favicon,
-shows motto. Route `head()` includes favicon link. Footer shows
-"© {displayName} · Powered by SchoolPay Lite" (school identity primary).
+shows motto. Route `head()` includes favicon link.
+
+**Public homepage attribution is plan-gated (full white-label, VERIFIED
+2026-09-17):** The footer's "Powered by SchoolPay Lite" is now resolved using
+the same `planAllowsWhiteLabel()` helper as the dashboard `PoweredByFooter` —
+not hardcoded. `buildSchoolSiteData()` accepts the school's `plan` and the
+settings `show_powered_by` field; `getSchoolHomepageServer` fetches `plan` from
+the schools table. Free/small plans always show attribution; Medium/Large/Custom
+may hide it when `show_powered_by=false`. A direct DB value of
+`show_powered_by=false` on a non-eligible plan is ignored (plan gate is
+server-side in the resolver, not client-side). SSR-verified: Greenfield (free)
+shows attribution; Broadgate (medium, true) shows it; Broadgate (medium, false)
+hides it; Broadgate restored to true after test.
+
+**Backfill migration `0025_backfill_legacy_branding_settings.sql` (APPLIED +
+VERIFIED 2026-09-17):** One-time INSERT for schools created before the
+registration fix that have no `school_homepage_settings` row. Uses `NOT EXISTS`
+to avoid duplicates and never overwrites existing rows. Applied via REST API:
+1 row inserted (Greenfield Default College, plan=free). All 5 schools now have
+settings rows. Existing branding data untouched.
 
 **Registration:** `register.server.ts` ALWAYS creates a `school_homepage_settings`
 row for every new school (fixed 2026-09-17 — previously only created when at

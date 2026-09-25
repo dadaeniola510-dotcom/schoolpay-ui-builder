@@ -1,7 +1,7 @@
 import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
-import { canonicalOrigin, extractSchoolSubdomain, getSchoolPublicUrl } from "./lib/url";
+import { canonicalOrigin, getSchoolPublicUrl } from "./lib/url";
 import { renderErrorPage } from "./lib/error-page";
 
 type ServerEntry = {
@@ -134,22 +134,10 @@ export default {
 
       const handler = await getServerEntry();
 
-      // School subdomain tenant resolution: {slug}.schoolpaylite.com.ng/ is
-      // rewritten to the school homepage route. The slug is extracted
-      // SERVER-SIDE from the validated host (never from the browser/URL) and is
-      // used only for tenant resolution — the route emits the subdomain
-      // canonical. An unknown/reserved slug falls through to normal routing,
-      // which 404s on the /s/{slug} resolver.
-      const schoolSlug = extractSchoolSubdomain(request.headers.get("host") ?? "");
-      if (schoolSlug && url.pathname === "/") {
-        const rewriteUrl = new URL(request.url);
-        rewriteUrl.pathname = `/s/${schoolSlug}`;
-        return withSecurityHeaders(
-          await normalizeCatastrophicSsrResponse(
-            await handler.fetch(new Request(rewriteUrl, request), env, ctx),
-          ),
-        );
-      }
+      // School subdomain routing is handled by the index route's loader
+      // (getSubdomainSchoolServer), which detects the subdomain from the
+      // request Host header and renders the school homepage at "/" directly —
+      // no URL rewrite, so SSR and client-side hydration stay in sync.
 
       const response = await handler.fetch(request, env, ctx);
       return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));

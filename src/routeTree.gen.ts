@@ -14,12 +14,14 @@ import { Route as AcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as FeaturesRouteImport } from './routes/features'
 import { Route as FinanceRouteImport } from './routes/finance'
+import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ParentRouteImport } from './routes/parent'
 import { Route as ParentSignupRouteImport } from './routes/parent-signup'
 import { Route as PrincipalRouteImport } from './routes/principal'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as RegisterSchoolRouteImport } from './routes/register-school'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as StaffLoginRouteImport } from './routes/staff-login'
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as TeacherRouteImport } from './routes/teacher'
@@ -127,6 +129,11 @@ const FinanceRoute = FinanceRouteImport.update({
   path: '/finance',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -155,6 +162,11 @@ const PrivacyRoute = PrivacyRouteImport.update({
 const RegisterSchoolRoute = RegisterSchoolRouteImport.update({
   id: '/register-school',
   path: '/register-school',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StaffLoginRoute = StaffLoginRouteImport.update({
@@ -574,12 +586,14 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/features': typeof FeaturesRoute
   '/finance': typeof FinanceRouteWithChildren
+  '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/parent': typeof ParentRouteWithChildren
   '/parent-signup': typeof ParentSignupRoute
   '/principal': typeof PrincipalRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/register-school': typeof RegisterSchoolRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/staff-login': typeof StaffLoginRoute
   '/student': typeof StudentRouteWithChildren
   '/teacher': typeof TeacherRouteWithChildren
@@ -666,10 +680,12 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accept-invite': typeof AcceptInviteRoute
   '/features': typeof FeaturesRoute
+  '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/parent-signup': typeof ParentSignupRoute
   '/privacy': typeof PrivacyRoute
   '/register-school': typeof RegisterSchoolRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/staff-login': typeof StaffLoginRoute
   '/terms': typeof TermsRoute
   '/waiting-room': typeof WaitingRoomRoute
@@ -756,12 +772,14 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/features': typeof FeaturesRoute
   '/finance': typeof FinanceRouteWithChildren
+  '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/parent': typeof ParentRouteWithChildren
   '/parent-signup': typeof ParentSignupRoute
   '/principal': typeof PrincipalRouteWithChildren
   '/privacy': typeof PrivacyRoute
   '/register-school': typeof RegisterSchoolRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/staff-login': typeof StaffLoginRoute
   '/student': typeof StudentRouteWithChildren
   '/teacher': typeof TeacherRouteWithChildren
@@ -852,12 +870,14 @@ export interface FileRouteTypes {
     | '/admin'
     | '/features'
     | '/finance'
+    | '/forgot-password'
     | '/login'
     | '/parent'
     | '/parent-signup'
     | '/principal'
     | '/privacy'
     | '/register-school'
+    | '/reset-password'
     | '/staff-login'
     | '/student'
     | '/teacher'
@@ -944,10 +964,12 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite'
     | '/features'
+    | '/forgot-password'
     | '/login'
     | '/parent-signup'
     | '/privacy'
     | '/register-school'
+    | '/reset-password'
     | '/staff-login'
     | '/terms'
     | '/waiting-room'
@@ -1033,12 +1055,14 @@ export interface FileRouteTypes {
     | '/admin'
     | '/features'
     | '/finance'
+    | '/forgot-password'
     | '/login'
     | '/parent'
     | '/parent-signup'
     | '/principal'
     | '/privacy'
     | '/register-school'
+    | '/reset-password'
     | '/staff-login'
     | '/student'
     | '/teacher'
@@ -1128,12 +1152,14 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   FeaturesRoute: typeof FeaturesRoute
   FinanceRoute: typeof FinanceRouteWithChildren
+  ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
   ParentRoute: typeof ParentRouteWithChildren
   ParentSignupRoute: typeof ParentSignupRoute
   PrincipalRoute: typeof PrincipalRouteWithChildren
   PrivacyRoute: typeof PrivacyRoute
   RegisterSchoolRoute: typeof RegisterSchoolRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   StaffLoginRoute: typeof StaffLoginRoute
   StudentRoute: typeof StudentRouteWithChildren
   TeacherRoute: typeof TeacherRouteWithChildren
@@ -1182,6 +1208,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinanceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/forgot-password': {
+      id: '/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -1222,6 +1255,13 @@ declare module '@tanstack/react-router' {
       path: '/register-school'
       fullPath: '/register-school'
       preLoaderRoute: typeof RegisterSchoolRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/staff-login': {
@@ -2019,12 +2059,14 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   FeaturesRoute: FeaturesRoute,
   FinanceRoute: FinanceRouteWithChildren,
+  ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
   ParentRoute: ParentRouteWithChildren,
   ParentSignupRoute: ParentSignupRoute,
   PrincipalRoute: PrincipalRouteWithChildren,
   PrivacyRoute: PrivacyRoute,
   RegisterSchoolRoute: RegisterSchoolRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   StaffLoginRoute: StaffLoginRoute,
   StudentRoute: StudentRouteWithChildren,
   TeacherRoute: TeacherRouteWithChildren,

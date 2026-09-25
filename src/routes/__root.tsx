@@ -80,9 +80,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // Canonical/OG URL for the current page, built from the trusted APP_URL —
     // never the request Host header (prevents host-header URL poisoning).
     const leaf = ctx.matches[ctx.matches.length - 1];
-    // The school public route (/s/$schoolSlug) emits its own subdomain
-    // canonical/og:url, so the root only provides them for platform pages.
-    const isSchoolSite = leaf?.pathname?.startsWith("/s/") ?? false;
+    // The school public route (/s/$schoolSlug) and the index route (/) both
+    // emit their own canonical/og:url (the index route handles both platform
+    // and subdomain cases), so the root skips them for those routes.
+    const isSchoolPath = leaf?.pathname?.startsWith("/s/") ?? false;
+    const isIndexRoute = leaf?.pathname === "/";
+    const skipCanonical = isSchoolPath || isIndexRoute;
     const pathname = leaf?.pathname ?? "/";
     const canonical = canonicalUrl(pathname);
     return {
@@ -102,11 +105,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
             "Everything your school needs in one place: fees, payments, attendance, exams, report cards, communication and AI study tools. Built for Nigerian schools.",
         },
         { property: "og:type", content: "website" },
-        ...(isSchoolSite ? [] : [{ property: "og:url", content: canonical }]),
+        ...(skipCanonical ? [] : [{ property: "og:url", content: canonical }]),
         { name: "twitter:card", content: "summary_large_image" },
       ],
       links: [
-        ...(isSchoolSite ? [] : [{ rel: "canonical", href: canonical }]),
+        ...(skipCanonical ? [] : [{ rel: "canonical", href: canonical }]),
         {
           rel: "stylesheet",
           href: appCss,
