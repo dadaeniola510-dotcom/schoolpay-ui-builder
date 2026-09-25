@@ -12,8 +12,8 @@ type Step = "form" | "link-sent" | "otp-entry";
 
 /** Seconds before allowing a resend. Matches Supabase Auth's default rate limit. */
 const RESEND_COOLDOWN_SEC = 60;
-/** Supabase Auth recovery OTP is 6 digits by default. */
-const OTP_LENGTH = 6;
+/** Supabase Auth recovery OTP is 8 digits. */
+const OTP_LENGTH = 8;
 
 export const Route = createFileRoute("/forgot-password")({
   head: () => ({

@@ -45,7 +45,15 @@ export function appDomain(): string {
  */
 export function canonicalOrigin(): string {
   const url = appUrl();
-  if (url) return url;
+  if (url) {
+    // Ensure the URL has a protocol. If APP_URL is set without a scheme
+    // (e.g. "schoolpaylite.com.ng" instead of "https://schoolpaylite.com.ng"),
+    // a protocol-less value passed to third parties (Supabase redirect,
+    // Paystack callback) gets resolved against the third party's own domain,
+    // producing broken URLs like "https://<project>.supabase.co/schoolpaylite.com.ng".
+    if (!/^https?:\/\//i.test(url)) return `https://${url}`;
+    return url;
+  }
   if (typeof window !== "undefined") return stripTrailingSlash(window.location.origin);
   return "";
 }
