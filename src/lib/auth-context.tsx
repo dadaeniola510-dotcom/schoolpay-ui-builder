@@ -287,8 +287,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       // Email confirmation disabled → auto-confirmed; complete profile + roles.
+      // Sync the session token to the cookie so the server function can auth us.
+      syncAuthCookie(data.session?.access_token);
       const result = await completeParentSignupServer({
-        data: { userId: data.user!.id, name, email },
+        data: { name },
       });
       if (!result.ok) return { ok: false, error: result.error };
       const resolved = await resolveSessionCached(data.user!.id, email);

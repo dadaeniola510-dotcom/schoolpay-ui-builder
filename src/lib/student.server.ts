@@ -13,6 +13,7 @@ import {
   generatePassword,
 } from "./student-utils";
 import { evaluateSubscriptionState } from "./subscription-lifecycle.server";
+import { requireVerifiedAuthUser } from "./auth-guard.server";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -263,9 +264,7 @@ export const signUpParentServer = createServerFn({ method: "POST" })
 /* ------------------------------------------------------------------ */
 
 export type CompleteParentSignupInput = {
-  userId: string;
-  name: string;
-  email: string;
+  name?: string;
 };
 
 export type CompleteParentSignupResult =
@@ -274,44 +273,66 @@ export type CompleteParentSignupResult =
 
 /**
  * Writes the parent role + profile after the user's email has been
- * verified via Supabase Auth OTP (type "email").  The auth user is
- * created by `supabase.auth.signUp()` on the client; this function
- * only writes the application-level records that require the service
- * role key (bypasses RLS).  The role is hardcoded to "parent" — the
- * client cannot escalate.
+ * verified via Supabase Auth OTP (type "email").
+ *
+ * SECURITY: The authenticated user's identity (id, email) is derived
+ * from the trusted Supabase Auth session via requireVerifiedAuthUser(),
+ * NOT from client-supplied values.  The server independently verifies
+ * that email_confirmed_at is non-null.  The role is hardcoded to
+ * "parent" — the client cannot escalate.  Existing non-parent roles
+ * are never overwritten or removed.
  */
 export const completeParentSignupServer = createServerFn({ method: "POST" })
   .validator((input: CompleteParentSignupInput) => input)
   .handler(async ({ data }): Promise<CompleteParentSignupResult> => {
+    // Authenticate via the trusted Supabase Auth session — NEVER trust
+    // client-supplied userId or email.
+    const auth = await requireVerifiedAuthUser();
+    if (!auth.ok) return { ok: false, error: auth.error };
+
+    const userId = auth.user.id;
+    const email = auth.user.email;
+    const fullName =
+      (auth.user.user_metadata?.["full_name"] as string) ||
+      data.name ||
+      email;
+
     const sb = svcClient();
 
-    // Assign parent role (UPDATE trigger-created rows, then INSERT if none)
-    const { data: updated } = await sb
+    // Check existing roles — do not convert staff accounts into parent.
+    const { data: existingRoles } = await sb
       .from("user_roles")
-      .update({ school_id: null })
-      .eq("user_id", data.userId)
-      .eq("role", "parent")
-      .select();
-    if (!updated || updated.length === 0) {
+      .select("role")
+      .eq("user_id", userId);
+    const roles = existingRoles ?? [];
+    const hasParentRole = roles.some((r: { role: string }) => r.role === "parent");
+    const hasNonParentRole = roles.some((r: { role: string }) => r.role !== "parent");
+
+    if (hasNonParentRole) {
+      return { ok: false, error: "This account is already associated with a different role." };
+    }
+
+    // Idempotent — only insert the parent role if it doesn't already exist.
+    if (!hasParentRole) {
       await sb.from("user_roles").insert({
-        user_id: data.userId,
+        user_id: userId,
         role: "parent",
         school_id: null,
       });
     }
 
-    // Upsert profile
+    // Upsert profile using the verified user's email (not client input).
     const { error: profileError } = await sb
       .from("profiles")
       .upsert(
-        { id: data.userId, full_name: data.name, email: data.email },
+        { id: userId, full_name: fullName, email },
         { onConflict: "id" },
       );
     if (profileError) {
       await sb
         .from("profiles")
-        .update({ full_name: data.name })
-        .eq("id", data.userId);
+        .update({ full_name: fullName })
+        .eq("id", userId);
     }
 
     return { ok: true };

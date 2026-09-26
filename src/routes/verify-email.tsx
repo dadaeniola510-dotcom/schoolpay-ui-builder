@@ -103,15 +103,15 @@ function VerifyEmailPage() {
       return setError("Verification failed. Please try again or request a new code.");
     }
 
-    // OTP verified — write the parent profile + role (service role, bypasses RLS).
-    const userId = data.user?.id ?? data.session?.user?.id;
-    if (!userId) {
-      setPhase("entry");
-      return setError("Could not confirm your identity. Please try again.");
+    // OTP verified — sync the session token to the cookie so the server
+    // function can authenticate us, then write the parent profile + role.
+    const accessToken = data.session?.access_token;
+    if (accessToken && typeof document !== "undefined") {
+      document.cookie = `spl-auth-token=${accessToken}; path=/; SameSite=Lax; max-age=3600`;
     }
 
     const result = await completeParentSignupServer({
-      data: { userId, name: name || email.trim(), email: email.trim() },
+      data: { name: name || email.trim() },
     });
 
     if (!result.ok) {
