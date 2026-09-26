@@ -32,6 +32,47 @@ function svcClient() {
 }
 
 /**
+ * Extracts the Supabase access token from the request's Authorization header
+ * or `spl-auth-token` / `sb-<ref>-auth-token` cookie. Shared by requireAuth()
+ * and requireVerifiedAuthUser().
+ */
+function extractAccessToken(request: Request): string | null {
+  const authHeader = request.headers.get("authorization") ?? "";
+  const cookieHeader = request.headers.get("cookie") ?? "";
+
+  // Check Authorization header first
+  if (authHeader.startsWith("Bearer ")) {
+    return authHeader.slice(7);
+  }
+
+  // Parse cookies for the access token
+  if (cookieHeader) {
+    const cookies = cookieHeader.split(";").map((c) => c.trim());
+    for (const c of cookies) {
+      // Supabase stores tokens in cookies like "sb-<ref>-auth-token=..."
+      if (c.includes("-auth-token=") || c.includes("-auth-token.")) {
+        const val = c.split("=").slice(1).join("=");
+        // The cookie value might be URL-encoded JSON or a JWT
+        try {
+          const decoded = decodeURIComponent(val);
+          const parsed = JSON.parse(decoded);
+          if (parsed?.access_token) {
+            return parsed.access_token;
+          }
+        } catch {
+          // Might be a plain JWT
+          if (val.split(".").length === 3) {
+            return val;
+          }
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
  * Extracts and verifies the authenticated user from a server function call.
  * The current request is available inside TanStack Start server function handlers.
  *
@@ -56,44 +97,7 @@ export async function requireAuth(): Promise<AuthResult> {
     return { ok: false, error: "No request context." };
   }
 
-  // Extract the Supabase access token from the request cookies/headers
-  const authHeader = request.headers.get("authorization") ?? "";
-  const cookieHeader = request.headers.get("cookie") ?? "";
-
-  // Try to get the access token from the cookie (Supabase stores it as sb-<ref>-auth-token)
-  let accessToken: string | null = null;
-
-  // Check Authorization header first
-  if (authHeader.startsWith("Bearer ")) {
-    accessToken = authHeader.slice(7);
-  }
-
-  // Parse cookies for sb access token
-  if (!accessToken && cookieHeader) {
-    const cookies = cookieHeader.split(";").map((c) => c.trim());
-    for (const c of cookies) {
-      // Supabase stores tokens in cookies like "sb-<ref>-auth-token=..."
-      if (c.includes("-auth-token=") || c.includes("-auth-token.")) {
-        const val = c.split("=").slice(1).join("=");
-        // The cookie value might be URL-encoded JSON or a JWT
-        try {
-          const decoded = decodeURIComponent(val);
-          const parsed = JSON.parse(decoded);
-          if (parsed?.access_token) {
-            accessToken = parsed.access_token;
-            break;
-          }
-        } catch {
-          // Might be a plain JWT
-          if (val.split(".").length === 3) {
-            accessToken = val;
-            break;
-          }
-        }
-      }
-    }
-  }
-
+  const accessToken = extractAccessToken(request);
   if (!accessToken) {
     return { ok: false, error: "Authentication required." };
   }
@@ -136,6 +140,67 @@ export async function requireAuth(): Promise<AuthResult> {
       role: roleRow.role,
       schoolId: roleRow.school_id ?? metaSchoolId,
       campusId: (roleRow as any).campus_id ?? null,
+    },
+  };
+}
+
+export type VerifiedAuthUser = {
+  id: string;
+  email: string;
+  email_confirmed_at: string | null;
+  user_metadata: Record<string, unknown> | null;
+};
+
+export type VerifiedAuthResult =
+  | { ok: true; user: VerifiedAuthUser }
+  | { ok: false; error: string };
+
+/**
+ * Verifies the caller's Supabase Auth session and that their email has been
+ * confirmed, WITHOUT requiring an existing user_roles row. Used by the parent
+ * signup completion path, which runs before the parent role has been created.
+ *
+ * Unlike requireAuth(), this does NOT fetch user_roles — it returns only
+ * trusted Auth user info (id, email, email_confirmed_at, user_metadata).
+ * The access token is extracted from the same `spl-auth-token` cookie /
+ * Authorization header mechanism used by requireAuth().
+ */
+export async function requireVerifiedAuthUser(): Promise<VerifiedAuthResult> {
+  let request: Request | null = null;
+  try {
+    const { getRequest } = await import("@tanstack/react-start/server");
+    request = (getRequest() as Request | null) ?? null;
+  } catch {
+    return { ok: false, error: "Server context unavailable." };
+  }
+
+  if (!request) {
+    return { ok: false, error: "No request context." };
+  }
+
+  const accessToken = extractAccessToken(request);
+  if (!accessToken) {
+    return { ok: false, error: "Authentication required." };
+  }
+
+  const sb = svcClient();
+  const { data: userData, error: userError } = await sb.auth.getUser(accessToken);
+  if (userError || !userData?.user) {
+    return { ok: false, error: "Invalid or expired session." };
+  }
+
+  const user = userData.user;
+  if (!user.email_confirmed_at) {
+    return { ok: false, error: "Email not verified." };
+  }
+
+  return {
+    ok: true,
+    user: {
+      id: user.id,
+      email: user.email ?? "",
+      email_confirmed_at: user.email_confirmed_at,
+      user_metadata: user.user_metadata ?? null,
     },
   };
 }

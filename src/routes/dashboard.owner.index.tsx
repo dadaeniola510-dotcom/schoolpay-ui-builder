@@ -28,13 +28,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { titleCaseName } from "@/lib/dashboard-utils";
-import { sendPrincipalInviteServer } from "@/lib/invite.server";
+import { createStaffInvitationServer } from "@/lib/staff-invitation.server";
 import { setPrincipalFeeAccessServer } from "@/lib/owner-settings.server";
 import { assignCampusToStaffServer } from "@/lib/campus.server";
 import { PaymentAccountSection } from "@/components/owner/PaymentAccountSection";
 import { PaymentMethodsSection } from "@/components/owner/PaymentMethodsSection";
 import {
-  generateInviteCode,
   inviteLinkFor,
   useCampuses,
   useSchool,
@@ -122,27 +121,23 @@ function OwnerIndex() {
     }
 
     setSending(true);
-    const code = generateInviteCode("principal");
-    const link = inviteLinkFor(code, schoolId);
-    setInviteCode(code);
-
     try {
-      const result = await sendPrincipalInviteServer({
+      const result = await createStaffInvitationServer({
         data: {
-          principalName: newName.trim(),
-          principalEmail: newEmail.trim(),
-          schoolId,
-          inviteLink: link,
+          email: newEmail.trim(),
+          fullName: newName.trim(),
+          role: "principal",
           campusId: newCampusId || null,
         },
       });
       if (result.ok) {
-        toast.success("Invite email sent to " + newEmail.trim() + ". Share the link below as a backup.");
+        setInviteCode(result.inviteCode);
+        toast.success("Invite link generated. Share it with the new principal.");
       } else {
         toast.error(result.error);
       }
     } catch (err: any) {
-      toast.error(err?.message ?? "Failed to send invite email. The invite link below still works.");
+      toast.error(err?.message ?? "Failed to create invitation.");
     }
     setSending(false);
   }

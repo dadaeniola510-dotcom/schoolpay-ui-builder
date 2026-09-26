@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
@@ -22,8 +22,9 @@ export const Route = createFileRoute("/parent-signup")({
 function ParentSignUpPage() {
   const navigate = useNavigate();
   const { signUpParent } = useAuth();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const search = useSearch({ strict: false }) as { name?: string; email?: string };
+  const [name, setName] = useState(search.name ?? "");
+  const [email, setEmail] = useState(search.email ?? "");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +43,11 @@ function ParentSignUpPage() {
     const res = await signUpParent(name.trim(), email.trim(), password);
     setBusy(false);
     if (!res.ok) return setError(res.error);
-    navigate({ to: "/parent" });
+    if (res.needsVerification) {
+      navigate({ to: "/verify-email", search: { email: email.trim(), name: name.trim() } });
+    } else {
+      navigate({ to: "/parent" });
+    }
   }
 
   return (

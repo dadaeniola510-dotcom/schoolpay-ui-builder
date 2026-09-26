@@ -21,8 +21,9 @@ import {
 } from "react";
 
 import { getSupabase, isSupabaseConfigured } from "./supabase";
-import { acceptInviteServer, completePrincipalInviteServer } from "./invite.server";
-import { signUpParentServer } from "./student.server";
+import { completePrincipalInviteServer } from "./invite.server";
+import { completeParentSignupServer } from "./student.server";
+import { completeStaffInviteServer } from "./staff-invitation.server";
 import { isStudentId, syntheticEmailFor } from "./student-utils";
 import type { Role } from "./app-state";
 
@@ -37,7 +38,7 @@ export type AuthSession = {
 
 type AuthResult =
   | { ok: true; role: Role }
-  | { ok: false; error: string };
+  | { ok: false; error: string; needsVerification?: boolean };
 
 type AuthContextValue = {
   session: AuthSession;
@@ -48,14 +49,15 @@ type AuthContextValue = {
     name: string,
     email: string,
     password: string,
-  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+  ) => Promise<{ ok: true; needsVerification: boolean } | { ok: false; error: string }>;
+  resendVerification: (email: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  refreshSession: () => Promise<void>;
   signUpWithInvite: (
     name: string,
     email: string,
     password: string,
-    role: Role,
-    schoolId: string | null,
-  ) => Promise<AuthResult>;
+    inviteCode: string,
+  ) => Promise<{ ok: true; needsVerification: boolean; role?: Role } | { ok: false; error: string }>;
   completeInviteWithSession: (password: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
 };
@@ -224,7 +226,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const { data, error } = await sb.auth.signInWithPassword({ email: authEmail, password });
-    if (error) return { ok: false, error: error.message };
+    if (error) {
+      const msg = (error.message ?? "").toLowerCase();
+      if (msg.includes("email not confirmed") || msg.includes("email_not_confirmed")) {
+        return { ok: false, error: "Please verify your email address before continuing.", needsVerification: true };
+      }
+      return { ok: false, error: error.message };
+    }
 
     const user = data.user;
     if (!user) return { ok: false, error: "Sign-in failed." };
@@ -254,24 +262,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signUpParent = useCallback(
-    async (name: string, email: string, password: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+    async (name: string, email: string, password: string): Promise<{ ok: true; needsVerification: boolean } | { ok: false; error: string }> => {
       const sb = getSupabase();
       if (!sb) return { ok: false, error: "Authentication is not configured." };
 
-      // Use server function: creates user auto-confirmed (no confirmation email),
-      // writes user_roles + profiles with service role (bypasses RLS).
-      const result = await signUpParentServer({
-        data: { name, email, password },
+      // Use Supabase Auth's native signUp — when email confirmation is
+      // enabled in the project settings, this creates an unconfirmed user
+      // and sends a verification OTP email.  No custom OTP system.
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: name, role: "parent" } },
+      });
+      if (error) {
+        const msg = (error.message ?? "").toLowerCase();
+        if (msg.includes("already") || msg.includes("registered"))
+          return { ok: false, error: "An account with this email already exists. Try signing in instead." };
+        return { ok: false, error: error.message };
+      }
+
+      // Email confirmation enabled → no session returned; user must verify OTP.
+      if (!data.session) {
+        return { ok: true, needsVerification: true };
+      }
+
+      // Email confirmation disabled → auto-confirmed; complete profile + roles.
+      // Sync the session token to the cookie so the server function can auth us.
+      syncAuthCookie(data.session?.access_token);
+      const result = await completeParentSignupServer({
+        data: { name },
       });
       if (!result.ok) return { ok: false, error: result.error };
-
-      // Sign in immediately — account is already confirmed
-      const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
-      if (signInError) return { ok: false, error: signInError.message };
-
-      const resolved = await resolveSessionCached(result.userId, email);
+      const resolved = await resolveSessionCached(data.user!.id, email);
       setSession(resolved);
-      return { ok: true };
+      return { ok: true, needsVerification: false };
     },
     [],
   );
@@ -281,33 +305,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: string,
       email: string,
       password: string,
-      role: Role,
-      schoolId: string | null,
-    ): Promise<AuthResult> => {
+      inviteCode: string,
+    ): Promise<{ ok: true; needsVerification: boolean; role?: Role } | { ok: false; error: string }> => {
       const sb = getSupabase();
       if (!sb) return { ok: false, error: "Authentication is not configured." };
-      if (!schoolId) return { ok: false, error: "Invalid invite — no school specified." };
 
-      // Use server function: creates user auto-confirmed (no email sent),
-      // writes user_roles + profiles with service role (bypasses RLS).
-      const result = await acceptInviteServer({
-        data: { name, email, password, role, schoolId },
+      // Use Supabase Auth's native signUp — when email confirmation is
+      // enabled, this creates an unconfirmed user and sends a verification
+      // OTP email.  The role/school/campus are NOT set here — they come from
+      // the invitation record on the server after OTP verification.
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: name, invite_code: inviteCode } },
+      });
+      if (error) {
+        const msg = (error.message ?? "").toLowerCase();
+        if (msg.includes("already") || msg.includes("registered"))
+          return { ok: false, error: "An account with this email already exists. Try signing in instead." };
+        return { ok: false, error: error.message };
+      }
+
+      // Email confirmation enabled → no session returned; user must verify OTP.
+      if (!data.session) {
+        return { ok: true, needsVerification: true };
+      }
+
+      // Email confirmation disabled → auto-confirmed; complete invitation.
+      syncAuthCookie(data.session?.access_token);
+      const result = await completeStaffInviteServer({
+        data: { inviteCode },
       });
       if (!result.ok) return { ok: false, error: result.error };
 
-      // Sign in with the newly created credentials
-      const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
-      if (signInError) return { ok: false, error: signInError.message };
-
-      const resolved = await resolveSessionCached(result.userId, email);
-      if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
-        const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
-        setSession(fallback);
-        return { ok: true, role };
-      }
+      const resolved = await resolveSessionCached(data.user!.id, email);
       setSession(resolved);
-      if (!resolved) return { ok: false, error: "Could not resolve your account." };
-      return { ok: true, role: resolved.role };
+      return { ok: true, needsVerification: false, role: result.role as Role };
     },
     [],
   );
@@ -354,6 +387,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  const resendVerification = useCallback(
+    async (email: string): Promise<{ ok: true } | { ok: false; error: string }> => {
+      const sb = getSupabase();
+      if (!sb) return { ok: false, error: "Authentication is not configured." };
+      let authEmail = email.trim();
+      if (isStudentId(authEmail)) {
+        authEmail = syntheticEmailFor(authEmail);
+      }
+      const { error } = await sb.auth.resend({ type: "signup", email: authEmail });
+      if (error) {
+        const msg = (error.message ?? "").toLowerCase();
+        if (msg.includes("rate limit") || msg.includes("too many"))
+          return { ok: false, error: "Too many requests. Please wait a moment and try again." };
+        return { ok: false, error: "Could not resend the verification code. Please try again later." };
+      }
+      return { ok: true };
+    },
+    [],
+  );
+
+  const refreshSession = useCallback(async () => {
+    const sb = getSupabase();
+    if (!sb) return;
+    const { data } = await sb.auth.getSession();
+    const user = data.session?.user;
+    if (!user) return;
+    cachedSession = null;
+    cachedUserId = null;
+    const resolved = await resolveSessionCached(user.id, user.email ?? "", user.user_metadata);
+    setSession(resolved);
+  }, []);
+
   const signOut = useCallback(async () => {
     const sb = getSupabase();
     if (sb) await sb.auth.signOut();
@@ -363,7 +428,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ session, loading, signIn, signInStaff, signUpParent, signUpWithInvite, completeInviteWithSession, signOut }}>
+    <Ctx.Provider value={{ session, loading, signIn, signInStaff, signUpParent, signUpWithInvite, completeInviteWithSession, resendVerification, refreshSession, signOut }}>
       {children}
     </Ctx.Provider>
   );
