@@ -259,6 +259,65 @@ export const signUpParentServer = createServerFn({ method: "POST" })
   });
 
 /* ------------------------------------------------------------------ */
+/* Complete parent signup after email verification                    */
+/* ------------------------------------------------------------------ */
+
+export type CompleteParentSignupInput = {
+  userId: string;
+  name: string;
+  email: string;
+};
+
+export type CompleteParentSignupResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+/**
+ * Writes the parent role + profile after the user's email has been
+ * verified via Supabase Auth OTP (type "email").  The auth user is
+ * created by `supabase.auth.signUp()` on the client; this function
+ * only writes the application-level records that require the service
+ * role key (bypasses RLS).  The role is hardcoded to "parent" — the
+ * client cannot escalate.
+ */
+export const completeParentSignupServer = createServerFn({ method: "POST" })
+  .validator((input: CompleteParentSignupInput) => input)
+  .handler(async ({ data }): Promise<CompleteParentSignupResult> => {
+    const sb = svcClient();
+
+    // Assign parent role (UPDATE trigger-created rows, then INSERT if none)
+    const { data: updated } = await sb
+      .from("user_roles")
+      .update({ school_id: null })
+      .eq("user_id", data.userId)
+      .eq("role", "parent")
+      .select();
+    if (!updated || updated.length === 0) {
+      await sb.from("user_roles").insert({
+        user_id: data.userId,
+        role: "parent",
+        school_id: null,
+      });
+    }
+
+    // Upsert profile
+    const { error: profileError } = await sb
+      .from("profiles")
+      .upsert(
+        { id: data.userId, full_name: data.name, email: data.email },
+        { onConflict: "id" },
+      );
+    if (profileError) {
+      await sb
+        .from("profiles")
+        .update({ full_name: data.name })
+        .eq("id", data.userId);
+    }
+
+    return { ok: true };
+  });
+
+/* ------------------------------------------------------------------ */
 /* Link pupil to parent (service role, bypasses RLS)                  */
 /* ------------------------------------------------------------------ */
 

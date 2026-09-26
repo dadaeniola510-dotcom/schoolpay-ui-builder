@@ -5,6 +5,7 @@ import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
 import { PublicShell } from "@/components/layout/PublicShell";
 import { roleDashboard } from "@/lib/app-state";
 import { useAuth } from "@/lib/auth-context";
+import { getSupabase } from "@/lib/supabase";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -29,22 +30,39 @@ export const Route = createFileRoute("/login")({
 
 function LoginPage() {
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+  const { signIn, resendVerification } = useAuth();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendMsg, setResendMsg] = useState<string | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setNeedsVerification(false);
+    setResendMsg(null);
     if (!identifier.trim()) return setError("Enter your email or Student ID.");
     if (!password) return setError("Enter your password.");
     setBusy(true);
     const res = await signIn(identifier, password);
     setBusy(false);
-    if (!res.ok) return setError(res.error);
+    if (!res.ok) {
+      setError(res.error);
+      if (res.needsVerification) setNeedsVerification(true);
+      return;
+    }
     navigate({ to: roleDashboard(res.role) });
+  }
+
+  async function handleResend() {
+    setResendBusy(true);
+    setResendMsg(null);
+    const res = await resendVerification(identifier.trim());
+    setResendBusy(false);
+    setResendMsg(res.ok ? "Verification code sent. Check your email." : res.error);
   }
 
   return (
@@ -104,6 +122,22 @@ function LoginPage() {
           </div>
 
           {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}
+
+          {needsVerification ? (
+            <div className="mt-4 rounded-xl border border-border bg-secondary/40 p-4">
+              {resendMsg ? (
+                <p className="mb-2 text-xs text-foreground">{resendMsg}</p>
+              ) : null}
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={resendBusy}
+                className="text-sm font-medium text-foreground underline disabled:opacity-50"
+              >
+                {resendBusy ? "Sending…" : "Resend verification code"}
+              </button>
+            </div>
+          ) : null}
 
           <button
             type="submit"
