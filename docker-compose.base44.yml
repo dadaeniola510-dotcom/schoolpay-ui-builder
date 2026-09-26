@@ -9,6 +9,7 @@ services:
       - "3000:8080"
     command: sh -c "bun install --frozen-lockfile && bun run dev --host 0.0.0.0"
     env_file:
+      - ./.env.base44-defaults
       - /run/base44/app.env
     environment:
       - BASE44_PUBLIC_HOST_SUFFIX=${BASE44_PUBLIC_HOST_SUFFIX}
