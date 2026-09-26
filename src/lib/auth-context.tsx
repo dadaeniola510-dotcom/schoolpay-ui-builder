@@ -21,8 +21,9 @@ import {
 } from "react";
 
 import { getSupabase, isSupabaseConfigured } from "./supabase";
-import { acceptInviteServer, completePrincipalInviteServer } from "./invite.server";
+import { completePrincipalInviteServer } from "./invite.server";
 import { completeParentSignupServer } from "./student.server";
+import { completeStaffInviteServer } from "./staff-invitation.server";
 import { isStudentId, syntheticEmailFor } from "./student-utils";
 import type { Role } from "./app-state";
 
@@ -55,9 +56,8 @@ type AuthContextValue = {
     name: string,
     email: string,
     password: string,
-    role: Role,
-    schoolId: string | null,
-  ) => Promise<AuthResult>;
+    inviteCode: string,
+  ) => Promise<{ ok: true; needsVerification: boolean; role?: Role } | { ok: false; error: string }>;
   completeInviteWithSession: (password: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
 };
@@ -305,33 +305,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       name: string,
       email: string,
       password: string,
-      role: Role,
-      schoolId: string | null,
-    ): Promise<AuthResult> => {
+      inviteCode: string,
+    ): Promise<{ ok: true; needsVerification: boolean; role?: Role } | { ok: false; error: string }> => {
       const sb = getSupabase();
       if (!sb) return { ok: false, error: "Authentication is not configured." };
-      if (!schoolId) return { ok: false, error: "Invalid invite — no school specified." };
 
-      // Use server function: creates user auto-confirmed (no email sent),
-      // writes user_roles + profiles with service role (bypasses RLS).
-      const result = await acceptInviteServer({
-        data: { name, email, password, role, schoolId },
+      // Use Supabase Auth's native signUp — when email confirmation is
+      // enabled, this creates an unconfirmed user and sends a verification
+      // OTP email.  The role/school/campus are NOT set here — they come from
+      // the invitation record on the server after OTP verification.
+      const { data, error } = await sb.auth.signUp({
+        email,
+        password,
+        options: { data: { full_name: name, invite_code: inviteCode } },
+      });
+      if (error) {
+        const msg = (error.message ?? "").toLowerCase();
+        if (msg.includes("already") || msg.includes("registered"))
+          return { ok: false, error: "An account with this email already exists. Try signing in instead." };
+        return { ok: false, error: error.message };
+      }
+
+      // Email confirmation enabled → no session returned; user must verify OTP.
+      if (!data.session) {
+        return { ok: true, needsVerification: true };
+      }
+
+      // Email confirmation disabled → auto-confirmed; complete invitation.
+      syncAuthCookie(data.session?.access_token);
+      const result = await completeStaffInviteServer({
+        data: { inviteCode },
       });
       if (!result.ok) return { ok: false, error: result.error };
 
-      // Sign in with the newly created credentials
-      const { error: signInError } = await sb.auth.signInWithPassword({ email, password });
-      if (signInError) return { ok: false, error: signInError.message };
-
-      const resolved = await resolveSessionCached(result.userId, email);
-      if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
-        const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
-        setSession(fallback);
-        return { ok: true, role };
-      }
+      const resolved = await resolveSessionCached(data.user!.id, email);
       setSession(resolved);
-      if (!resolved) return { ok: false, error: "Could not resolve your account." };
-      return { ok: true, role: resolved.role };
+      return { ok: true, needsVerification: false, role: result.role as Role };
     },
     [],
   );

@@ -27,6 +27,7 @@ import { Route as StudentRouteImport } from './routes/student'
 import { Route as TeacherRouteImport } from './routes/teacher'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as VerifyStaffRouteImport } from './routes/verify-staff'
 import { Route as WaitingRoomRouteImport } from './routes/waiting-room'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminApprovalsRouteImport } from './routes/admin.approvals'
@@ -193,6 +194,11 @@ const TermsRoute = TermsRouteImport.update({
 const VerifyEmailRoute = VerifyEmailRouteImport.update({
   id: '/verify-email',
   path: '/verify-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VerifyStaffRoute = VerifyStaffRouteImport.update({
+  id: '/verify-staff',
+  path: '/verify-staff',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WaitingRoomRoute = WaitingRoomRouteImport.update({
@@ -605,6 +611,7 @@ export interface FileRoutesByFullPath {
   '/teacher': typeof TeacherRouteWithChildren
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/verify-staff': typeof VerifyStaffRoute
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
@@ -696,6 +703,7 @@ export interface FileRoutesByTo {
   '/staff-login': typeof StaffLoginRoute
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/verify-staff': typeof VerifyStaffRoute
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
@@ -793,6 +801,7 @@ export interface FileRoutesById {
   '/teacher': typeof TeacherRouteWithChildren
   '/terms': typeof TermsRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/verify-staff': typeof VerifyStaffRoute
   '/waiting-room': typeof WaitingRoomRoute
   '/admin/approvals': typeof AdminApprovalsRoute
   '/admin/audit': typeof AdminAuditRoute
@@ -892,6 +901,7 @@ export interface FileRouteTypes {
     | '/teacher'
     | '/terms'
     | '/verify-email'
+    | '/verify-staff'
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
@@ -983,6 +993,7 @@ export interface FileRouteTypes {
     | '/staff-login'
     | '/terms'
     | '/verify-email'
+    | '/verify-staff'
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
@@ -1079,6 +1090,7 @@ export interface FileRouteTypes {
     | '/teacher'
     | '/terms'
     | '/verify-email'
+    | '/verify-staff'
     | '/waiting-room'
     | '/admin/approvals'
     | '/admin/audit'
@@ -1177,6 +1189,7 @@ export interface RootRouteChildren {
   TeacherRoute: typeof TeacherRouteWithChildren
   TermsRoute: typeof TermsRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
+  VerifyStaffRoute: typeof VerifyStaffRoute
   WaitingRoomRoute: typeof WaitingRoomRoute
   DashboardOwnerRoute: typeof DashboardOwnerRouteWithChildren
   DashboardSuperAdminRoute: typeof DashboardSuperAdminRoute
@@ -1310,6 +1323,13 @@ declare module '@tanstack/react-router' {
       path: '/verify-email'
       fullPath: '/verify-email'
       preLoaderRoute: typeof VerifyEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/verify-staff': {
+      id: '/verify-staff'
+      path: '/verify-staff'
+      fullPath: '/verify-staff'
+      preLoaderRoute: typeof VerifyStaffRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/waiting-room': {
@@ -2092,6 +2112,7 @@ const rootRouteChildren: RootRouteChildren = {
   TeacherRoute: TeacherRouteWithChildren,
   TermsRoute: TermsRoute,
   VerifyEmailRoute: VerifyEmailRoute,
+  VerifyStaffRoute: VerifyStaffRoute,
   WaitingRoomRoute: WaitingRoomRoute,
   DashboardOwnerRoute: DashboardOwnerRouteWithChildren,
   DashboardSuperAdminRoute: DashboardSuperAdminRoute,

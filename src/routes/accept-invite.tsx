@@ -7,12 +7,9 @@ import { PublicShell } from "@/components/layout/PublicShell";
 import { Button } from "@/components/ui/button";
 import { roleDashboard, type Role } from "@/lib/app-state";
 import { useAuth } from "@/lib/auth-context";
-import { getSupabase } from "@/lib/supabase";
-import { roleFromInviteCode, useSchool } from "@/lib/supabase-data";
+import { validateInviteCodeServer } from "@/lib/staff-invitation.server";
 
 export const Route = createFileRoute("/accept-invite")({
-  // Parse invite + school params. Preserve all other params (e.g. Supabase's
-  // PKCE "code" param that gets appended to the redirect URL).
   validateSearch: (search: Record<string, unknown>) => ({
     ...search,
     invite: typeof search["invite"] === "string" ? search["invite"] : undefined,
@@ -30,10 +27,11 @@ export const Route = createFileRoute("/accept-invite")({
   component: AcceptInvitePage,
 });
 
-type InviteSession = {
-  name: string;
+type Invitation = {
+  email: string;
+  fullName: string;
   role: Role;
-  schoolId: string;
+  schoolName: string;
 };
 
 function roleLabel(r: Role): string {
@@ -45,104 +43,96 @@ function roleLabel(r: Role): string {
 
 function AcceptInvitePage() {
   const navigate = useNavigate();
-  const { signUpWithInvite, completeInviteWithSession, loading: authLoading } = useAuth();
+  const { signUpWithInvite, loading: authLoading } = useAuth();
   const search = useSearch({ strict: false }) as { invite?: string; school?: string };
 
-  const [inviteSession, setInviteSession] = useState<InviteSession | null>(null);
-  const [checkingSession, setCheckingSession] = useState(true);
-
-  // Manual-link flow state
+  const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [lookingUp, setLookingUp] = useState(true);
+  const [lookupError, setLookupError] = useState<string | null>(null);
   const [code, setCode] = useState(search.invite ?? "");
-  const [submitted, setSubmitted] = useState(false);
+
+  // Sign-up form state
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Check for an existing session — this happens when the principal clicks
-  // the invite email link and Supabase verifies the invite + establishes a
-  // session (detectSessionInUrl: true on the Supabase client).
+  // Auto-lookup the invite code on mount if it's in the URL.
   useEffect(() => {
     if (authLoading) return;
-    const sb = getSupabase();
-    if (!sb) {
-      setCheckingSession(false);
-      return;
+    const initialCode = (search.invite ?? "").trim();
+    if (initialCode) {
+      lookupInvite(initialCode);
+    } else {
+      setLookingUp(false);
     }
-    sb.auth.getUser().then(({ data }) => {
-      const meta = data.user?.user_metadata;
-      if (data.user && meta?.["invited_via"] === "principal_invite" && meta?.["school_id"]) {
-        setInviteSession({
-          name: (meta["full_name"] as string) ?? "",
-          role: "principal",
-          schoolId: meta["school_id"] as string,
-        });
-      }
-      setCheckingSession(false);
+  }, [authLoading, search.invite]);
+
+  async function lookupInvite(rawCode: string) {
+    setLookingUp(true);
+    setLookupError(null);
+    const result = await validateInviteCodeServer({
+      data: { inviteCode: rawCode.trim().toUpperCase() },
     });
-  }, [authLoading]);
+    if (!result.ok) {
+      setLookupError(result.error);
+      setInvitation(null);
+      setLookingUp(false);
+      return;
+    }
+    setInvitation({
+      email: result.email,
+      fullName: result.fullName,
+      role: result.role,
+      schoolName: result.schoolName,
+    });
+    setName(result.fullName);
+    setLookingUp(false);
+  }
 
-  const lookup = code.trim().toUpperCase();
-  const role = roleFromInviteCode(lookup);
-  const schoolId = search.school ?? inviteSession?.schoolId ?? null;
-  const { data: school } = useSchool(schoolId);
-  const schoolName = school?.name ?? "Your school";
-
-  function handleLookup() {
-    setError(null);
-    if (!lookup) {
-      setError("Enter your invite code.");
+  function handleLookup(e: React.FormEvent) {
+    e.preventDefault();
+    const c = code.trim();
+    if (!c) {
+      setLookupError("Enter your invite code.");
       return;
     }
-    const r = roleFromInviteCode(lookup);
-    if (!r) {
-      setError(
-        "Invalid invite code. Teacher codes start with TCH, finance with FIN, principal with PRN.",
-      );
-      setSubmitted(false);
-      return;
-    }
-    if (!schoolId) {
-      setError("This invite link is missing a school. Ask your school for a fresh invite link.");
-      setSubmitted(false);
-      return;
-    }
-    setSubmitted(true);
+    lookupInvite(c);
   }
 
   async function handleAccept(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (!invitation) return setError("Invalid invitation. Ask for a fresh invite link.");
     if (!name.trim()) return setError("Enter your full name.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
-      return setError("Enter a valid email address.");
-    if (password.length < 8) return setError("Use at least 8 characters.");
-    if (password !== confirm) return setError("Passwords do not match.");
-    if (!role || !schoolId) return setError("Invalid invite. Ask for a fresh invite link.");
-
-    setBusy(true);
-    const res = await signUpWithInvite(name.trim(), email.trim(), password, role, schoolId);
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    navigate({ to: roleDashboard(res.role) });
-  }
-
-  async function handleSetPassword(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
     if (password.length < 8) return setError("Use at least 8 characters.");
     if (password !== confirm) return setError("Passwords do not match.");
 
     setBusy(true);
-    const res = await completeInviteWithSession(password);
+    const res = await signUpWithInvite(
+      name.trim(),
+      invitation.email,
+      password,
+      code.trim().toUpperCase(),
+    );
     setBusy(false);
+
     if (!res.ok) return setError(res.error);
-    navigate({ to: roleDashboard(res.role) });
+
+    if (res.needsVerification) {
+      navigate({
+        to: "/verify-staff",
+        search: { email: invitation.email, code: code.trim().toUpperCase(), name: name.trim() },
+      });
+    } else {
+      navigate({ to: roleDashboard((res.role ?? "teacher") as Role) });
+    }
   }
 
-  if (checkingSession || authLoading) {
+  // Loading state
+  if (lookingUp || authLoading) {
     return (
       <PublicShell>
         <section className="mx-auto flex w-full max-w-md flex-col items-center px-5 py-20 sm:px-8">
@@ -153,84 +143,22 @@ function AcceptInvitePage() {
     );
   }
 
-  // Email-invite flow: user arrived with a session from clicking the email link
-  if (inviteSession) {
+  // Code entry (no code in URL, or lookup failed and needs manual entry)
+  if (!invitation) {
     return (
       <PublicShell>
         <section className="mx-auto flex w-full max-w-md flex-col px-5 py-20 sm:px-8">
           <VerifiedBadge size={44} title="" />
           <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-            Set your password
+            Accept your invite
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Welcome, {inviteSession.name}. Set a password to activate your Principal account.
+            Enter the invite code your school gave you to create your account.
           </p>
+
           <form
             className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft"
-            onSubmit={handleSetPassword}
-          >
-            <div className="rounded-xl border border-border bg-secondary/40 px-4 py-3 text-sm">
-              <p className="font-medium text-foreground">{inviteSession.name}</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                You're joining as{" "}
-                <span className="font-medium text-foreground">{roleLabel(inviteSession.role)}</span>
-                .
-              </p>
-            </div>
-
-            <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="sp-password">
-              Password
-            </label>
-            <input
-              id="sp-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
-              className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
-            />
-
-            <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="sp-confirm">
-              Confirm password
-            </label>
-            <input
-              id="sp-confirm"
-              type="password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              placeholder="Re-enter password"
-              className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
-            />
-
-            {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}
-            <Button type="submit" className="mt-7 w-full" disabled={busy}>
-              {busy ? "Activating account…" : "Set password & continue"}
-            </Button>
-          </form>
-        </section>
-      </PublicShell>
-    );
-  }
-
-  // Manual-link flow: no session — use invite code to sign up
-  return (
-    <PublicShell>
-      <section className="mx-auto flex w-full max-w-md flex-col px-5 py-20 sm:px-8">
-        <VerifiedBadge size={44} title="" />
-        <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-          Accept your invite
-        </h1>
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          Enter the invite code your school gave you to create your account.
-        </p>
-
-        {!submitted || !role || !schoolId ? (
-          <form
-            className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft"
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleLookup();
-            }}
+            onSubmit={handleLookup}
           >
             <label className="block text-sm font-medium text-foreground" htmlFor="invite-code">
               Invite code
@@ -242,7 +170,7 @@ function AcceptInvitePage() {
               placeholder="e.g. TCH-4H9K-22XQ"
               className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
             />
-            {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
+            {lookupError ? <p className="mt-2 text-xs text-destructive">{lookupError}</p> : null}
             <Button type="submit" className="mt-6 w-full">
               Look up invite
             </Button>
@@ -250,72 +178,92 @@ function AcceptInvitePage() {
               Have a link with the code? It fills in automatically.
             </p>
           </form>
-        ) : (
-          <form
-            className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft"
-            onSubmit={handleAccept}
-          >
-            <div className="rounded-xl border border-border bg-secondary/40 px-4 py-3 text-sm">
-              <p className="font-medium text-foreground">{schoolName}</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                You're joining as{" "}
-                <span className="font-medium text-foreground">{roleLabel(role)}</span>.
-              </p>
-            </div>
+        </section>
+      </PublicShell>
+    );
+  }
 
-            <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="ai-name">
-              Full name
-            </label>
-            <input
-              id="ai-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Your full name"
-              className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
-            />
+  // Invitation found — show sign-up form
+  return (
+    <PublicShell>
+      <section className="mx-auto flex w-full max-w-md flex-col px-5 py-20 sm:px-8">
+        <VerifiedBadge size={44} title="" />
+        <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+          Accept your invite
+        </h1>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          Set a password to activate your {roleLabel(invitation.role)} account.
+        </p>
 
-            <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="ai-email">
-              Email address
-            </label>
-            <input
-              id="ai-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@school.edu.ng"
-              className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
-            />
+        <form
+          className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft"
+          onSubmit={handleAccept}
+        >
+          <div className="rounded-xl border border-border bg-secondary/40 px-4 py-3 text-sm">
+            <p className="font-medium text-foreground">{invitation.schoolName}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              You're joining as{" "}
+              <span className="font-medium text-foreground">{roleLabel(invitation.role)}</span>.
+            </p>
+          </div>
 
-            <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="ai-password">
-              Password
-            </label>
-            <input
-              id="ai-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
-              className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
-            />
+          <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="ai-name">
+            Full name
+          </label>
+          <input
+            id="ai-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your full name"
+            className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+          />
 
-            <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="ai-confirm">
-              Confirm password
-            </label>
-            <input
-              id="ai-confirm"
-              type="password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              placeholder="Re-enter password"
-              className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
-            />
+          <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="ai-email">
+            Email address
+          </label>
+          <input
+            id="ai-email"
+            type="email"
+            value={invitation.email}
+            readOnly
+            className="mt-2 w-full rounded-xl border border-input bg-secondary/40 px-3.5 py-2.5 text-sm text-muted-foreground outline-none"
+          />
+          <p className="mt-1 text-xs text-muted-foreground">
+            This email was set by your school and cannot be changed.
+          </p>
 
-            {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}
-            <Button type="submit" className="mt-7 w-full" disabled={busy}>
-              {busy ? "Creating account…" : "Create account & continue"}
-            </Button>
-          </form>
-        )}
+          <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="ai-password">
+            Password
+          </label>
+          <input
+            id="ai-password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="At least 8 characters"
+            className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+          />
+
+          <label className="mt-5 block text-sm font-medium text-foreground" htmlFor="ai-confirm">
+            Confirm password
+          </label>
+          <input
+            id="ai-confirm"
+            type="password"
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            placeholder="Re-enter password"
+            className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+          />
+
+          {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}
+          <Button type="submit" className="mt-7 w-full" disabled={busy}>
+            {busy ? "Creating account…" : "Create account & continue"}
+          </Button>
+          <p className="mt-3 text-center text-xs text-muted-foreground">
+            You'll receive an 8-digit verification code by email.
+          </p>
+        </form>
       </section>
     </PublicShell>
   );
