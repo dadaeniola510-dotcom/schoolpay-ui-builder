@@ -113,6 +113,7 @@ function OwnerIndex() {
   const [replaceCampusId, setReplaceCampusId] = useState<string>("");
   const [newName, setNewName] = useState("");
   const [newEmail, setNewEmail] = useState("");
+  const [newPhone, setNewPhone] = useState("");
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -167,6 +168,7 @@ function OwnerIndex() {
           fullName: newName.trim(),
           role: "principal",
           campusId: replaceCampusId || null,
+          phone: newPhone.trim() || null,
         },
       });
       if (result.ok) {
@@ -306,6 +308,10 @@ function OwnerIndex() {
                         <Label htmlFor="np-email">Principal's email</Label>
                         <Input id="np-email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="name@school.edu.ng" />
                       </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="np-phone">Principal's phone (optional)</Label>
+                        <Input id="np-phone" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="e.g. 0803 123 4567" />
+                      </div>
                       {inviteCode && schoolId ? (
                         <div className="rounded-lg border border-hairline bg-secondary/40 p-3 text-sm">
                           <p className="font-medium">Invite link generated:</p>
@@ -330,7 +336,7 @@ function OwnerIndex() {
                       ) : null}
                     </div>
                     <DialogFooter>
-                      <Button variant="outline" onClick={() => { setReplaceOpen(false); setInviteCode(null); setReplaceCampusId(""); }} disabled={sending}>Close</Button>
+                      <Button variant="outline" onClick={() => { setReplaceOpen(false); setInviteCode(null); setReplaceCampusId(""); setNewPhone(""); }} disabled={sending}>Close</Button>
                       <Button onClick={createPrincipalInvite} disabled={sending || !replaceCampusId || !newName.trim() || !newEmail.trim()}>
                         {sending ? "Sending invite…" : "Send invitation"}
                       </Button>
@@ -417,7 +423,7 @@ function OwnerIndex() {
                   </div>
                 </div>
                 <div className="ml-auto">
-                  <Dialog open={replaceOpen} onOpenChange={(o) => { setReplaceOpen(o); if (!o) { setInviteCode(null); setNewName(""); setNewEmail(""); setReplaceCampusId(""); } }}>
+                  <Dialog open={replaceOpen} onOpenChange={(o) => { setReplaceOpen(o); if (!o) { setInviteCode(null); setNewName(""); setNewEmail(""); setNewPhone(""); setReplaceCampusId(""); } }}>
                     <DialogTrigger asChild>
                       <Button variant="destructive" size="sm">
                         <UserRoundX className="size-4" /> {(staff ?? []).some((s) => s.role === "principal") ? "Replace Principal" : "Assign Principal"}
@@ -439,6 +445,10 @@ function OwnerIndex() {
                         <div className="space-y-1.5">
                           <Label htmlFor="np-email">New principal's email</Label>
                           <Input id="np-email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="name@school.edu.ng" />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="np-phone-sc">Principal's phone (optional)</Label>
+                          <Input id="np-phone-sc" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="e.g. 0803 123 4567" />
                         </div>
                         {inviteCode && schoolId ? (
                           <div className="rounded-lg border border-hairline bg-secondary/40 p-3 text-sm">
@@ -470,7 +480,7 @@ function OwnerIndex() {
                           if (!newName.trim()) { toast.error("Enter the new principal's full name."); return; }
                           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail.trim())) { toast.error("Enter a valid email."); return; }
                           setSending(true);
-                          const result = await createStaffInvitationServer({ data: { email: newEmail.trim(), fullName: newName.trim(), role: "principal", campusId: null } });
+                          const result = await createStaffInvitationServer({ data: { email: newEmail.trim(), fullName: newName.trim(), role: "principal", campusId: null, phone: newPhone.trim() || null } });
                           setSending(false);
                           if (result.ok) { setInviteCode(result.inviteCode); toast.success("Invite link generated."); }
                           else toast.error(result.error);

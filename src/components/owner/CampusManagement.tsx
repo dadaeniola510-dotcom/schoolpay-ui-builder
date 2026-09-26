@@ -43,6 +43,7 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
   const [address, setAddress] = useState("");
   const [principalName, setPrincipalName] = useState("");
   const [principalEmail, setPrincipalEmail] = useState("");
+  const [principalPhone, setPrincipalPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [archivingId, setArchivingId] = useState<string | null>(null);
 
@@ -74,6 +75,7 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
           fullName: principalName.trim(),
           role: "principal",
           campusId: campus.id,
+          phone: principalPhone.trim() || null,
         },
       });
       if (inviteResult.ok) {
@@ -95,6 +97,7 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
     setAddress("");
     setPrincipalName("");
     setPrincipalEmail("");
+    setPrincipalPhone("");
     setSaving(false);
     setAddOpen(false);
     reload();
@@ -197,6 +200,15 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
                         value={principalEmail}
                         onChange={(e) => setPrincipalEmail(e.target.value)}
                         placeholder="name@school.edu.ng"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="principal-phone">Principal phone (optional)</Label>
+                      <Input
+                        id="principal-phone"
+                        value={principalPhone}
+                        onChange={(e) => setPrincipalPhone(e.target.value)}
+                        placeholder="e.g. 0803 123 4567"
                       />
                     </div>
                     <p className="text-xs text-muted-foreground">

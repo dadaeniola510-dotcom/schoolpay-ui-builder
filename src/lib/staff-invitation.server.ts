@@ -66,6 +66,7 @@ export type CreateStaffInvitationInput = {
   fullName: string;
   role: StaffRole;
   campusId?: string | null;
+  phone?: string | null;
 };
 
 export type CreateStaffInvitationResult =
@@ -154,6 +155,7 @@ export const createStaffInvitationServer = createServerFn({ method: "POST" })
       status: "pending",
       created_by: auth.user.userId,
       expires_at: new Date(Date.now() + INVITE_EXPIRY_MS).toISOString(),
+      phone: data.phone?.trim() || null,
     });
 
     if (insertError) {
@@ -418,16 +420,25 @@ export const completeStaffInviteServer = createServerFn({ method: "POST" })
     }
 
     // Upsert profile (service role bypasses RLS).
+    const profileData: Record<string, unknown> = {
+      id: userId,
+      full_name: fullName,
+      email: auth.user.email,
+      school_id: schoolId,
+    };
+    // Apply phone from the invitation if provided.
+    const phone = invite.phone;
+    if (phone) profileData["phone"] = phone;
+
     const { error: profileError } = await sb
       .from("profiles")
-      .upsert(
-        { id: userId, full_name: fullName, email: auth.user.email, school_id: schoolId },
-        { onConflict: "id" },
-      );
+      .upsert(profileData, { onConflict: "id" });
     if (profileError) {
+      const updateData: Record<string, unknown> = { full_name: fullName, school_id: schoolId };
+      if (phone) updateData["phone"] = phone;
       await sb
         .from("profiles")
-        .update({ full_name: fullName, school_id: schoolId })
+        .update(updateData)
         .eq("id", userId);
     }
 
