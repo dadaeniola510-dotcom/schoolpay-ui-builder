@@ -22,8 +22,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth-context";
-import { useSchool, useSchoolPayments, useSchoolPupils, useClasses, useInvoices } from "@/lib/supabase-data";
+import { useSchool, useSchoolPayments, useSchoolPupils, useClasses, useInvoices, useCampuses } from "@/lib/supabase-data";
 import { koboToNaira } from "@/lib/dashboard-utils";
+import { CampusSwitcher, filterByCampus, type CampusSelection } from "@/components/owner/CampusSwitcher";
+import { useState } from "react";
 
 export const Route = createFileRoute("/dashboard/owner/reports")({
   component: OwnerReports,
@@ -45,14 +47,39 @@ function OwnerReports() {
   const { data: pupils } = useSchoolPupils(schoolId);
   const { data: classes } = useClasses(schoolId);
   const { data: invoices } = useInvoices(schoolId);
+  const { data: campuses } = useCampuses(schoolId);
+  const [campusSel, setCampusSel] = useState<CampusSelection>("all");
 
-  const paymentList = payments ?? [];
-  const pupilList = pupils ?? [];
-  const classList = classes ?? [];
-  const invoiceList = invoices ?? [];
+  // ── Campus filtering ──────────────────────────────────────────────
+  // Classes have a direct campus_id column.
+  const campusClasses = filterByCampus(classes ?? [], campusSel);
 
-  // Revenue by month from payments
-  const collectionByMonth = paymentList
+  // Pupils have a direct campus_id column.
+  const campusPupils = filterByCampus(pupils ?? [], campusSel);
+  const campusPupilIds = new Set(campusPupils.map((p) => p.id));
+
+  // Payments scope via pupil → campus_id.  Subscription payments (no
+  // pupil_id) are excluded from campus-specific views.
+  const pupilCampusMap = new Map<string, string>();
+  for (const p of pupils ?? []) {
+    if (p.campus_id) pupilCampusMap.set(p.id, p.campus_id);
+  }
+  const campusPayments = (payments ?? []).filter((p) => {
+    if (campusSel === "all") return true;
+    if (!p.pupil_id) return false;
+    return pupilCampusMap.get(p.pupil_id) === campusSel;
+  });
+
+  // Invoices scope via pupil → campus_id.
+  const campusInvoices = (invoices ?? []).filter((i) => {
+    if (campusSel === "all") return true;
+    if (!i.pupil_id) return false;
+    return pupilCampusMap.get(i.pupil_id) === campusSel;
+  });
+
+  // ── Reports ──────────────────────────────────────────────────────
+  // Revenue by month from campus-filtered payments
+  const collectionByMonth = campusPayments
     .filter((p) => p.status === "success" && p.paid_at)
     .reduce<Record<string, number>>((acc, p) => {
       const month = new Date(p.paid_at!).toLocaleDateString("en-GB", { month: "short" });
@@ -61,29 +88,44 @@ function OwnerReports() {
     }, {});
   const chartData = Object.entries(collectionByMonth).map(([month, collected]) => ({ month, collected }));
 
-  // Collection by class from invoices
-  const classNameById = new Map(classList.map((c) => [c.id, c.name]));
-  const collectionByClass = classList.map((c) => {
-    const classInvoices = invoiceList.filter((i) => i.pupil_id && pupilList.some((p) => p.id === i.pupil_id && p.class_id === c.id));
+  // Collection by class — uses campus-filtered classes + pupils + invoices
+  const classNameById = new Map(campusClasses.map((c) => [c.id, c.name]));
+  const collectionByClass = campusClasses.map((c) => {
+    const classInvoices = campusInvoices.filter(
+      (i) => i.pupil_id && campusPupils.some((p) => p.id === i.pupil_id && p.class_id === c.id),
+    );
     const collected = classInvoices.reduce((s, i) => s + koboToNaira(i.paid_kobo), 0);
     const expected = classInvoices.reduce((s, i) => s + koboToNaira(i.total_kobo), 0);
-    const classPupils = pupilList.filter((p) => p.class_id === c.id).length;
+    const classPupils = campusPupils.filter((p) => p.class_id === c.id).length;
     return { className: c.name, pupils: classPupils, collected, expected };
   }).filter((c) => c.expected > 0 || c.collected > 0);
 
+  // Totals are computed from the COMBINED numerator and denominator — never
+  // by averaging campus percentages.
   const totalExpected = collectionByClass.reduce((s, c) => s + c.expected, 0);
   const totalCollected = collectionByClass.reduce((s, c) => s + c.collected, 0);
+
+  const campusLabel = campusSel === "all" ? "All Campuses" : campuses?.find((c) => c.id === campusSel)?.name ?? "Campus";
 
   return (
     <div>
       <PageHeader
         title="Reports"
-        description={`Fee collection for ${school?.name ?? "your school"}. Read-only financial visibility.`}
+        description={`Fee collection for ${school?.name ?? "your school"} — ${campusLabel}.`}
+        actions={
+          campuses && campuses.length >= 2 ? (
+            <CampusSwitcher
+              campuses={campuses}
+              selected={campusSel}
+              onSelect={setCampusSel}
+            />
+          ) : undefined
+        }
       />
 
       {loading ? (
         <p className="py-8 text-sm text-muted-foreground">Loading report data…</p>
-      ) : paymentList.length === 0 && invoiceList.length === 0 ? (
+      ) : campusPayments.length === 0 && campusInvoices.length === 0 ? (
         <EmptyState
           icon={FileBarChart}
           title="No report data yet"

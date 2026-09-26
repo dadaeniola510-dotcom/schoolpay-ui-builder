@@ -916,3 +916,16 @@ CREATE INDEX IF NOT EXISTS idx_staff_invitations_school
 -- No SELECT/INSERT/UPDATE/DELETE policies for anon or authenticated.
 ALTER TABLE staff_invitations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON staff_invitations FROM anon, authenticated;
+
+-- =============================================================================
+-- Migration 0027: One Active Principal Per Campus
+--
+-- Enforces ONE active Principal per campus via a partial unique index on
+-- user_roles. School-wide principals (campus_id IS NULL) are excluded.
+-- Replacement is handled by clearing the old principal's campus_id before
+-- inserting the new one (in completeStaffInviteServer).
+-- =============================================================================
+
+CREATE UNIQUE INDEX IF NOT EXISTS one_active_principal_per_campus
+  ON user_roles (campus_id)
+  WHERE role = 'principal' AND campus_id IS NOT NULL;
