@@ -22,6 +22,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
 import { requireAuth, requireVerifiedAuthUser } from "./auth-guard.server";
+import { sendStaffInvitationEmail } from "./invitation-email.server";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -114,6 +115,47 @@ export const createStaffInvitationServer = createServerFn({ method: "POST" })
     if (insertError) {
       return { ok: false, error: insertError.message };
     }
+
+    // ── Send the invitation email via Resend API ──────────────────────
+    // The invitation record is created, but the email MUST succeed for us
+    // to report success.  A failed email is surfaced as an error so the UI
+    // never shows "Invite link generated" when no email was actually sent.
+    const { data: schoolRow } = await sb
+      .from("schools")
+      .select("name")
+      .eq("id", schoolId)
+      .maybeSingle();
+
+    const emailResult = await sendStaffInvitationEmail({
+      recipientEmail: email,
+      recipientName: data.fullName.trim(),
+      role: data.role,
+      schoolName: schoolRow?.name ?? "your school",
+      inviteCode: code,
+      schoolId,
+    });
+
+    if (!emailResult.ok) {
+      // The invitation record exists (can be retried / link shared manually)
+      // but we report failure so the user knows no email was sent.
+      console.error(
+        "[staff-invitation] Invitation created for",
+        email,
+        "but email failed:",
+        emailResult.error,
+      );
+      return {
+        ok: false,
+        error: `Invitation created but email was NOT sent: ${emailResult.error}`,
+      };
+    }
+
+    console.log(
+      "[staff-invitation] Invitation created + email sent to",
+      email,
+      "(Resend id:",
+      emailResult.messageId + ")",
+    );
 
     return { ok: true, inviteCode: code };
   });
