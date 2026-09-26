@@ -7,6 +7,7 @@ import {
   FileQuestion,
   LayoutDashboard,
   Menu,
+  Settings,
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -29,6 +30,7 @@ const nav = [
   { to: "/student/exams", label: "Exams", icon: ClipboardList },
   { to: "/student/calculator", label: "Calculator", icon: Calculator },
   { to: "/student/ai-assistant", label: "AI Study Assistant", icon: Bot },
+  { to: "/student/settings", label: "Settings", icon: Settings },
 ] as const;
 
 function NavList({ onNavigate }: { onNavigate?: (() => void) | undefined }) {

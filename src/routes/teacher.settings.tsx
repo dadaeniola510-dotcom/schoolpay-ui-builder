@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
+import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
 
 export const Route = createFileRoute("/teacher/settings")({
   head: () => ({
@@ -119,6 +120,18 @@ function SettingsPage() {
             </Button>
             <span className="text-xs text-slate-muted">Minimum 8 characters.</span>
           </div>
+        </div>
+      </Panel>
+      <Panel title="Danger zone" className="mt-6 border-destructive/30">
+        <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium text-ink-navy">Delete account</p>
+            <p className="mt-1 max-w-md text-xs text-slate-muted">
+              Permanently removes your teacher login and personal data. Class records, pupil data,
+              and scores stay with the school. This action cannot be undone.
+            </p>
+          </div>
+          <DeleteAccountDialog triggerLabel="Delete my account" accountLabel="your teacher" />
         </div>
       </Panel>
     </>
