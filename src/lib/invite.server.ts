@@ -166,75 +166,8 @@ export const acceptInviteServer = createServerFn({ method: "POST" })
     return { ok: true, userId: user.id };
   });
 
-/* ------------------------------------------------------------------ */
-/* Complete principal invite (set password + write role/profile)       */
-/* ------------------------------------------------------------------ */
-
-export type CompletePrincipalInviteInput = {
-  userId: string;
-  password: string;
-  name: string;
-  email: string;
-  schoolId: string;
-};
-
-export type CompletePrincipalInviteResult =
-  | { ok: true }
-  | { ok: false; error: string };
-
-/**
- * Completes a principal invite that was started via `inviteUserByEmail`.
- * Sets the password and writes user_roles + profiles using the service
- * role key, bypassing RLS — so the principal shows up on the owner
- * dashboard immediately after acceptance.
- */
-export const completePrincipalInviteServer = createServerFn({ method: "POST" })
-  .validator((input: CompletePrincipalInviteInput) => input)
-  .handler(async ({ data }): Promise<CompletePrincipalInviteResult> => {
-    const sb = svcClient();
-
-    // Set the user's password
-    const { error: pwdError } = await sb.auth.admin.updateUserById(
-      data.userId,
-      { password: data.password },
-    );
-    if (pwdError) return { ok: false, error: pwdError.message };
-
-    // Read campus_id from the invited user's metadata (set during invite)
-    const { data: invitedUser } = await sb.auth.admin.getUserById(data.userId);
-    const campusId = invitedUser?.user?.user_metadata?.["campus_id"] ?? null;
-
-    // A database trigger auto-creates a user_roles row (with school_id=null)
-    // when the user was invited. UPDATE it with the correct school_id and
-    // campus_id; if no row exists, INSERT one.
-    const { data: updated } = await sb
-      .from("user_roles")
-      .update({ school_id: data.schoolId, campus_id: campusId })
-      .eq("user_id", data.userId)
-      .eq("role", "principal")
-      .select();
-    if (!updated || updated.length === 0) {
-      await sb.from("user_roles").insert({
-        user_id: data.userId,
-        role: "principal",
-        school_id: data.schoolId,
-        campus_id: campusId,
-      });
-    }
-
-    // Upsert profile
-    const { error: profileError } = await sb
-      .from("profiles")
-      .upsert(
-        { id: data.userId, full_name: data.name, email: data.email, school_id: data.schoolId },
-        { onConflict: "id" },
-      );
-    if (profileError) {
-      await sb
-        .from("profiles")
-        .update({ full_name: data.name, school_id: data.schoolId })
-        .eq("id", data.userId);
-    }
-
-    return { ok: true };
-  });
+// NOTE: The legacy completePrincipalInviteServer flow (Supabase
+// inviteUserByEmail → set-password) has been removed.  All staff
+// invitations now use the staff_invitations table + completeStaffInviteServer
+// flow, which validates identity from the Supabase Auth session and applies
+// the role from the invitation record server-side.

@@ -97,6 +97,22 @@ export const createStaffInvitationServer = createServerFn({ method: "POST" })
     }
 
     const sb = svcClient();
+
+    // Validate that the supplied campusId belongs to the caller's school.
+    // Never trust a client-provided campusId — a crafted request could
+    // otherwise scope a staff member to another school's campus.
+    if (data.campusId) {
+      const { data: campus, error: campusError } = await sb
+        .from("campuses")
+        .select("id")
+        .eq("id", data.campusId)
+        .eq("school_id", schoolId)
+        .maybeSingle();
+      if (campusError || !campus) {
+        return { ok: false, error: "The selected campus does not belong to your school." };
+      }
+    }
+
     const dbRole = toDbRole(data.role);
     const code = generateInviteCode(data.role);
 
@@ -307,7 +323,25 @@ export const completeStaffInviteServer = createServerFn({ method: "POST" })
       return { ok: false, error: "This account is already associated with a different role." };
     }
 
-    // 6. Apply the role from the INVITATION record — never from the browser
+    // 6. Atomically claim the invitation (conditional on pending status).
+    //    This prevents replay / concurrent redemption at the DB operation
+    //    level — only one request can transition status from "pending" to
+    //    "used".  If 0 rows are affected, another request already claimed it.
+    const { data: claimed, error: claimError } = await sb
+      .from("staff_invitations")
+      .update({
+        status: "used",
+        used_at: new Date().toISOString(),
+        used_by: userId,
+      })
+      .eq("id", invite.id)
+      .eq("status", "pending")
+      .select("id");
+    if (claimError || !claimed || claimed.length === 0) {
+      return { ok: false, error: "This invitation has already been used." };
+    }
+
+    // 7. Apply the role from the INVITATION record — never from the browser
     //    or user_metadata.  School ID and campus ID also come from the
     //    invitation.
     const dbRole = invite.role; // already in DB format
@@ -344,16 +378,6 @@ export const completeStaffInviteServer = createServerFn({ method: "POST" })
         .update({ full_name: fullName, school_id: schoolId })
         .eq("id", userId);
     }
-
-    // 7. Mark invitation as used — prevents replay.
-    await sb
-      .from("staff_invitations")
-      .update({
-        status: "used",
-        used_at: new Date().toISOString(),
-        used_by: userId,
-      })
-      .eq("id", invite.id);
 
     return { ok: true, role: fromDbRole(dbRole) };
   });
