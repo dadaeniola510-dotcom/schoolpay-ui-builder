@@ -23,6 +23,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { useSchool } from "@/lib/supabase-data";
 import { createPaystackSubaccount } from "@/lib/paystack.server";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
 
 export const Route = createFileRoute("/principal/settings")({
   head: () => ({
@@ -210,6 +211,17 @@ function SettingsPage() {
               </Button>
             </div>
           )}
+        </SectionCard>
+
+        <SectionCard title="Log out" description="Sign out of your principal account." className="lg:col-span-2">
+          <p className="text-sm text-muted-foreground">
+            You will need to sign in again to access this dashboard.
+          </p>
+          <LogoutButton
+            redirectPath="/login"
+            label="Log out"
+            className="mt-3 justify-start rounded-lg border border-hairline bg-secondary/40 px-4 py-2.5 font-medium text-foreground hover:bg-secondary"
+          />
         </SectionCard>
 
         <SectionCard title="Danger zone" description="Deleting your account removes access to this dashboard permanently." className="lg:col-span-2 border-destructive/30">

@@ -84,7 +84,7 @@ function PrincipalLayout() {
             </div>
             <LogoutButton
               redirectPath="/login"
-              className="text-navy-foreground/70 hover:bg-sidebar-accent/60 hover:text-navy-foreground"
+              className="justify-start rounded-lg border border-sidebar-border/60 bg-sidebar-accent/30 px-3 font-medium text-navy-foreground hover:bg-sidebar-accent/60"
             />
           </div>
         }
