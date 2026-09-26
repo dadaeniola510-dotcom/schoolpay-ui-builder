@@ -73,16 +73,23 @@ export const deleteAccountServer = createServerFn({ method: "POST" }).handler(
       }
     }
 
-    // 3. Audit log (while we still have context)
-    if (schoolId) {
-      await sb.from("audit_log").insert({
+    // 3. Audit log (while we still have context — the auth user still exists
+    //    so the actor FK is satisfied). The actor column has ON DELETE SET NULL,
+    //    so it becomes NULL when the auth user is deleted at step 8; the userId
+    //    is also stored in meta.deleted_user_id to preserve the audit trail.
+    //    A logging failure must NOT block or abort the deletion.
+    {
+      const { error: auditErr } = await sb.from("audit_log").insert({
         actor: userId,
         school_id: schoolId,
         action: "account_deleted",
         entity: "user",
         entity_id: userId,
-        meta: { role },
+        meta: { role, deleted_user_id: userId },
       });
+      if (auditErr) {
+        console.error("[deleteAccount] audit_log insert failed:", auditErr.message);
+      }
     }
 
     // 4. Preserve school data: NULL out personal references on pupils
