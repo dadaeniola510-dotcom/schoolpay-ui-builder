@@ -26,6 +26,7 @@ import { RoleGuard } from "@/components/dashboard/RoleGuard";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
 import { SubscriptionBanner } from "@/components/dashboard/SubscriptionBanner";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
 import { useAuth } from "@/lib/auth-context";
 import { useSchool } from "@/lib/supabase-data";
 
@@ -73,12 +74,18 @@ function PrincipalLayout() {
         roleLabel="Principal"
         nav={visibleNav}
         footer={
-          <div className="flex items-center gap-2.5">
-            <VerifiedBadge size={30} tone="gold" />
-            <div className="leading-tight">
-              <div className="text-sm font-medium">{session?.name ?? "Principal"}</div>
-              <div className="text-[11px] text-navy-foreground/60">{school?.name ?? "School"}</div>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2.5">
+              <VerifiedBadge size={30} tone="gold" />
+              <div className="leading-tight">
+                <div className="text-sm font-medium">{session?.name ?? "Principal"}</div>
+                <div className="text-[11px] text-navy-foreground/60">{school?.name ?? "School"}</div>
+              </div>
             </div>
+            <LogoutButton
+              redirectPath="/login"
+              className="text-navy-foreground/70 hover:bg-sidebar-accent/60 hover:text-navy-foreground"
+            />
           </div>
         }
       >

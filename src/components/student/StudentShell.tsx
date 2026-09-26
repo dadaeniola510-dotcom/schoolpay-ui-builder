@@ -16,6 +16,7 @@ import {
   SchoolBrandMark,
   PoweredByFooter,
 } from "@/components/brand/BrandingScope";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
 import { useSchoolBranding } from "@/lib/branding-hooks";
 import { useStudent } from "@/components/student/context";
 import { cn } from "@/lib/utils";
@@ -84,6 +85,10 @@ function SidebarBody({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
             {pupil?.admission_no ?? "—"}
           </p>
         </div>
+        <LogoutButton
+          redirectPath="/login"
+          className="text-parchment/70 hover:bg-parchment/10 hover:text-parchment"
+        />
         <PoweredByFooter branding={branding} />
       </div>
     </div>

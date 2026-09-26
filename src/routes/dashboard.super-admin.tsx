@@ -14,6 +14,7 @@ import {
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeSuperAdmin";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
 import { useAuth } from "@/lib/auth-context";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
@@ -134,6 +135,10 @@ function SidebarBody({
             <p className="num text-[11px] text-sidebar-foreground/60">{session?.email ?? ""}</p>
           </div>
         </div>
+        <LogoutButton
+          redirectPath="/staff-login"
+          className="mt-3 text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+        />
       </div>
     </div>
   );

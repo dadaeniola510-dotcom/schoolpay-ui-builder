@@ -3,6 +3,7 @@ import { UserRoundPlus, FileBarChart, Settings, ListChecks, ShieldQuestion, Mess
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
 import { useApp } from "@/lib/app-state";
@@ -32,12 +33,18 @@ function FinanceLayout() {
         roleLabel="Finance Staff"
         nav={nav}
         footer={
-          <div className="flex items-center gap-2.5">
-            <VerifiedBadge size={26} tone="gold" />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-navy-foreground">{session?.name ?? "Finance Staff"}</p>
-              <p className="truncate text-xs text-navy-foreground/65">{school?.name ?? "School"}</p>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2.5">
+              <VerifiedBadge size={26} tone="gold" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-navy-foreground">{session?.name ?? "Finance Staff"}</p>
+                <p className="truncate text-xs text-navy-foreground/65">{school?.name ?? "School"}</p>
+              </div>
             </div>
+            <LogoutButton
+              redirectPath="/login"
+              className="text-navy-foreground/70 hover:bg-sidebar-accent/60 hover:text-navy-foreground"
+            />
           </div>
         }
       >

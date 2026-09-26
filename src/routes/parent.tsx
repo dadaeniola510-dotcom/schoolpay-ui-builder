@@ -19,6 +19,7 @@ import { useSchoolBranding } from "@/lib/branding-hooks";
 import { ParentProvider, useParent } from "@/components/parent/context";
 import { AddChildDialog } from "@/components/parent/add-child-dialog";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/parent")({
@@ -84,6 +85,10 @@ function ParentLayout() {
                   <Plus className="mr-2 h-4 w-4" /> Add another child
                 </Button>
               }
+            />
+            <LogoutButton
+              redirectPath="/login"
+              className="text-parchment/70 hover:bg-parchment/10 hover:text-parchment"
             />
             <PoweredByFooter branding={branding} />
           </div>

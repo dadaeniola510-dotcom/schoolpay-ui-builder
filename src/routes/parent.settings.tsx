@@ -16,6 +16,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { AddChildDialog } from "@/components/parent/add-child-dialog";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
 import { useAuth } from "@/lib/auth-context";
 import { useParent } from "@/components/parent/context";
 import { Reveal, SectionHeading, StatusPill } from "@/components/parent/primitives";
@@ -86,6 +87,19 @@ function SettingsPage() {
       </section>
 
       <Reveal>
+        <section className="space-y-4 rounded-2xl border border-slate/15 bg-white p-5 card-elevate">
+          <h3 className="font-display text-lg text-navy">Log out</h3>
+          <p className="text-sm text-slate">
+            Sign out of your parent account. You'll need to sign in again to access fees, reports and reminders.
+          </p>
+          <LogoutButton
+            redirectPath="/login"
+            className="justify-start rounded-xl border border-slate/30 bg-white px-5 text-navy hover:bg-slate/10"
+          />
+        </section>
+      </Reveal>
+
+      <Reveal delay={40}>
         <section className="space-y-4 rounded-2xl border border-slate/15 bg-white p-5 card-elevate">
           <SectionHeading
             title="Linked children"
