@@ -381,25 +381,46 @@ export const completeStaffInviteServer = createServerFn({ method: "POST" })
     const fullName = invite.full_name;
 
     // Phase 5 — Replace Principal workflow:
-    // When a new Principal accepts an invitation for a specific campus, any
-    // existing active Principal on that campus must be revoked (campus_id set
-    // to NULL).  This happens AFTER the invitation is claimed (step 6) and
-    // BEFORE the new role is applied (step 8), so the campus is never left
-    // without a Principal unless the new one has actually completed the flow.
-    // The old Principal's user account is NOT deleted — only their campus
-    // assignment is cleared.  School-wide principals (campus_id IS NULL) are
-    // NOT affected by this.
-    if (dbRole === "principal" && campusId) {
-      const { error: revokeErr } = await sb
-        .from("user_roles")
-        .update({ campus_id: null })
-        .eq("role", "principal")
-        .eq("campus_id", campusId)
-        .neq("user_id", userId);
-      if (revokeErr) {
-        console.error("[staff-invitation] Failed to revoke old principal:", revokeErr.message);
-        // Continue anyway — the unique index may block the insert, which
-        // will be caught below.  Don't fail the entire flow for the new user.
+    // When a new Principal accepts an invitation, any existing active
+    // Principal that would conflict must be revoked.  We DELETE the old
+    // Principal's user_roles row — we must NOT set campus_id = NULL, because
+    // the RLS policies (migration 0010) treat campus_id IS NULL as
+    // school-wide access, which would ESCALATE the old Principal from
+    // campus-restricted to school-wide.  Deleting the row removes their
+    // role, school_id, and campus_id association entirely.  Their Supabase
+    // Auth account and profile remain intact — only the school/role/campus
+    // authorization is removed.
+    //
+    // This happens AFTER the invitation is claimed (step 6) and BEFORE the
+    // new role is applied (step 8), so the campus is never left without a
+    // Principal unless the new one has actually completed the flow.
+    if (dbRole === "principal") {
+      if (campusId) {
+        // Multi-campus: revoke the old campus-specific Principal for this campus.
+        const { error: revokeErr } = await sb
+          .from("user_roles")
+          .delete()
+          .eq("role", "principal")
+          .eq("school_id", schoolId)
+          .eq("campus_id", campusId)
+          .neq("user_id", userId);
+        if (revokeErr) {
+          console.error("[staff-invitation] Failed to revoke old principal:", revokeErr.message);
+        }
+      } else {
+        // Single-campus / school-wide: revoke old school-wide Principals
+        // (campus_id IS NULL) for this school so they don't coexist with
+        // the new one.
+        const { error: revokeErr } = await sb
+          .from("user_roles")
+          .delete()
+          .eq("role", "principal")
+          .eq("school_id", schoolId)
+          .is("campus_id", null)
+          .neq("user_id", userId);
+        if (revokeErr) {
+          console.error("[staff-invitation] Failed to revoke old principal:", revokeErr.message);
+        }
       }
     }
 

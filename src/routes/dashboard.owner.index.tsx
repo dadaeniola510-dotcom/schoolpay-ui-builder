@@ -280,7 +280,8 @@ function OwnerIndex() {
                       <DialogDescription>
                         Generate a secure invitation for a new Principal. If the campus already has
                         an active Principal, they will retain access until the new Principal accepts
-                        the invitation. The old Principal's campus assignment is then revoked automatically.
+                        the invitation and completes verification. The old Principal's role is then
+                        revoked automatically — they lose all school access but their account is preserved.
                       </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3 py-2">
@@ -435,6 +436,7 @@ function OwnerIndex() {
                         <DialogDescription>
                           Generate a new Principal invite. If there's an existing principal, they will
                           retain access until the new one accepts the invitation and completes verification.
+                          The old Principal's role is then revoked — they lose all school access but their account is preserved.
                         </DialogDescription>
                       </DialogHeader>
                       <div className="space-y-3 py-2">

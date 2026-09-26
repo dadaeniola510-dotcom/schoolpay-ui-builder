@@ -922,10 +922,23 @@ REVOKE ALL ON staff_invitations FROM anon, authenticated;
 --
 -- Enforces ONE active Principal per campus via a partial unique index on
 -- user_roles. School-wide principals (campus_id IS NULL) are excluded.
--- Replacement is handled by clearing the old principal's campus_id before
--- inserting the new one (in completeStaffInviteServer).
+-- Replacement is handled by DELETING the old principal's user_roles row
+-- before inserting the new one (in completeStaffInviteServer). The old
+-- principal's Supabase Auth account and profile remain intact — only the
+-- role/school/campus authorization is removed.
 -- =============================================================================
 
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_principal_per_campus
   ON user_roles (campus_id)
   WHERE role = 'principal' AND campus_id IS NOT NULL;
+
+-- =============================================================================
+-- Migration 0028: Staff Invitation Phone Column
+--
+-- Adds an optional phone column to staff_invitations so the principal's
+-- phone (if provided during campus creation) is stored and later applied
+-- to the profile when the invitation is completed.
+-- =============================================================================
+
+ALTER TABLE staff_invitations
+  ADD COLUMN IF NOT EXISTS phone TEXT;

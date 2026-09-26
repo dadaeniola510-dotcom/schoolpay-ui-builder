@@ -6,9 +6,10 @@
 --
 -- The index prevents two user_roles rows with role='principal' from sharing
 -- the same non-null campus_id.  When replacing a principal, the old
--- principal's campus_id is set to NULL (in completeStaffInviteServer) BEFORE
+-- principal's user_roles row is DELETED (in completeStaffInviteServer) BEFORE
 -- the new principal's user_roles row is inserted, so the index never blocks
--- a legitimate replacement.
+-- a legitimate replacement.  The old principal's Supabase Auth account and
+-- profile remain intact — only the role/school/campus authorization is removed.
 --
 -- Idempotent.
 
