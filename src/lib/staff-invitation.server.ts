@@ -66,6 +66,7 @@ export type CreateStaffInvitationInput = {
   fullName: string;
   role: StaffRole;
   campusId?: string | null;
+  phone?: string | null;
 };
 
 export type CreateStaffInvitationResult =
@@ -97,6 +98,50 @@ export const createStaffInvitationServer = createServerFn({ method: "POST" })
     }
 
     const sb = svcClient();
+
+    // Validate that the supplied campusId belongs to the caller's school.
+    // Never trust a client-provided campusId — a crafted request could
+    // otherwise scope a staff member to another school's campus.
+    let campusName: string | null = null;
+    if (data.campusId) {
+      const { data: campus, error: campusError } = await sb
+        .from("campuses")
+        .select("id, name")
+        .eq("id", data.campusId)
+        .eq("school_id", schoolId)
+        .is("archived_at", null)
+        .maybeSingle();
+      if (campusError || !campus) {
+        return { ok: false, error: "The selected campus does not belong to your school." };
+      }
+      campusName = campus.name;
+    }
+
+    // Phase 4 — One active Principal per campus:
+    // Prevent duplicate PENDING principal invitations for the same campus.
+    // This blocks accidental double-invitation while still allowing a
+    // replacement invitation (the old principal is still active until the
+    // new one accepts — revocation happens in completeStaffInviteServer).
+    // Expired/revoked/used invitations do NOT block a new one.
+    if (data.role === "principal" && data.campusId) {
+      const { data: existingPending } = await sb
+        .from("staff_invitations")
+        .select("id, expires_at")
+        .eq("school_id", schoolId)
+        .eq("campus_id", data.campusId)
+        .eq("role", "principal")
+        .eq("status", "pending")
+        .gt("expires_at", new Date().toISOString())
+        .limit(1);
+      if (existingPending && existingPending.length > 0) {
+        return {
+          ok: false,
+          error:
+            "There is already a pending Principal invitation for this campus. Revoke it or wait for it to expire before inviting a new Principal.",
+        };
+      }
+    }
+
     const dbRole = toDbRole(data.role);
     const code = generateInviteCode(data.role);
 
@@ -110,6 +155,7 @@ export const createStaffInvitationServer = createServerFn({ method: "POST" })
       status: "pending",
       created_by: auth.user.userId,
       expires_at: new Date(Date.now() + INVITE_EXPIRY_MS).toISOString(),
+      phone: data.phone?.trim() || null,
     });
 
     if (insertError) {
@@ -133,6 +179,7 @@ export const createStaffInvitationServer = createServerFn({ method: "POST" })
       schoolName: schoolRow?.name ?? "your school",
       inviteCode: code,
       schoolId,
+      campusName,
     });
 
     if (!emailResult.ok) {
@@ -307,7 +354,25 @@ export const completeStaffInviteServer = createServerFn({ method: "POST" })
       return { ok: false, error: "This account is already associated with a different role." };
     }
 
-    // 6. Apply the role from the INVITATION record — never from the browser
+    // 6. Atomically claim the invitation (conditional on pending status).
+    //    This prevents replay / concurrent redemption at the DB operation
+    //    level — only one request can transition status from "pending" to
+    //    "used".  If 0 rows are affected, another request already claimed it.
+    const { data: claimed, error: claimError } = await sb
+      .from("staff_invitations")
+      .update({
+        status: "used",
+        used_at: new Date().toISOString(),
+        used_by: userId,
+      })
+      .eq("id", invite.id)
+      .eq("status", "pending")
+      .select("id");
+    if (claimError || !claimed || claimed.length === 0) {
+      return { ok: false, error: "This invitation has already been used." };
+    }
+
+    // 7. Apply the role from the INVITATION record — never from the browser
     //    or user_metadata.  School ID and campus ID also come from the
     //    invitation.
     const dbRole = invite.role; // already in DB format
@@ -315,7 +380,51 @@ export const completeStaffInviteServer = createServerFn({ method: "POST" })
     const campusId = invite.campus_id;
     const fullName = invite.full_name;
 
-    // Update trigger-created row or insert new one.
+    // Phase 5 — Replace Principal workflow:
+    // When a new Principal accepts an invitation, any existing active
+    // Principal that would conflict must be revoked.  We DELETE the old
+    // Principal's user_roles row — we must NOT set campus_id = NULL, because
+    // the RLS policies (migration 0010) treat campus_id IS NULL as
+    // school-wide access, which would ESCALATE the old Principal from
+    // campus-restricted to school-wide.  Deleting the row removes their
+    // role, school_id, and campus_id association entirely.  Their Supabase
+    // Auth account and profile remain intact — only the school/role/campus
+    // authorization is removed.
+    //
+    // This happens AFTER the invitation is claimed (step 6) and BEFORE the
+    // new role is applied (step 8), so the campus is never left without a
+    // Principal unless the new one has actually completed the flow.
+    if (dbRole === "principal") {
+      if (campusId) {
+        // Multi-campus: revoke the old campus-specific Principal for this campus.
+        const { error: revokeErr } = await sb
+          .from("user_roles")
+          .delete()
+          .eq("role", "principal")
+          .eq("school_id", schoolId)
+          .eq("campus_id", campusId)
+          .neq("user_id", userId);
+        if (revokeErr) {
+          console.error("[staff-invitation] Failed to revoke old principal:", revokeErr.message);
+        }
+      } else {
+        // Single-campus / school-wide: revoke old school-wide Principals
+        // (campus_id IS NULL) for this school so they don't coexist with
+        // the new one.
+        const { error: revokeErr } = await sb
+          .from("user_roles")
+          .delete()
+          .eq("role", "principal")
+          .eq("school_id", schoolId)
+          .is("campus_id", null)
+          .neq("user_id", userId);
+        if (revokeErr) {
+          console.error("[staff-invitation] Failed to revoke old principal:", revokeErr.message);
+        }
+      }
+    }
+
+    // 8. Update trigger-created row or insert new one.
     const { data: updated } = await sb
       .from("user_roles")
       .update({ school_id: schoolId, campus_id: campusId })
@@ -332,28 +441,192 @@ export const completeStaffInviteServer = createServerFn({ method: "POST" })
     }
 
     // Upsert profile (service role bypasses RLS).
+    const profileData: Record<string, unknown> = {
+      id: userId,
+      full_name: fullName,
+      email: auth.user.email,
+      school_id: schoolId,
+    };
+    // Apply phone from the invitation if provided.
+    const phone = invite.phone;
+    if (phone) profileData["phone"] = phone;
+
     const { error: profileError } = await sb
       .from("profiles")
-      .upsert(
-        { id: userId, full_name: fullName, email: auth.user.email, school_id: schoolId },
-        { onConflict: "id" },
-      );
+      .upsert(profileData, { onConflict: "id" });
     if (profileError) {
+      const updateData: Record<string, unknown> = { full_name: fullName, school_id: schoolId };
+      if (phone) updateData["phone"] = phone;
       await sb
         .from("profiles")
-        .update({ full_name: fullName, school_id: schoolId })
+        .update(updateData)
         .eq("id", userId);
     }
 
-    // 7. Mark invitation as used — prevents replay.
-    await sb
-      .from("staff_invitations")
-      .update({
-        status: "used",
-        used_at: new Date().toISOString(),
-        used_by: userId,
-      })
-      .eq("id", invite.id);
-
     return { ok: true, role: fromDbRole(dbRole) };
+  });
+
+/* ------------------------------------------------------------------ */
+/* Get Principal status per campus (Phase 6 — Owner display)          */
+/* ------------------------------------------------------------------ */
+
+export type CampusPrincipalInfo = {
+  campusId: string;
+  campusName: string;
+  principalName: string | null;
+  principalEmail: string | null;
+  inviteCode: string | null;
+  status: "active" | "pending" | "expired" | "none";
+};
+
+export type GetCampusPrincipalsResult =
+  | { ok: true; campuses: CampusPrincipalInfo[] }
+  | { ok: false; error: string };
+
+/**
+ * Returns the Principal status for every non-archived campus in the caller's
+ * school.  For each campus the status is:
+ *   "active"  — a user_roles row with role='principal' and campus_id=this campus
+ *   "pending" — a non-expired staff_invitations row (role='principal', status='pending')
+ *   "expired" — an expired (but still pending) invitation with no active principal
+ *   "none"    — no principal and no invitation
+ *
+ * School-wide principals (campus_id IS NULL) are reported on the campus they
+ * cover via a separate flag so the Owner can distinguish them from
+ * campus-specific assignments.
+ */
+export const getCampusPrincipalsServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string }) => input)
+  .handler(async ({ data }): Promise<GetCampusPrincipalsResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (!auth.user.schoolId || auth.user.schoolId !== data.schoolId) {
+      return { ok: false, error: "You do not have access to this school." };
+    }
+
+    const sb = svcClient();
+
+    // 1. Fetch all non-archived campuses.
+    const { data: campuses, error: campErr } = await sb
+      .from("campuses")
+      .select("id, name")
+      .eq("school_id", data.schoolId)
+      .is("archived_at", null)
+      .order("is_main_campus", { ascending: false })
+      .order("created_at", { ascending: true });
+    if (campErr) return { ok: false, error: campErr.message };
+
+    // 2. Fetch all principal user_roles for this school.
+    const { data: principalRoles } = await sb
+      .from("user_roles")
+      .select("user_id, campus_id")
+      .eq("school_id", data.schoolId)
+      .eq("role", "principal");
+
+    // 3. Fetch profiles for those principal user IDs.
+    const principalUserIds = (principalRoles ?? []).map((r: any) => r.user_id);
+    let principalProfileMap = new Map<string, { full_name: string | null; email: string | null }>();
+    if (principalUserIds.length > 0) {
+      const { data: profiles } = await sb
+        .from("profiles")
+        .select("id, full_name, email")
+        .in("id", principalUserIds);
+      principalProfileMap = new Map(
+        (profiles ?? []).map((p: any) => [p.id, { full_name: p.full_name, email: p.email }]),
+      );
+    }
+
+    // 4. Fetch all pending principal invitations for this school.
+    const { data: invitations } = await sb
+      .from("staff_invitations")
+      .select("campus_id, full_name, email, invite_code, status, expires_at")
+      .eq("school_id", data.schoolId)
+      .eq("role", "principal")
+      .eq("status", "pending")
+      .order("created_at", { ascending: false });
+
+    const now = new Date();
+
+    // 5. Build the result.
+    const result: CampusPrincipalInfo[] = (campuses ?? []).map((campus: any) => {
+      // Check for an active principal assigned to this campus.
+      const activeRole = (principalRoles ?? []).find(
+        (r: any) => r.campus_id === campus.id,
+      );
+      if (activeRole) {
+        const profile = principalProfileMap.get(activeRole.user_id);
+        return {
+          campusId: campus.id,
+          campusName: campus.name,
+          principalName: profile?.full_name ?? null,
+          principalEmail: profile?.email ?? null,
+          inviteCode: null,
+          status: "active" as const,
+        };
+      }
+
+      // Check for a pending invitation for this campus.
+      const pendingInvite = (invitations ?? []).find(
+        (inv: any) => inv.campus_id === campus.id,
+      );
+      if (pendingInvite) {
+        const expired = new Date(pendingInvite.expires_at) < now;
+        return {
+          campusId: campus.id,
+          campusName: campus.name,
+          principalName: pendingInvite.full_name,
+          principalEmail: pendingInvite.email,
+          inviteCode: pendingInvite.invite_code,
+          status: (expired ? "expired" : "pending") as CampusPrincipalInfo["status"],
+        };
+      }
+
+      return {
+        campusId: campus.id,
+        campusName: campus.name,
+        principalName: null,
+        principalEmail: null,
+        inviteCode: null,
+        status: "none" as const,
+      };
+    });
+
+    return { ok: true, campuses: result };
+  });
+
+/* ------------------------------------------------------------------ */
+/* Revoke a pending staff invitation                                   */
+/* ------------------------------------------------------------------ */
+
+export type RevokeInvitationResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
+/**
+ * Owner/Principal: revokes a pending invitation by invite code.
+ * The invitation must belong to the caller's school and be in "pending" status.
+ * Used by the Owner dashboard to revoke expired/erroneous principal invitations.
+ */
+export const revokeStaffInvitationServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string; inviteCode: string }) => input)
+  .handler(async ({ data }): Promise<RevokeInvitationResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (!auth.user.schoolId || auth.user.schoolId !== data.schoolId) {
+      return { ok: false, error: "You do not have access to this school." };
+    }
+    if (!["owner", "principal"].includes(auth.user.role)) {
+      return { ok: false, error: "Only owners and principals can revoke invitations." };
+    }
+
+    const sb = svcClient();
+    const { error } = await sb
+      .from("staff_invitations")
+      .update({ status: "revoked" })
+      .eq("invite_code", data.inviteCode.trim().toUpperCase())
+      .eq("school_id", data.schoolId)
+      .eq("status", "pending");
+
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
   });

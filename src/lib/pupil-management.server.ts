@@ -44,7 +44,7 @@ export const assignPupilClassServer = createServerFn({ method: "POST" })
     // Verify the pupil belongs to this school
     const { data: pupil, error: pupilErr } = await sb
       .from("pupils")
-      .select("school_id")
+      .select("school_id, campus_id")
       .eq("id", data.pupilId)
       .maybeSingle();
     if (pupilErr || !pupil) return { ok: false, error: "Pupil not found." };
@@ -52,22 +52,48 @@ export const assignPupilClassServer = createServerFn({ method: "POST" })
       return { ok: false, error: "Pupil does not belong to this school." };
     }
 
+    // Campus scoping: a campus-restricted principal can only manage pupils
+    // and classes on their own campus.
+    if (auth.user.role === "principal" && auth.user.campusId) {
+      if (pupil.campus_id && pupil.campus_id !== auth.user.campusId) {
+        return { ok: false, error: "You can only manage pupils in your campus." };
+      }
+    }
+
     // Verify the class belongs to this school (if assigning one)
+    let classCampusId: string | null = null;
     if (data.classId) {
       const { data: cls, error: clsErr } = await sb
         .from("classes")
-        .select("school_id")
+        .select("school_id, campus_id")
         .eq("id", data.classId)
         .maybeSingle();
       if (clsErr || !cls) return { ok: false, error: "Class not found." };
       if (cls.school_id !== data.schoolId) {
         return { ok: false, error: "Cannot assign a class from another school." };
       }
+      classCampusId = cls.campus_id;
+
+      // Campus scoping: a campus-restricted principal can only assign to
+      // classes on their own campus.
+      if (auth.user.role === "principal" && auth.user.campusId) {
+        if (classCampusId && classCampusId !== auth.user.campusId) {
+          return { ok: false, error: "You can only assign classes in your campus." };
+        }
+      }
+    }
+
+    // Update the pupil's class AND campus_id to match the class's campus.
+    // This ensures the pupil moves with their class — a pupil assigned to
+    // a Campus B class should be on Campus B.
+    const updates: Record<string, string | null> = { class_id: data.classId };
+    if (data.classId) {
+      updates["campus_id"] = classCampusId;
     }
 
     const { error: updateErr } = await sb
       .from("pupils")
-      .update({ class_id: data.classId })
+      .update(updates)
       .eq("id", data.pupilId)
       .eq("school_id", data.schoolId);
 
@@ -92,7 +118,7 @@ export const bulkAssignPupilClassServer = createServerFn({ method: "POST" })
     // Verify the class belongs to this school
     const { data: cls, error: clsErr } = await sb
       .from("classes")
-      .select("school_id")
+      .select("school_id, campus_id")
       .eq("id", data.classId)
       .maybeSingle();
     if (clsErr || !cls) return { ok: false, error: "Class not found." };
@@ -100,10 +126,19 @@ export const bulkAssignPupilClassServer = createServerFn({ method: "POST" })
       return { ok: false, error: "Cannot assign a class from another school." };
     }
 
-    // Update all pupils — school_id filter prevents cross-school access
+    // Campus scoping: a campus-restricted principal can only assign to
+    // classes on their own campus.
+    if (auth.user.role === "principal" && auth.user.campusId) {
+      if (cls.campus_id && cls.campus_id !== auth.user.campusId) {
+        return { ok: false, error: "You can only assign classes in your campus." };
+      }
+    }
+
+    // Update all pupils — school_id filter prevents cross-school access.
+    // Also update campus_id to match the class's campus.
     const { error: updateErr } = await sb
       .from("pupils")
-      .update({ class_id: data.classId })
+      .update({ class_id: data.classId, campus_id: cls.campus_id })
       .in("id", data.pupilIds)
       .eq("school_id", data.schoolId);
 

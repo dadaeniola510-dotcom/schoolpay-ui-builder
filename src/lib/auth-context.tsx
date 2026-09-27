@@ -21,7 +21,6 @@ import {
 } from "react";
 
 import { getSupabase, isSupabaseConfigured } from "./supabase";
-import { completePrincipalInviteServer } from "./invite.server";
 import { completeParentSignupServer } from "./student.server";
 import { completeStaffInviteServer } from "./staff-invitation.server";
 import { isStudentId, syntheticEmailFor } from "./student-utils";
@@ -58,7 +57,6 @@ type AuthContextValue = {
     password: string,
     inviteCode: string,
   ) => Promise<{ ok: true; needsVerification: boolean; role?: Role } | { ok: false; error: string }>;
-  completeInviteWithSession: (password: string) => Promise<AuthResult>;
   signOut: () => Promise<void>;
 };
 
@@ -345,48 +343,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const completeInviteWithSession = useCallback(
-    async (password: string): Promise<AuthResult> => {
-      const sb = getSupabase();
-      if (!sb) return { ok: false, error: "Authentication is not configured." };
-
-      const { data: userData } = await sb.auth.getUser();
-      const user = userData.user;
-      if (!user)
-        return { ok: false, error: "No active session. Please use the link from your invite email." };
-
-      const meta = user.user_metadata ?? {};
-      const role: Role = meta["role"] === "principal" ? "principal" : "parent";
-      const schoolId: string | null = meta["school_id"] ?? null;
-      const name: string = meta["full_name"] ?? user.email ?? "";
-
-      // Use server function: sets password + writes user_roles/profiles
-      // with service role key (bypasses RLS). This ensures the principal
-      // shows up on the owner dashboard immediately after acceptance.
-      const result = await completePrincipalInviteServer({
-        data: {
-          userId: user.id,
-          password,
-          name,
-          email: user.email ?? "",
-          schoolId: schoolId ?? "",
-        },
-      });
-      if (!result.ok) return { ok: false, error: result.error };
-
-      const resolved = await resolveSessionCached(user.id, user.email ?? "", user.user_metadata);
-      if (resolved && (!resolved.role || resolved.role === "parent") && role !== "parent") {
-        const fallback = { ...resolved, role, schoolId: schoolId ?? resolved.schoolId };
-        setSession(fallback);
-        return { ok: true, role };
-      }
-      setSession(resolved);
-      if (!resolved) return { ok: false, error: "Could not resolve your account." };
-      return { ok: true, role: resolved.role };
-    },
-    [],
-  );
-
   const resendVerification = useCallback(
     async (email: string): Promise<{ ok: true } | { ok: false; error: string }> => {
       const sb = getSupabase();
@@ -428,7 +384,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ session, loading, signIn, signInStaff, signUpParent, signUpWithInvite, completeInviteWithSession, resendVerification, refreshSession, signOut }}>
+    <Ctx.Provider value={{ session, loading, signIn, signInStaff, signUpParent, signUpWithInvite, resendVerification, refreshSession, signOut }}>
       {children}
     </Ctx.Provider>
   );

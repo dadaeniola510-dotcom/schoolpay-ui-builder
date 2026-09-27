@@ -23,6 +23,7 @@ import {
 import { useSchoolBranding } from "@/lib/branding-hooks";
 import { Toaster } from "@/components/ui/sonner";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
 import { useApp } from "@/lib/app-state";
 import { useAuth } from "@/lib/auth-context";
 import { useSchool, useTeacherFlags } from "@/lib/supabase-data";
@@ -141,6 +142,10 @@ function TeacherLayout() {
           <div className="border-t border-white/10 pt-4">
             <p className="text-sm text-parchment">{session?.name ?? "—"}</p>
             <p className="font-numeric mt-1 text-[11px] text-parchment/55">{session?.email ?? "—"}</p>
+            <LogoutButton
+              redirectPath="/login"
+              className="mt-3 text-parchment/70 hover:bg-white/10 hover:text-parchment"
+            />
           </div>
           <PoweredByFooter branding={branding} />
         </div>

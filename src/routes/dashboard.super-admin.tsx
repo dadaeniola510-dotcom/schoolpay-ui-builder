@@ -8,12 +8,16 @@ import {
   Menu,
   ScrollText,
   School,
+  Settings,
+  ShieldAlert,
   ShieldCheck,
   TrendingUp,
 } from "lucide-react";
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeSuperAdmin";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
+import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
 import { useAuth } from "@/lib/auth-context";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
@@ -57,6 +61,7 @@ const nav = [
   { key: "payments", label: "Subscriptions", icon: CreditCard },
   { key: "audit", label: "Audit Log", icon: ScrollText },
   { key: "library", label: "Shared Library", icon: BookOpen },
+  { key: "settings", label: "Settings", icon: Settings },
 ] as const;
 
 type NavKey = (typeof nav)[number]["key"] | "staff";
@@ -134,6 +139,58 @@ function SidebarBody({
             <p className="num text-[11px] text-sidebar-foreground/60">{session?.email ?? ""}</p>
           </div>
         </div>
+        <LogoutButton
+          redirectPath="/staff-login"
+          className="mt-3 text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+        />
+      </div>
+    </div>
+  );
+}
+
+function SettingsPanel() {
+  const { session } = useAuth();
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-6">
+      <div>
+        <h1 className="font-display text-2xl font-semibold">Account Settings</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">Your profile and account security.</p>
+      </div>
+
+      <div className="rounded-xl border border-border bg-card p-6">
+        <h2 className="font-display text-lg font-semibold">Profile</h2>
+        <dl className="mt-4 space-y-3 text-sm">
+          <div className="flex items-center justify-between border-b border-border pb-2.5">
+            <dt className="text-muted-foreground">Name</dt>
+            <dd className="font-medium">{session?.name ?? "—"}</dd>
+          </div>
+          <div className="flex items-center justify-between border-b border-border pb-2.5">
+            <dt className="text-muted-foreground">Email</dt>
+            <dd className="font-medium">{session?.email ?? "—"}</dd>
+          </div>
+          <div className="flex items-center justify-between">
+            <dt className="text-muted-foreground">Role</dt>
+            <dd className="font-medium capitalize">{session?.role ?? "—"}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6">
+        <h2 className="flex items-center gap-2 font-display text-lg font-semibold">
+          <ShieldAlert className="size-5 text-destructive" /> Danger zone
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Permanently removes your admin login and personal data. Platform records and school data
+          are preserved. This action cannot be undone.
+        </p>
+        <div className="mt-4">
+          <DeleteAccountDialog
+            redirectPath="/staff-login"
+            triggerLabel="Delete my account"
+            accountLabel="your admin"
+          />
+        </div>
       </div>
     </div>
   );
@@ -187,6 +244,7 @@ function SuperAdminDashboard() {
           {active === "library" && <SharedLibrary />}
           {active === "payments" && <SubscriptionPayments />}
           {active === "staff" && <ManageStaff />}
+          {active === "settings" && <SettingsPanel />}
         </main>
       </div>
       <Toaster />

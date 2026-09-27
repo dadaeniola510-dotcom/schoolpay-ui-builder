@@ -653,11 +653,31 @@ export const createExamServer = createServerFn({ method: "POST" })
     const active = await isSchoolActive(sb, data.schoolId);
     if (!active) return { ok: false, error: "School subscription is suspended." };
 
+    // Campus validation:
+    // - Campus-restricted principals can only create exams for their campus.
+    // - Validate that a provided campusId belongs to the school and is active.
+    let examCampusId = data.campusId;
+    if (user.role === "principal" && user.campusId) {
+      examCampusId = user.campusId; // force principal's campus
+    }
+    if (examCampusId) {
+      const { data: campus, error: campErr } = await sb
+        .from("campuses")
+        .select("id")
+        .eq("id", examCampusId)
+        .eq("school_id", data.schoolId)
+        .is("archived_at", null)
+        .maybeSingle();
+      if (campErr || !campus) {
+        return { ok: false, error: "Selected campus not found." };
+      }
+    }
+
     const { data: exam, error } = await sb
       .from("exams")
       .insert({
         school_id: data.schoolId,
-        campus_id: data.campusId,
+        campus_id: examCampusId,
         class_id: data.classId,
         subject_id: data.subjectId,
         term_id: data.termId,

@@ -1191,3 +1191,23 @@ export function useCampuses(schoolId: string | null) {
   }, [schoolId]);
 }
 
+/** Principal status per campus (server-side — staff_invitations is not client-readable). */
+export type CampusPrincipalInfo = {
+  campusId: string;
+  campusName: string;
+  principalName: string | null;
+  principalEmail: string | null;
+  inviteCode: string | null;
+  status: "active" | "pending" | "expired" | "none";
+};
+
+export function useCampusPrincipals(schoolId: string | null) {
+  return useAsync(async () => {
+    if (!schoolId) return [];
+    const { getCampusPrincipalsServer } = await import("./staff-invitation.server");
+    const result = await getCampusPrincipalsServer({ data: { schoolId } });
+    if (!result.ok) throw new Error(result.error);
+    return result.campuses as CampusPrincipalInfo[];
+  }, [schoolId]);
+}
+

@@ -19,6 +19,7 @@ export type SendInvitationEmailInput = {
   schoolName: string;
   inviteCode: string;
   schoolId: string;
+  campusName?: string | null;
 };
 
 export type SendInvitationEmailResult =
@@ -70,12 +71,17 @@ export async function sendStaffInvitationEmail(
     `/accept-invite?invite=${encodeURIComponent(input.inviteCode)}&school=${encodeURIComponent(input.schoolId)}`,
   );
 
+  const campusLine = input.campusName
+    ? ` You will be leading the <strong>${input.campusName}</strong> campus.`
+    : "";
+  const campusText = input.campusName ? ` You will be leading the ${input.campusName} campus.` : "";
+
   const subject = `You're invited to join ${input.schoolName} as ${roleLabel(input.role)} on SchoolPay Lite`;
 
   const textBody = [
     `Hello ${input.recipientName},`,
     ``,
-    `You have been invited to join ${input.schoolName} as a ${roleLabel(input.role)} on SchoolPay Lite.`,
+    `You have been invited to join ${input.schoolName} as a ${roleLabel(input.role)} on SchoolPay Lite.${campusText}`,
     ``,
     `Click the link below to accept your invitation and create your account:`,
     inviteLink,
@@ -90,7 +96,7 @@ export async function sendStaffInvitationEmail(
     `<html><body style="font-family:Inter,system-ui,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1a1a2e;">`,
     `<h2 style="color:#1a1a2e;">You're invited to join ${input.schoolName}</h2>`,
     `<p>Hello ${input.recipientName},</p>`,
-    `<p>You have been invited to join <strong>${input.schoolName}</strong> as a <strong>${roleLabel(input.role)}</strong> on SchoolPay Lite.</p>`,
+    `<p>You have been invited to join <strong>${input.schoolName}</strong> as a <strong>${roleLabel(input.role)}</strong> on SchoolPay Lite.${campusLine}</p>`,
     `<p style="margin:24px 0;">`,
     `  <a href="${inviteLink}" style="display:inline-block;background:#1a1a2e;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;">Accept Invitation</a>`,
     `</p>`,

@@ -9,20 +9,11 @@ import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/lib/auth-context";
 import { useSchool } from "@/lib/supabase-data";
 import { createPaystackSubaccount } from "@/lib/paystack.server";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
+import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
 
 export const Route = createFileRoute("/principal/settings")({
   head: () => ({
@@ -57,7 +48,6 @@ function SettingsPage() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [confirmSchoolName, setConfirmSchoolName] = useState("");
 
   // Settlement account state
   const [bankName, setBankName] = useState("");
@@ -97,8 +87,6 @@ function SettingsPage() {
 
   const passwordsMatch = next.length > 0 && next === confirm;
   const showMismatch = confirm.length > 0 && !passwordsMatch;
-  const canDelete = confirmSchoolName.trim() === (school?.name ?? "");
-
   function submitPassword() {
     if (!current || !next || !confirm) { toast.error("Fill in all password fields"); return; }
     if (!passwordsMatch) { toast.error("New password and confirmation do not match"); return; }
@@ -212,38 +200,29 @@ function SettingsPage() {
           )}
         </SectionCard>
 
-        <SectionCard title="Danger zone" description="Deleting your account removes access to this dashboard permanently." className="lg:col-span-2 border-destructive/30">
+        <SectionCard title="Log out" description="Sign out of your principal account." className="lg:col-span-2">
+          <p className="text-sm text-muted-foreground">
+            You will need to sign in again to access this dashboard.
+          </p>
+          <LogoutButton
+            redirectPath="/login"
+            label="Log out"
+            className="mt-3 justify-start rounded-lg border border-hairline bg-secondary/40 px-4 py-2.5 font-medium text-foreground hover:bg-secondary"
+          />
+        </SectionCard>
+
+        <SectionCard title="Danger zone" description="Account deletion is permanent and cannot be undone." className="lg:col-span-2 border-destructive/30">
           <div className="flex flex-col items-start justify-between gap-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center">
             <div className="flex items-start gap-3">
               <div className="rounded-full bg-destructive/10 p-2.5"><ShieldAlert className="size-4 text-destructive" /></div>
               <div>
                 <div className="text-sm font-medium">Delete account</div>
                 <p className="mt-1 max-w-md text-xs text-muted-foreground">
-                  This will permanently remove your principal account and access to {school?.name ?? "this school"}'s dashboard.
+                  Permanently removes your principal login and personal data. School records, pupil data, and financial records are preserved.
                 </p>
               </div>
             </div>
-            <AlertDialog onOpenChange={(open) => !open && setConfirmSchoolName("")}>
-              <AlertDialogTrigger asChild><Button variant="destructive" className="shrink-0">Delete account</Button></AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete your account?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Type the school name exactly, <span className="font-medium text-foreground">{school?.name ?? ""}</span>, to confirm.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <div className="space-y-1.5 py-1">
-                  <Label htmlFor="confirmSchool">School name</Label>
-                  <Input id="confirmSchool" value={confirmSchoolName} onChange={(e) => setConfirmSchoolName(e.target.value)} placeholder={school?.name ?? ""} />
-                </div>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction disabled={!canDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
-                    Permanently delete account
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <DeleteAccountDialog triggerLabel="Delete my account" accountLabel="your principal" />
           </div>
         </SectionCard>
       </div>

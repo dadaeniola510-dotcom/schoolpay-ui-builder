@@ -86,6 +86,7 @@ import { Route as StudentCalculatorRouteImport } from './routes/student.calculat
 import { Route as StudentExamsRouteImport } from './routes/student.exams'
 import { Route as StudentNotesRouteImport } from './routes/student.notes'
 import { Route as StudentPastQuestionsRouteImport } from './routes/student.past-questions'
+import { Route as StudentSettingsRouteImport } from './routes/student.settings'
 import { Route as TeacherIndexRouteImport } from './routes/teacher.index'
 import { Route as TeacherAttendanceRouteImport } from './routes/teacher.attendance'
 import { Route as TeacherCalendarRouteImport } from './routes/teacher.calendar'
@@ -102,6 +103,7 @@ import { Route as DashboardOwnerCampusesRouteImport } from './routes/dashboard.o
 import { Route as DashboardOwnerClassesRouteImport } from './routes/dashboard.owner.classes'
 import { Route as DashboardOwnerExamsRouteImport } from './routes/dashboard.owner.exams'
 import { Route as DashboardOwnerReportsRouteImport } from './routes/dashboard.owner.reports'
+import { Route as DashboardOwnerSettingsRouteImport } from './routes/dashboard.owner.settings'
 import { Route as DashboardOwnerStaffRouteImport } from './routes/dashboard.owner.staff'
 import { Route as DashboardOwnerSubscriptionPaymentRouteImport } from './routes/dashboard.owner.subscription-payment'
 import { Route as StudentExamsExamIdRouteImport } from './routes/student.exams.$examId'
@@ -495,6 +497,11 @@ const StudentPastQuestionsRoute = StudentPastQuestionsRouteImport.update({
   path: '/past-questions',
   getParentRoute: () => StudentRoute,
 } as any)
+const StudentSettingsRoute = StudentSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => StudentRoute,
+} as any)
 const TeacherIndexRoute = TeacherIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -573,6 +580,11 @@ const DashboardOwnerExamsRoute = DashboardOwnerExamsRouteImport.update({
 const DashboardOwnerReportsRoute = DashboardOwnerReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
+  getParentRoute: () => DashboardOwnerRoute,
+} as any)
+const DashboardOwnerSettingsRoute = DashboardOwnerSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => DashboardOwnerRoute,
 } as any)
 const DashboardOwnerStaffRoute = DashboardOwnerStaffRouteImport.update({
@@ -665,6 +677,7 @@ export interface FileRoutesByFullPath {
   '/student/exams': typeof StudentExamsRouteWithChildren
   '/student/notes': typeof StudentNotesRoute
   '/student/past-questions': typeof StudentPastQuestionsRoute
+  '/student/settings': typeof StudentSettingsRoute
   '/teacher/attendance': typeof TeacherAttendanceRoute
   '/teacher/calendar': typeof TeacherCalendarRoute
   '/teacher/exams': typeof TeacherExamsRoute
@@ -685,6 +698,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
   '/dashboard/owner/exams': typeof DashboardOwnerExamsRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
+  '/dashboard/owner/settings': typeof DashboardOwnerSettingsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
   '/student/exams/$examId': typeof StudentExamsExamIdRoute
@@ -756,6 +770,7 @@ export interface FileRoutesByTo {
   '/student/exams': typeof StudentExamsRouteWithChildren
   '/student/notes': typeof StudentNotesRoute
   '/student/past-questions': typeof StudentPastQuestionsRoute
+  '/student/settings': typeof StudentSettingsRoute
   '/teacher/attendance': typeof TeacherAttendanceRoute
   '/teacher/calendar': typeof TeacherCalendarRoute
   '/teacher/exams': typeof TeacherExamsRoute
@@ -776,6 +791,7 @@ export interface FileRoutesByTo {
   '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
   '/dashboard/owner/exams': typeof DashboardOwnerExamsRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
+  '/dashboard/owner/settings': typeof DashboardOwnerSettingsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
   '/student/exams/$examId': typeof StudentExamsExamIdRoute
@@ -855,6 +871,7 @@ export interface FileRoutesById {
   '/student/exams': typeof StudentExamsRouteWithChildren
   '/student/notes': typeof StudentNotesRoute
   '/student/past-questions': typeof StudentPastQuestionsRoute
+  '/student/settings': typeof StudentSettingsRoute
   '/teacher/attendance': typeof TeacherAttendanceRoute
   '/teacher/calendar': typeof TeacherCalendarRoute
   '/teacher/exams': typeof TeacherExamsRoute
@@ -875,6 +892,7 @@ export interface FileRoutesById {
   '/dashboard/owner/classes': typeof DashboardOwnerClassesRoute
   '/dashboard/owner/exams': typeof DashboardOwnerExamsRoute
   '/dashboard/owner/reports': typeof DashboardOwnerReportsRoute
+  '/dashboard/owner/settings': typeof DashboardOwnerSettingsRoute
   '/dashboard/owner/staff': typeof DashboardOwnerStaffRoute
   '/dashboard/owner/subscription-payment': typeof DashboardOwnerSubscriptionPaymentRoute
   '/student/exams/$examId': typeof StudentExamsExamIdRoute
@@ -955,6 +973,7 @@ export interface FileRouteTypes {
     | '/student/exams'
     | '/student/notes'
     | '/student/past-questions'
+    | '/student/settings'
     | '/teacher/attendance'
     | '/teacher/calendar'
     | '/teacher/exams'
@@ -975,6 +994,7 @@ export interface FileRouteTypes {
     | '/dashboard/owner/classes'
     | '/dashboard/owner/exams'
     | '/dashboard/owner/reports'
+    | '/dashboard/owner/settings'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
     | '/student/exams/$examId'
@@ -1046,6 +1066,7 @@ export interface FileRouteTypes {
     | '/student/exams'
     | '/student/notes'
     | '/student/past-questions'
+    | '/student/settings'
     | '/teacher/attendance'
     | '/teacher/calendar'
     | '/teacher/exams'
@@ -1066,6 +1087,7 @@ export interface FileRouteTypes {
     | '/dashboard/owner/classes'
     | '/dashboard/owner/exams'
     | '/dashboard/owner/reports'
+    | '/dashboard/owner/settings'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
     | '/student/exams/$examId'
@@ -1144,6 +1166,7 @@ export interface FileRouteTypes {
     | '/student/exams'
     | '/student/notes'
     | '/student/past-questions'
+    | '/student/settings'
     | '/teacher/attendance'
     | '/teacher/calendar'
     | '/teacher/exams'
@@ -1164,6 +1187,7 @@ export interface FileRouteTypes {
     | '/dashboard/owner/classes'
     | '/dashboard/owner/exams'
     | '/dashboard/owner/reports'
+    | '/dashboard/owner/settings'
     | '/dashboard/owner/staff'
     | '/dashboard/owner/subscription-payment'
     | '/student/exams/$examId'
@@ -1738,6 +1762,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentPastQuestionsRouteImport
       parentRoute: typeof StudentRoute
     }
+    '/student/settings': {
+      id: '/student/settings'
+      path: '/settings'
+      fullPath: '/student/settings'
+      preLoaderRoute: typeof StudentSettingsRouteImport
+      parentRoute: typeof StudentRoute
+    }
     '/teacher/': {
       id: '/teacher/'
       path: '/'
@@ -1848,6 +1879,13 @@ declare module '@tanstack/react-router' {
       path: '/reports'
       fullPath: '/dashboard/owner/reports'
       preLoaderRoute: typeof DashboardOwnerReportsRouteImport
+      parentRoute: typeof DashboardOwnerRoute
+    }
+    '/dashboard/owner/settings': {
+      id: '/dashboard/owner/settings'
+      path: '/settings'
+      fullPath: '/dashboard/owner/settings'
+      preLoaderRoute: typeof DashboardOwnerSettingsRouteImport
       parentRoute: typeof DashboardOwnerRoute
     }
     '/dashboard/owner/staff': {
@@ -2021,6 +2059,7 @@ interface StudentRouteChildren {
   StudentExamsRoute: typeof StudentExamsRouteWithChildren
   StudentNotesRoute: typeof StudentNotesRoute
   StudentPastQuestionsRoute: typeof StudentPastQuestionsRoute
+  StudentSettingsRoute: typeof StudentSettingsRoute
   StudentIndexRoute: typeof StudentIndexRoute
 }
 
@@ -2031,6 +2070,7 @@ const StudentRouteChildren: StudentRouteChildren = {
   StudentExamsRoute: StudentExamsRouteWithChildren,
   StudentNotesRoute: StudentNotesRoute,
   StudentPastQuestionsRoute: StudentPastQuestionsRoute,
+  StudentSettingsRoute: StudentSettingsRoute,
   StudentIndexRoute: StudentIndexRoute,
 }
 
@@ -2072,6 +2112,7 @@ interface DashboardOwnerRouteChildren {
   DashboardOwnerClassesRoute: typeof DashboardOwnerClassesRoute
   DashboardOwnerExamsRoute: typeof DashboardOwnerExamsRoute
   DashboardOwnerReportsRoute: typeof DashboardOwnerReportsRoute
+  DashboardOwnerSettingsRoute: typeof DashboardOwnerSettingsRoute
   DashboardOwnerStaffRoute: typeof DashboardOwnerStaffRoute
   DashboardOwnerSubscriptionPaymentRoute: typeof DashboardOwnerSubscriptionPaymentRoute
   DashboardOwnerIndexRoute: typeof DashboardOwnerIndexRoute
@@ -2083,6 +2124,7 @@ const DashboardOwnerRouteChildren: DashboardOwnerRouteChildren = {
   DashboardOwnerClassesRoute: DashboardOwnerClassesRoute,
   DashboardOwnerExamsRoute: DashboardOwnerExamsRoute,
   DashboardOwnerReportsRoute: DashboardOwnerReportsRoute,
+  DashboardOwnerSettingsRoute: DashboardOwnerSettingsRoute,
   DashboardOwnerStaffRoute: DashboardOwnerStaffRoute,
   DashboardOwnerSubscriptionPaymentRoute:
     DashboardOwnerSubscriptionPaymentRoute,

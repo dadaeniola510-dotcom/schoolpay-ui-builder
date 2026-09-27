@@ -4,18 +4,9 @@ import { Plus, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { AddChildDialog } from "@/components/parent/add-child-dialog";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
+import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
 import { useAuth } from "@/lib/auth-context";
 import { useParent } from "@/components/parent/context";
 import { Reveal, SectionHeading, StatusPill } from "@/components/parent/primitives";
@@ -87,6 +78,19 @@ function SettingsPage() {
 
       <Reveal>
         <section className="space-y-4 rounded-2xl border border-slate/15 bg-white p-5 card-elevate">
+          <h3 className="font-display text-lg text-navy">Log out</h3>
+          <p className="text-sm text-slate">
+            Sign out of your parent account. You'll need to sign in again to access fees, reports and reminders.
+          </p>
+          <LogoutButton
+            redirectPath="/login"
+            className="justify-start rounded-xl border border-slate/30 bg-white px-5 text-navy hover:bg-slate/10"
+          />
+        </section>
+      </Reveal>
+
+      <Reveal delay={40}>
+        <section className="space-y-4 rounded-2xl border border-slate/15 bg-white p-5 card-elevate">
           <SectionHeading
             title="Linked children"
             subtitle="Each child is confirmed by the school before records appear."
@@ -122,42 +126,14 @@ function SettingsPage() {
       <Reveal delay={80}>
         <section className="space-y-4 rounded-2xl border border-destructive/30 bg-white p-5 card-elevate">
           <h3 className="flex items-center gap-2 font-display text-lg text-navy">
-            <ShieldAlert className="h-5 w-5 shrink-0 text-destructive" /> Delete this account
+            <ShieldAlert className="h-5 w-5 shrink-0 text-destructive" /> Danger zone
           </h3>
           <p className="text-sm text-slate">
             Deleting removes only your parent login and its access to these records. Your child's
             school records, fees history and report cards stay with the school and are not deleted.
+            This action is permanent and cannot be undone.
           </p>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="outline"
-                className="h-12 rounded-xl border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              >
-                Delete my parent login
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent className="rounded-2xl bg-parchment">
-              <AlertDialogHeader>
-                <AlertDialogTitle className="font-display text-navy">
-                  Delete your parent login?
-                </AlertDialogTitle>
-                <AlertDialogDescription className="text-slate">
-                  You'll lose access to fee balances, results and reminders for{" "}
-                  {children.map((c) => c.name.split(" ")[0]).join(" and ")}. The school keeps all
-                  student records.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel className="rounded-xl border-slate/30 text-navy">
-                  Keep my account
-                </AlertDialogCancel>
-                <AlertDialogAction className="rounded-xl bg-destructive text-destructive-foreground">
-                  Yes, delete my login
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <DeleteAccountDialog triggerLabel="Delete my parent login" accountLabel="your parent" />
         </section>
       </Reveal>
     </div>

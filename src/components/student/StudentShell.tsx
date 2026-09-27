@@ -7,6 +7,7 @@ import {
   FileQuestion,
   LayoutDashboard,
   Menu,
+  Settings,
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -16,6 +17,7 @@ import {
   SchoolBrandMark,
   PoweredByFooter,
 } from "@/components/brand/BrandingScope";
+import { LogoutButton } from "@/components/dashboard/LogoutButton";
 import { useSchoolBranding } from "@/lib/branding-hooks";
 import { useStudent } from "@/components/student/context";
 import { cn } from "@/lib/utils";
@@ -28,6 +30,7 @@ const nav = [
   { to: "/student/exams", label: "Exams", icon: ClipboardList },
   { to: "/student/calculator", label: "Calculator", icon: Calculator },
   { to: "/student/ai-assistant", label: "AI Study Assistant", icon: Bot },
+  { to: "/student/settings", label: "Settings", icon: Settings },
 ] as const;
 
 function NavList({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
@@ -84,6 +87,10 @@ function SidebarBody({ onNavigate }: { onNavigate?: (() => void) | undefined }) 
             {pupil?.admission_no ?? "—"}
           </p>
         </div>
+        <LogoutButton
+          redirectPath="/login"
+          className="text-parchment/70 hover:bg-parchment/10 hover:text-parchment"
+        />
         <PoweredByFooter branding={branding} />
       </div>
     </div>

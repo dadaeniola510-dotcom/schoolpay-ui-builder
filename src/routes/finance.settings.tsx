@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
 import { useSchool } from "@/lib/supabase-data";
+import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
 
 export const Route = createFileRoute("/finance/settings")({
   head: () => ({
@@ -97,6 +98,20 @@ function FinanceSettings() {
             Account verified for finance records only.
           </div>
         </div>
+        <SectionCard title="Danger zone" description="Account deletion is permanent and cannot be undone." className="lg:col-span-2 border-destructive/30">
+          <div className="flex flex-col items-start justify-between gap-4 rounded-lg border border-destructive/30 bg-destructive/5 p-4 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="size-5 shrink-0 text-destructive" />
+              <div>
+                <div className="text-sm font-medium">Delete account</div>
+                <p className="mt-1 max-w-md text-xs text-muted-foreground">
+                  Permanently removes your finance staff login and personal data. School and financial records are preserved.
+                </p>
+              </div>
+            </div>
+            <DeleteAccountDialog triggerLabel="Delete my account" accountLabel="your finance staff" />
+          </div>
+        </SectionCard>
       </div>
     </div>
   );

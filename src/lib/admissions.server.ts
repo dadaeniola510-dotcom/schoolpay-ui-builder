@@ -212,9 +212,41 @@ export const decideAdmissionApplicationServer = createServerFn({ method: "POST" 
     }
 
     // --- Accept: create a real pupil (same flow as teacher.pupils addPupil) ---
-    const admissionNo = `SPL/${new Date().getFullYear().toString().slice(2)}/${Math.floor(
-      1000 + Math.random() * 8999,
-    )}`;
+
+    // Look up the class's campus_id so the pupil inherits the correct campus.
+    // Also count campuses for the campus-aware admission number format.
+    let classCampusId: string | null = null;
+    let campusCode: string | null = null;
+    let campusCount = 1;
+    if (app.class_id) {
+      const { data: cls } = await sb
+        .from("classes")
+        .select("campus_id")
+        .eq("id", app.class_id)
+        .maybeSingle();
+      classCampusId = cls?.campus_id ?? null;
+    }
+    if (classCampusId) {
+      const { data: campus } = await sb
+        .from("campuses")
+        .select("campus_code")
+        .eq("id", classCampusId)
+        .maybeSingle();
+      campusCode = campus?.campus_code ?? null;
+    }
+    const { count: cCount } = await sb
+      .from("campuses")
+      .select("id", { count: "exact", head: true })
+      .eq("school_id", data.schoolId)
+      .is("archived_at", null);
+    campusCount = cCount ?? 1;
+
+    const year = new Date().getFullYear().toString().slice(2);
+    const random = Math.floor(1000 + Math.random() * 8999);
+    const admissionNo =
+      campusCount > 1 && campusCode
+        ? `SPL/${campusCode}/${year}/${random}`
+        : `SPL/${year}/${random}`;
 
     const { data: pupil, error: pupilErr } = await sb
       .from("pupils")
@@ -224,6 +256,7 @@ export const decideAdmissionApplicationServer = createServerFn({ method: "POST" 
         last_name: app.child_last_name ?? null,
         admission_no: admissionNo,
         class_id: app.class_id ?? null,
+        campus_id: classCampusId,
         active: true,
       })
       .select("id, admission_no")
