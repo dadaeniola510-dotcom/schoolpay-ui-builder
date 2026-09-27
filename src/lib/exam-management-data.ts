@@ -57,20 +57,25 @@ export type ExamAttemptRow = {
 /**
  * Fetch all exams for the staff member's school.
  * RLS: exams_staff_manage ensures school/campus scoping.
+ * Campus-restricted principals/teachers only see their own campus exams.
  */
 export function useSchoolExams() {
   const { session } = useAuth();
   return useAsync(async () => {
     const sb = getSupabase();
     if (!sb || !session?.schoolId) return [];
-    const { data, error } = await sb
+    let query = sb
       .from("exams")
       .select("*")
-      .eq("school_id", session.schoolId)
-      .order("created_at", { ascending: false });
+      .eq("school_id", session.schoolId);
+    // Campus-restricted principal/teacher: filter to own campus
+    if (session.campusId) {
+      query = query.eq("campus_id", session.campusId);
+    }
+    const { data, error } = await query.order("created_at", { ascending: false });
     if (error || !data) return [];
     return data as unknown as ExamRow[];
-  }, [session?.schoolId]);
+  }, [session?.schoolId, session?.campusId]);
 }
 
 /**

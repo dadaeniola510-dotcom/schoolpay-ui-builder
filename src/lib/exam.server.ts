@@ -570,10 +570,10 @@ export const publishResultsServer = createServerFn({ method: "POST" })
 
     const sb = svcClient();
 
-    // Verify ownership
+    // Verify ownership + campus scoping
     const { data: exam } = await sb
       .from("exams")
-      .select("id, school_id")
+      .select("id, school_id, campus_id")
       .eq("id", data.examId)
       .limit(1)
       .single();
@@ -584,11 +584,16 @@ export const publishResultsServer = createServerFn({ method: "POST" })
       return { ok: false, error: "Cross-school access denied." };
     }
 
+    // Campus-restricted principal: must belong to the exam's campus
+    if (user.role === "principal" && user.campusId && exam.campus_id !== user.campusId) {
+      return { ok: false, error: "You can only publish results for exams on your campus." };
+    }
+
     await sb
       .from("exams")
       .update({
         results_published: data.publish,
-        status: data.publish ? "closed" : "closed",
+        status: "closed",
       })
       .eq("id", data.examId);
 
@@ -654,22 +659,44 @@ export const createExamServer = createServerFn({ method: "POST" })
     if (!active) return { ok: false, error: "School subscription is suspended." };
 
     // Campus validation:
-    // - Campus-restricted principals can only create exams for their campus.
-    // - Validate that a provided campusId belongs to the school and is active.
+    // - Campus-restricted principals/teachers can only create exams for their campus.
+    // - Owner must select an active campus (campusId must not be null).
+    // - Browser-supplied campusId is NEVER trusted for principal/teacher.
     let examCampusId = data.campusId;
-    if (user.role === "principal" && user.campusId) {
-      examCampusId = user.campusId; // force principal's campus
+    if ((user.role === "principal" || user.role === "teacher") && user.campusId) {
+      // Force the user's assigned campus — ignore any browser-supplied value
+      examCampusId = user.campusId;
     }
-    if (examCampusId) {
-      const { data: campus, error: campErr } = await sb
-        .from("campuses")
-        .select("id")
-        .eq("id", examCampusId)
+
+    // An exam must belong to exactly one active campus
+    if (!examCampusId) {
+      return { ok: false, error: "An exam must belong to an active campus. Select a campus." };
+    }
+
+    const { data: campus, error: campErr } = await sb
+      .from("campuses")
+      .select("id")
+      .eq("id", examCampusId)
+      .eq("school_id", data.schoolId)
+      .is("archived_at", null)
+      .maybeSingle();
+    if (campErr || !campus) {
+      return { ok: false, error: "Selected campus not found or archived." };
+    }
+
+    // Class-campus validation: if classId is set, the class campus must match the exam campus
+    if (data.classId) {
+      const { data: cls } = await sb
+        .from("classes")
+        .select("id, campus_id")
+        .eq("id", data.classId)
         .eq("school_id", data.schoolId)
-        .is("archived_at", null)
         .maybeSingle();
-      if (campErr || !campus) {
-        return { ok: false, error: "Selected campus not found." };
+      if (!cls) {
+        return { ok: false, error: "Selected class not found." };
+      }
+      if (cls.campus_id && cls.campus_id !== examCampusId) {
+        return { ok: false, error: "Exam campus does not match the selected class campus." };
       }
     }
 
@@ -730,10 +757,10 @@ export const addQuestionServer = createServerFn({ method: "POST" })
 
     const sb = svcClient();
 
-    // Verify exam ownership
+    // Verify exam ownership + campus
     const { data: exam } = await sb
       .from("exams")
-      .select("id, school_id")
+      .select("id, school_id, campus_id")
       .eq("id", data.examId)
       .limit(1)
       .single();
@@ -741,6 +768,13 @@ export const addQuestionServer = createServerFn({ method: "POST" })
     if (!exam) return { ok: false, error: "Exam not found." };
     if (user.role !== "super_admin" && user.role !== "admin" && exam.school_id !== user.schoolId) {
       return { ok: false, error: "Cross-school access denied." };
+    }
+
+    // Campus-restricted principal/teacher: must belong to the exam's campus
+    if ((user.role === "principal" || user.role === "teacher") && user.campusId) {
+      if (!exam.campus_id || exam.campus_id !== user.campusId) {
+        return { ok: false, error: "You can only add questions to exams on your campus." };
+      }
     }
 
     // Get next order
@@ -807,10 +841,10 @@ export const assignExamServer = createServerFn({ method: "POST" })
 
     const sb = svcClient();
 
-    // Verify exam ownership
+    // Verify exam ownership + campus
     const { data: exam } = await sb
       .from("exams")
-      .select("id, school_id, class_id")
+      .select("id, school_id, campus_id, class_id")
       .eq("id", data.examId)
       .limit(1)
       .single();
@@ -820,12 +854,33 @@ export const assignExamServer = createServerFn({ method: "POST" })
       return { ok: false, error: "Cross-school access denied." };
     }
 
+    // Campus-restricted principal/teacher: must belong to the exam's campus
+    if ((user.role === "principal" || user.role === "teacher") && user.campusId) {
+      if (!exam.campus_id || exam.campus_id !== user.campusId) {
+        return { ok: false, error: "You can only assign exams on your campus." };
+      }
+    }
+
+    // If a class is specified, verify it belongs to the same campus as the exam
+    if (data.classId) {
+      const { data: cls } = await sb
+        .from("classes")
+        .select("id, campus_id")
+        .eq("id", data.classId)
+        .eq("school_id", exam.school_id)
+        .maybeSingle();
+      if (!cls) return { ok: false, error: "Class not found." };
+      if (cls.campus_id && exam.campus_id && cls.campus_id !== exam.campus_id) {
+        return { ok: false, error: "Cannot assign an exam to a class on a different campus." };
+      }
+    }
+
     // Resolve pupil IDs
     let pupilIds: string[] = [];
     if (data.pupilIds && data.pupilIds.length > 0) {
       pupilIds = data.pupilIds;
     } else if (data.classId) {
-      // Resolve all pupils in the class
+      // Resolve all active pupils in the class
       const { data: pupils } = await sb
         .from("pupils")
         .select("id")
@@ -834,22 +889,39 @@ export const assignExamServer = createServerFn({ method: "POST" })
         .eq("active", true);
       pupilIds = (pupils ?? []).map((p) => p.id);
     } else {
-      // Assign to all pupils in school
-      const { data: pupils } = await sb
-        .from("pupils")
-        .select("id")
-        .eq("school_id", exam.school_id)
-        .eq("active", true);
-      pupilIds = (pupils ?? []).map((p) => p.id);
+      // Assign to all active pupils in the exam's campus (not school-wide)
+      if (exam.campus_id) {
+        const { data: pupils } = await sb
+          .from("pupils")
+          .select("id")
+          .eq("school_id", exam.school_id)
+          .eq("campus_id", exam.campus_id)
+          .eq("active", true);
+        pupilIds = (pupils ?? []).map((p) => p.id);
+      } else {
+        const { data: pupils } = await sb
+          .from("pupils")
+          .select("id")
+          .eq("school_id", exam.school_id)
+          .eq("active", true);
+        pupilIds = (pupils ?? []).map((p) => p.id);
+      }
     }
 
-    // Verify all pupils belong to the same school
+    // Verify all pupils belong to the same school AND same campus as the exam
     if (pupilIds.length > 0) {
-      const { data: validPupils } = await sb
+      let query = sb
         .from("pupils")
-        .select("id")
+        .select("id, campus_id")
         .in("id", pupilIds)
         .eq("school_id", exam.school_id);
+      if (exam.campus_id) {
+        query = query.eq("campus_id", exam.campus_id);
+      }
+      const { data: validPupils } = await query;
+      if (validPupils && validPupils.length < pupilIds.length) {
+        return { ok: false, error: "Some pupils belong to a different campus." };
+      }
       pupilIds = (validPupils ?? []).map((p) => p.id);
     }
 
