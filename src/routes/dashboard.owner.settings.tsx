@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { useSchool } from "@/lib/supabase-data";
 import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
+import { SchoolStructureLeadership } from "@/components/owner/SchoolStructureLeadership";
 
 export const Route = createFileRoute("/dashboard/owner/settings")({
   head: () => ({
@@ -44,7 +45,9 @@ function OwnerSettings() {
     <div>
       <PageHeader title="Account Settings" description="Manage your login, profile and account security." />
 
-      <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
+      <SchoolStructureLeadership />
+
+      <div className="mt-6 grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <SectionCard title="Change password" description="Use a strong password you don't use elsewhere.">
           <div className="space-y-4">
             <div className="space-y-1.5">
