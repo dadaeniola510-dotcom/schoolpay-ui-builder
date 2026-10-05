@@ -1,16 +1,23 @@
 -- ============================================================================
--- 0029_exam_campus_rls.sql
+-- 0029_exam_campus_rls.sql  (CORRECTED — review v2)
 -- Make the Exam/CBT architecture campus-aware and secure.
 --
--- PRINCIPLES:
---   - Exams are campus-specific operational records (like pupils, classes, homework).
---   - Owner: school-wide access across all campuses.
---   - Campus-restricted Principal: own campus only.
---   - Campus-restricted Teacher: own campus only.
---   - No campus_id = NULL bypass for principal/teacher.
---   - Child tables derive authorization through their parent exam's campus_id.
---   - Student/parent policies from 0018b are preserved unchanged.
+-- PRINCIPLES (follows the established migration 0010 pattern):
+--   - Owner: school-wide access across all campuses (including NULL-campus exams).
+--   - School-wide Principal/Teacher (campus_id IS NULL): school-wide access
+--     to all exams, including NULL-campus exams. This is the same pattern
+--     used by every other campus-scoped table in migration 0010
+--     (pupils, classes, invoices, payments, homework).
+--   - Campus-restricted Principal/Teacher (campus_id IS NOT NULL): own campus
+--     only. Cannot access NULL-campus exams or other campuses' exams.
+--   - Super_admin/admin: all exams (platform-wide).
+--   - Student/parent policies from 0018a/0018b are preserved.
 --   - No USING(true) / WITH CHECK(true).
+--   - NULL-campus exams are handled intentionally: school-wide staff and
+--     owners can access them; campus-restricted staff cannot. The
+--     validate_exam_campus_class trigger auto-derives campus_id from the
+--     class when one is assigned, and createExamServer requires a campus,
+--     so NULL-campus exams are a legacy/test-only state.
 -- ============================================================================
 
 -- ============================================================================
@@ -18,6 +25,12 @@
 -- Returns true if the current user has staff-level access to the given exam,
 -- scoped by campus. Used by child-table RLS policies to avoid repeating the
 -- join-and-campus-check inline.
+--
+-- Pattern (identical to migration 0010's RLS policies):
+--   ur.role = 'owner'
+--   OR (ur.role IN ('principal', 'teacher')
+--       AND (ur.campus_id IS NULL              -- school-wide staff
+--            OR (e.campus_id IS NOT NULL AND e.campus_id = ur.campus_id)))
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION rls.staff_exam_access(check_exam_id uuid)
@@ -35,8 +48,10 @@ AS $$
         ur.role = 'owner'
         OR (
           ur.role IN ('principal', 'teacher')
-          AND e.campus_id IS NOT NULL
-          AND e.campus_id = ur.campus_id
+          AND (
+            ur.campus_id IS NULL
+            OR (e.campus_id IS NOT NULL AND e.campus_id = ur.campus_id)
+          )
         )
       )
   )
@@ -51,7 +66,8 @@ GRANT EXECUTE ON FUNCTION rls.staff_exam_access(uuid) TO authenticated;
 REVOKE EXECUTE ON FUNCTION rls.staff_exam_access(uuid) FROM PUBLIC;
 
 -- ============================================================================
--- DROP OLD STAFF POLICIES (student/parent policies from 0018b are preserved)
+-- DROP OLD STAFF/PARENT POLICIES
+-- (student policies from 0018a/0018b are preserved — NOT dropped here)
 -- ============================================================================
 
 DROP POLICY IF EXISTS exams_staff_manage ON public.exams;
@@ -65,6 +81,7 @@ DROP POLICY IF EXISTS exam_options_staff_write ON public.exam_options;
 DROP POLICY IF EXISTS exam_assignments_staff_manage ON public.exam_assignments;
 
 DROP POLICY IF EXISTS exam_attempts_staff_read ON public.exam_attempts;
+DROP POLICY IF EXISTS exam_attempts_parent_read ON public.exam_attempts;
 
 DROP POLICY IF EXISTS exam_answers_staff_read ON public.exam_answers;
 
@@ -81,8 +98,9 @@ DROP POLICY IF EXISTS exam_events_read ON public.exam_events;
 -- ============================================================================
 
 -- ---------------------------------------------------------------------------
--- exams: staff manage (campus-scoped)
--- Owner = school-wide; Principal/Teacher = own campus only; no NULL bypass.
+-- exams: staff manage (campus-scoped per 0010 pattern)
+-- Owner = school-wide; school-wide Principal/Teacher = school-wide;
+-- campus-restricted Principal/Teacher = own campus only.
 -- ---------------------------------------------------------------------------
 
 CREATE POLICY exams_staff_manage
@@ -97,8 +115,10 @@ CREATE POLICY exams_staff_manage
           ur.role = 'owner'
           OR (
             ur.role IN ('principal', 'teacher')
-            AND exams.campus_id IS NOT NULL
-            AND exams.campus_id = ur.campus_id
+            AND (
+              ur.campus_id IS NULL
+              OR (exams.campus_id IS NOT NULL AND exams.campus_id = ur.campus_id)
+            )
           )
         )
     )
@@ -117,8 +137,10 @@ CREATE POLICY exams_staff_manage
           ur.role = 'owner'
           OR (
             ur.role IN ('principal', 'teacher')
-            AND exams.campus_id IS NOT NULL
-            AND exams.campus_id = ur.campus_id
+            AND (
+              ur.campus_id IS NULL
+              OR (exams.campus_id IS NOT NULL AND exams.campus_id = ur.campus_id)
+            )
           )
         )
     )
@@ -126,6 +148,24 @@ CREATE POLICY exams_staff_manage
       SELECT 1 FROM public.user_roles ur
       WHERE ur.user_id = auth.uid()
         AND ur.role IN ('super_admin', 'admin')
+    )
+  );
+
+-- ---------------------------------------------------------------------------
+-- exams: parent read (recreated — was dropped but not recreated in v1)
+-- Derived from the original 0018 exams_parent_read policy.
+-- Parents see published-result exams for their children's school.
+-- ---------------------------------------------------------------------------
+
+CREATE POLICY exams_parent_read
+  ON public.exams
+  FOR SELECT TO authenticated
+  USING (
+    results_published = true
+    AND EXISTS (
+      SELECT 1 FROM public.pupils p
+      WHERE p.parent_id = auth.uid()
+        AND p.school_id = exams.school_id
     )
   );
 
@@ -192,6 +232,29 @@ CREATE POLICY exam_attempts_staff_read
   USING (rls.staff_exam_access(exam_attempts.exam_id));
 
 -- ---------------------------------------------------------------------------
+-- exam_attempts: parent read (preserved from original 0018 policy)
+-- Parents see attempts for their children when results are published.
+-- The original 0018 exam_attempts_staff_read included this parent component;
+-- v1 of 0029 dropped it. This separate policy restores it.
+-- ---------------------------------------------------------------------------
+
+CREATE POLICY exam_attempts_parent_read
+  ON public.exam_attempts
+  FOR SELECT TO authenticated
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.pupils p
+      WHERE p.parent_id = auth.uid()
+        AND p.id = exam_attempts.pupil_id
+    )
+    AND EXISTS (
+      SELECT 1 FROM public.exam_results er
+      WHERE er.attempt_id = exam_attempts.id
+        AND er.published = true
+    )
+  );
+
+-- ---------------------------------------------------------------------------
 -- exam_answers: staff read via attempt → exam campus
 -- ---------------------------------------------------------------------------
 
@@ -208,7 +271,8 @@ CREATE POLICY exam_answers_staff_read
 
 -- ---------------------------------------------------------------------------
 -- exam_results: staff read + insert + update via parent exam campus
--- Combined read: students (own published) + parents (children published) + staff (campus-scoped)
+-- Combined read: students (own published) + parents (children published)
+--               + staff (campus-scoped)
 -- ---------------------------------------------------------------------------
 
 CREATE POLICY exam_results_read
@@ -285,7 +349,7 @@ BEGIN
       -- Auto-derive campus from class
       NEW.campus_id := v_class_campus_id;
     ELSIF v_class_campus_id IS NOT NULL AND NEW.campus_id != v_class_campus_id THEN
-      RAISE EXCEPTION 'Exam campus (%s) does not match class campus (%s).', NEW.campus_id, v_class_campus_id;
+      RAISE EXCEPTION 'Exam campus (%) does not match class campus (%).', NEW.campus_id, v_class_campus_id;
     END IF;
   END IF;
 
