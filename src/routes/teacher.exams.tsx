@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { createExamServer, publishResultsServer, assignExamServer } from "@/lib/exam.server";
 import { useSchoolExams, useExamQuestions, useExamAttempts, type ExamRow } from "@/lib/exam-management-data";
 import { useAuth } from "@/lib/auth-context";
-import { useSchool } from "@/lib/supabase-data";
+import { useCampuses, type CampusRow } from "@/lib/supabase-data";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/teacher/exams")({
@@ -34,11 +34,23 @@ const STATUS_COLORS: Record<string, string> = {
 export function ExamManagement() {
   const { session } = useAuth();
   const { data: exams, loading } = useSchoolExams();
+  const { data: campuses } = useCampuses(session?.schoolId ?? null);
   const [tab, setTab] = useState<string>("all");
   const [showCreate, setShowCreate] = useState(false);
   const [selectedExam, setSelectedExam] = useState<ExamRow | null>(null);
 
-  const filtered = exams?.filter((e) => tab === "all" || e.status === tab) ?? [];
+  // Owner campus filter: "all" shows every campus; selecting a campus filters
+  const [campusFilter, setCampusFilter] = useState<string>("all");
+  const campusList = campuses ?? [];
+  const isCampusRestricted = !!session?.campusId;
+
+  const filtered = (exams ?? [])
+    .filter((e) => tab === "all" || e.status === tab)
+    .filter((e) => {
+      if (isCampusRestricted) return true; // RLS already scopes
+      if (campusFilter === "all") return true;
+      return e.campus_id === campusFilter;
+    });
 
   return (
     <div>
@@ -55,20 +67,34 @@ export function ExamManagement() {
         </button>
       </div>
 
-      {/* Tabs */}
-      <div className="mt-6 flex gap-1 overflow-x-auto border-b border-slate-200">
-        {["all", "draft", "scheduled", "active", "closed"].map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={cn(
-              "whitespace-nowrap border-b-2 px-4 py-2 text-xs font-medium capitalize transition",
-              tab === t ? "border-brass-gold text-brass-gold" : "border-transparent text-slate-400 hover:text-slate-600",
-            )}
+      {/* Tabs + Campus filter */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <div className="flex gap-1 overflow-x-auto">
+          {["all", "draft", "scheduled", "active", "closed"].map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={cn(
+                "whitespace-nowrap border-b-2 px-4 py-2 text-xs font-medium capitalize transition",
+                tab === t ? "border-brass-gold text-brass-gold" : "border-transparent text-slate-400 hover:text-slate-600",
+              )}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+        {!isCampusRestricted && campusList.length > 1 && (
+          <select
+            value={campusFilter}
+            onChange={(e) => setCampusFilter(e.target.value)}
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 focus:border-brass-gold focus:outline-none"
           >
-            {t}
-          </button>
-        ))}
+            <option value="all">All Campuses</option>
+            {campusList.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}{c.is_main_campus ? " (Main)" : ""}</option>
+            ))}
+          </select>
+        )}
       </div>
 
       {/* Exam list */}
@@ -96,6 +122,11 @@ export function ExamManagement() {
                     <span className="flex items-center gap-1"><FileQuestion className="size-3.5" /> {exam.total_questions} Q</span>
                     <span className="flex items-center gap-1"><GraduationCap className="size-3.5" /> {exam.total_marks} marks</span>
                     {exam.results_published && <span className="text-emerald-600">Results published</span>}
+                    {campusList.length > 1 && exam.campus_id && (
+                      <span className="text-slate-400">
+                        {campusList.find((c) => c.id === exam.campus_id)?.name ?? "—"}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex gap-2">
@@ -125,7 +156,15 @@ export function ExamManagement() {
       </div>
 
       {/* Create exam modal */}
-      {showCreate && <CreateExamModal onClose={() => setShowCreate(false)} schoolId={session?.schoolId ?? null} />}
+      {showCreate && (
+        <CreateExamModal
+          onClose={() => setShowCreate(false)}
+          schoolId={session?.schoolId ?? null}
+          campuses={campusList}
+          isCampusRestricted={isCampusRestricted}
+          userCampusId={session?.campusId ?? null}
+        />
+      )}
 
       {/* Exam detail modal */}
       {selectedExam && <ExamDetailModal exam={selectedExam} onClose={() => setSelectedExam(null)} />}
@@ -137,7 +176,19 @@ export function ExamManagement() {
 // CREATE EXAM MODAL
 // ============================================================================
 
-function CreateExamModal({ onClose, schoolId }: { onClose: () => void; schoolId: string | null }) {
+function CreateExamModal({
+  onClose,
+  schoolId,
+  campuses,
+  isCampusRestricted,
+  userCampusId,
+}: {
+  onClose: () => void;
+  schoolId: string | null;
+  campuses: CampusRow[];
+  isCampusRestricted: boolean;
+  userCampusId: string | null;
+}) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -149,13 +200,20 @@ function CreateExamModal({ onClose, schoolId }: { onClose: () => void; schoolId:
   const [allowReview, setAllowReview] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  // Campus: for campus-restricted users, always use their campus.
+  // For owners, default to the main campus (or first active campus).
+  const defaultCampusId = isCampusRestricted
+    ? userCampusId
+    : campuses.find((c) => c.is_main_campus)?.id ?? campuses[0]?.id ?? "";
+  const [campusId, setCampusId] = useState<string>(defaultCampusId ?? "");
+
   const handleCreate = async () => {
     if (!title.trim() || !schoolId) return;
     setSaving(true);
     const res = await createExamServer({
       data: {
         schoolId,
-        campusId: null,
+        campusId: isCampusRestricted ? userCampusId : campusId || null,
         classId: null,
         subjectId: null,
         termId: null,
@@ -186,6 +244,26 @@ function CreateExamModal({ onClose, schoolId }: { onClose: () => void; schoolId:
       <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="font-serif text-xl text-ink-navy">Create New Exam</h2>
         <div className="mt-4 space-y-3">
+          {/* Campus selector — hidden for campus-restricted users */}
+          {isCampusRestricted ? (
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              Campus: {campuses.find((c) => c.id === userCampusId)?.name ?? "Your campus"}
+            </div>
+          ) : (
+            <div>
+              <label className="text-xs font-medium text-slate-600">Campus *</label>
+              <select
+                value={campusId}
+                onChange={(e) => setCampusId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brass-gold focus:outline-none"
+              >
+                <option value="">Select campus</option>
+                {campuses.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}{c.is_main_campus ? " (Main)" : ""}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="text-xs font-medium text-slate-600">Exam Title *</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brass-gold focus:outline-none" placeholder="e.g. First Term Mathematics Assessment" />
@@ -334,8 +412,6 @@ function ExamDetailModal({ exam, onClose }: { exam: ExamRow; onClose: () => void
 }
 
 function AssignPanel({ examId }: { examId: string }) {
-  const { session } = useAuth();
-  const { data: school } = useSchool(session?.schoolId);
   const [assigning, setAssigning] = useState(false);
 
   const handleAssignAll = async () => {
@@ -348,7 +424,7 @@ function AssignPanel({ examId }: { examId: string }) {
 
   return (
     <div className="mt-4 space-y-3">
-      <p className="text-sm text-slate-600">Assign this exam to all active students in your school.</p>
+      <p className="text-sm text-slate-600">Assign this exam to all active students on the exam's campus.</p>
       <button
         onClick={handleAssignAll}
         disabled={assigning}

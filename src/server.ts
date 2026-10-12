@@ -127,6 +127,11 @@ export default {
         const { handleAiChat } = await import("./lib/ai-assistant.server");
         return withSecurityHeaders(await handleAiChat(request));
       }
+      // Resend inbound email webhook — receives email.received events.
+      if (url.pathname === "/api/webhooks/resend/inbound" && request.method === "POST") {
+        const { handleResendInboundWebhook } = await import("./lib/resend-inbound.server");
+        return withSecurityHeaders(await handleResendInboundWebhook(request));
+      }
       // Public sitemap — generated from the canonical APP_URL origin.
       if (url.pathname === "/sitemap.xml" && request.method === "GET") {
         return withSecurityHeaders(await buildSitemap());
