@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { Trash2, UploadCloud } from "lucide-react";
+import { UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState, Mono, Notice, PageHeader, Panel } from "@/components/teacher/Shell";
@@ -16,6 +16,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { useClasses, useNotes, type NoteRow } from "@/lib/supabase-data";
 import { formatDate } from "@/lib/dashboard-utils";
+import { uploadTeacherNoteServer } from "@/lib/teacher-notes.server";
 
 export const Route = createFileRoute("/teacher/notes")({
   head: () => ({
@@ -41,7 +42,45 @@ function NotesPage() {
   const { data: classes, loading: classesLoading } = useClasses(schoolId);
   const { data: notes, loading: notesLoading } = useNotes(schoolId);
   const [classId, setClassId] = useState("");
+  const [uploading, setUploading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const uploadFiles = async (files: FileList | File[]) => {
+    if (!classId) { toast.error("Select a class before uploading notes."); return; }
+    const selected = Array.from(files);
+    if (!selected.length) return;
+    setUploading(true);
+    let succeeded = 0;
+    try {
+      for (const file of selected) {
+        if (file.size > 10 * 1024 * 1024) { toast.error(`${file.name} is larger than 10 MB.`); continue; }
+        const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+        if (!["pdf", "doc", "docx", "jpg", "jpeg", "png", "webp"].includes(ext)) {
+          toast.error(`${file.name}: use PDF, Word or an image file.`); continue;
+        }
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? "").split(",")[1] ?? "");
+          reader.onerror = () => reject(new Error("Could not read the selected file."));
+          reader.readAsDataURL(file);
+        });
+        const result = await uploadTeacherNoteServer({
+          data: { schoolId: schoolId ?? "", classId, fileName: file.name, mimeType: file.type, fileBase64: base64 },
+        });
+        if (!result.ok) { toast.error(`${file.name}: ${result.error}`); continue; }
+        succeeded += 1;
+      }
+      if (succeeded) {
+        toast.success(`${succeeded} note file${succeeded === 1 ? "" : "s"} uploaded.`);
+        window.location.reload();
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Upload failed. Please try again.");
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
 
   const classOptions = classes ?? [];
   const noteList = notes ?? [];
@@ -80,9 +119,7 @@ function NotesPage() {
           onDrop={(e) => {
             e.preventDefault();
             if (!e.dataTransfer.files?.length || !classId) return;
-            toast.success("Note uploaded", {
-              description: `${classOptions.find((c) => c.id === classId)?.name ?? "Class"} — now visible in the Pupil Portal.`,
-            });
+            void uploadFiles(e.dataTransfer.files);
           }}
           className="flex flex-col items-center rounded-xl border border-dashed border-hairline bg-parchment/60 px-6 py-10 text-center transition-colors hover:border-brass/50"
         >
@@ -94,19 +131,15 @@ function NotesPage() {
             type="file"
             multiple
             className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.length && classId) {
-                toast.success("Note uploaded", {
-                  description: `${classOptions.find((c) => c.id === classId)?.name ?? "Class"} — now visible in the Pupil Portal.`,
-                });
-              }
-            }}
+            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"
+            onChange={(e) => { if (e.target.files?.length) void uploadFiles(e.target.files); }}
           />
           <Button
             onClick={() => inputRef.current?.click()}
+            disabled={uploading || classesLoading || !classId}
             className="mt-5 bg-ink-navy hover:bg-ink-navy-soft"
           >
-            Choose files
+            {uploading ? "Uploading…" : "Choose files"
           </Button>
         </div>
       </Panel>
