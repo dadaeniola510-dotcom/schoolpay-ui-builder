@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 import { EmptyState, PageHeader } from "@/components/student/StudentShell";
 import { useAuth } from "@/lib/auth-context";
-import { useNotes, useSubjects, type NoteRow } from "@/lib/supabase-data";
+import { useNotes, useSubjects, useSharedLibraryFiles, type NoteRow } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/student/notes")({
   head: () => ({
@@ -78,6 +78,8 @@ function NotesPage() {
   const schoolId = session?.schoolId ?? null;
   const { data: notes, loading } = useNotes(schoolId);
   const { data: subjects } = useSubjects(schoolId);
+  const { data: sharedFiles, loading: sharedLoading, error: sharedError } = useSharedLibraryFiles();
+  const sharedNotes = (sharedFiles ?? []).filter((file) => file.kind === "note");
 
   const [tab, setTab] = useState<Tab>("school");
   const [query, setQuery] = useState("");
@@ -139,36 +141,37 @@ function NotesPage() {
         </div>
       </div>
 
-      {loading ? (
-        <p className="text-sm text-slate">Loading notes…</p>
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={BookOpen}
-          title="No notes match that"
-          body="Try a different search, or check back when your teachers upload notes."
-          action={
-            <button
-              onClick={() => setQuery("")}
-              className="rounded-lg bg-ink-navy px-4 py-2 text-sm font-medium text-parchment"
-            >
-              Clear search
-            </button>
-          }
-        />
+      {tab === "school" ? (
+        loading ? (
+          <p className="text-sm text-slate">Loading notes…</p>
+        ) : filtered.length === 0 ? (
+          <EmptyState icon={BookOpen} title="No notes match that" body="Try a different search, or check back when your teachers upload notes."
+            action={<button onClick={() => setQuery("")} className="rounded-lg bg-ink-navy px-4 py-2 text-sm font-medium text-parchment">Clear search</button>} />
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {filtered.map((n) => <NoteCard key={n.id} note={n} subjectName={subjectMap.get(n.subject_id ?? "") ?? null} />)}
+          </div>
+        )
+      ) : sharedLoading ? (
+        <p className="text-sm text-slate">Loading shared notes…</p>
+      ) : sharedError ? (
+        <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Shared library could not be loaded: {sharedError}</p>
+      ) : sharedNotes.length === 0 ? (
+        <EmptyState icon={BookOpen} title="No shared notes yet" body="Materials uploaded by the SchoolPay platform team will appear here." />
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((n) => (
-            <NoteCard key={n.id} note={n} subjectName={subjectMap.get(n.subject_id ?? "") ?? null} />
+          {sharedNotes.filter((file) => file.title.toLowerCase().includes(query.toLowerCase()) || (file.subject ?? "").toLowerCase().includes(query.toLowerCase())).map((file) => (
+            <article key={file.id} className="surface-card flex flex-col p-5">
+              {file.subject && <span className="w-fit rounded-full bg-parchment px-2.5 py-0.5 text-xs text-slate">{file.subject}</span>}
+              <h3 className="mt-3 font-display text-lg leading-snug text-ink-navy">{file.title}</h3>
+              <p className="mt-3 font-mono text-xs text-slate">{new Date(file.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</p>
+              <div className="mt-4 flex gap-2">
+                <a href={file.file_url} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-ink-navy px-3.5 py-2 text-sm font-medium text-parchment hover:opacity-90">Read notes</a>
+                <a href={file.file_url} download className="inline-flex items-center gap-1.5 rounded-lg border border-hairline px-3.5 py-2 text-sm text-ink-navy hover:bg-parchment"><Download className="size-3.5" /> Download</a>
+              </div>
+            </article>
           ))}
         </div>
-      )}
-
-      {tab === "shared" && (
-        <EmptyState
-          icon={BookOpen}
-          title="Shared library coming soon"
-          body="The curated shared library will be available in a future update."
-        />
       )}
     </>
   );

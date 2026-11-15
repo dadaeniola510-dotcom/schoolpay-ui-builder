@@ -56,7 +56,9 @@ Add these in **Vercel → Project → Settings → Environment Variables**. Set 
 |---|---|---|
 | `SUPABASE_SERVICE_ROLE_KEY` | `eyJ...` (service role) | `*.server.ts` — bypasses RLS for trusted server ops |
 | `PAYSTACK_SECRET_KEY` | `sk_live_...` | Paystack initialize/verify + webhook signature |
-| `GEMINI_API_KEY` | `AIza...` | AI Study Assistant (`/api/ai/chat`) |
+| `INFERENCE_API_KEY` | Dahl inference API key | AI Study Assistant (`/api/ai/chat`) — server-only |
+| `AI_MODEL` | `deepseek-ai/DeepSeek-V4-Flash-0731` | Optional model override; defaults to this model |
+| `TAVILY_API_KEY` | Tavily API key | Optional live web research for the AI Study Assistant |
 | `SUPABASE_DB_PASSWORD` | DB password | Direct DB jobs only (if used) |
 
 > Vercel Environment Variables are server-side by default. The app never exposes these to the
