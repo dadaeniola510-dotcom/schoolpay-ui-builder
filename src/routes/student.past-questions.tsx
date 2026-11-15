@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 
 import { EmptyState, PageHeader } from "@/components/student/StudentShell";
 import { useAuth } from "@/lib/auth-context";
-import { usePastQuestions, type PastQuestionRow } from "@/lib/supabase-data";
+import { usePastQuestions, useSharedLibraryFiles, type PastQuestionRow } from "@/lib/supabase-data";
 import { sampleQuiz } from "@/data/student-mock";
 
 export const Route = createFileRoute("/student/past-questions")({
@@ -223,6 +223,8 @@ function PastQuestionsPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
   const { data: pastQuestions, loading } = usePastQuestions(schoolId);
+  const { data: sharedFiles, loading: sharedLoading, error: sharedError } = useSharedLibraryFiles();
+  const sharedPapers = (sharedFiles ?? []).filter((file) => file.kind === "past_question");
 
   const [tab, setTab] = useState<Tab>("school");
   const [subject, setSubject] = useState("All subjects");
@@ -281,14 +283,29 @@ function PastQuestionsPage() {
         </select>
       </div>
 
-      {loading ? (
+      {tab === "shared" ? (
+        sharedLoading ? (
+          <p className="text-sm text-slate">Loading shared past questions…</p>
+        ) : sharedError ? (
+          <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">Shared library could not be loaded: {sharedError}</p>
+        ) : sharedPapers.length === 0 ? (
+          <EmptyState icon={FileQuestion} title="No shared past questions yet" body="Past papers uploaded by the SchoolPay platform team will appear here." />
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2">
+            {sharedPapers.filter((paper) => subject === "All subjects" || !paper.subject || paper.subject === subject).map((paper) => (
+              <article key={paper.id} className="surface-card flex flex-col p-5">
+                <div className="flex flex-wrap gap-2">
+                  {paper.subject && <span className="rounded-full bg-ink-navy px-2.5 py-0.5 text-xs text-parchment">{paper.subject}</span>}
+                  {paper.year && <span className="rounded-full bg-parchment px-2.5 py-0.5 text-xs text-slate">{paper.year}</span>}
+                </div>
+                <h3 className="mt-3 font-display text-lg leading-snug text-ink-navy">{paper.title}</h3>
+                <a href={paper.file_url} target="_blank" rel="noopener noreferrer" className="mt-4 w-fit rounded-lg bg-ink-navy px-3.5 py-2 text-sm font-medium text-parchment hover:opacity-90">Open paper</a>
+              </article>
+            ))}
+          </div>
+        )
+      ) : loading ? (
         <p className="text-sm text-slate">Loading past questions…</p>
-      ) : tab === "shared" ? (
-        <EmptyState
-          icon={FileQuestion}
-          title="Shared library coming soon"
-          body="The curated shared library will be available in a future update."
-        />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={FileQuestion}
