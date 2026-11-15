@@ -53,7 +53,9 @@ function ExamTake() {
   const [answers, setAnswers] = useState<Map<string, { selectedOptionId: string | null; answerText: string | null; marked: boolean }>>(new Map());
   const [timeLeft, setTimeLeft] = useState(0);
   const [result, setResult] = useState<{ score: number; totalMarks: number; percentage: number; passed: boolean; resultsPublished: boolean } | null>(null);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Keep one debounce timer per question. A single shared timer can cancel
+  // a previous question's pending save when the student moves quickly.
+  const saveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const submittingRef = useRef(false);
 
   // Load exam data
@@ -147,12 +149,17 @@ function ExamTake() {
   const saveAnswer = useCallback(
     async (questionId: string, selectedOptionId: string | null, answerText: string | null) => {
       if (!attemptId) return;
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(async () => {
-        await saveAnswerServer({
+      const timers = saveTimers.current;
+      const existingTimer = timers.get(questionId);
+      if (existingTimer) clearTimeout(existingTimer);
+      const timer = setTimeout(async () => {
+        timers.delete(questionId);
+        const result = await saveAnswerServer({
           data: { attemptId, questionId, selectedOptionId, answerText },
         });
+        if (!result.ok) toast.error(result.error || "Could not save this answer.");
       }, 800);
+      timers.set(questionId, timer);
     },
     [attemptId],
   );
@@ -194,10 +201,8 @@ function ExamTake() {
       // Flush the latest local answers before grading. Without this, the
       // 800ms autosave debounce can drop the final answer when a student
       // submits immediately or the exam timer expires.
-      if (saveTimer.current) {
-        clearTimeout(saveTimer.current);
-        saveTimer.current = null;
-      }
+      for (const timer of saveTimers.current.values()) clearTimeout(timer);
+      saveTimers.current.clear();
       const pendingAnswers = Array.from(answers.entries()).filter(
         ([, answer]) => Boolean(answer.selectedOptionId || answer.answerText?.trim()),
       );
