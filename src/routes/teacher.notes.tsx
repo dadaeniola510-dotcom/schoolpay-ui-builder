@@ -139,7 +139,7 @@ function NotesPage() {
             disabled={uploading || classesLoading || !classId}
             className="mt-5 bg-ink-navy hover:bg-ink-navy-soft"
           >
-            {uploading ? "Uploading…" : "Choose files"
+            {uploading ? "Uploading…" : "Choose files"}
           </Button>
         </div>
       </Panel>
