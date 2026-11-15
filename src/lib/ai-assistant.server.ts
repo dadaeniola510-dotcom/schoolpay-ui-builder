@@ -561,6 +561,15 @@ export async function handleAiChat(request: Request): Promise<Response> {
     });
   }
 
+  // Fail fast with an actionable configuration error instead of sending an
+  // unauthenticated request to Dahl and presenting a generic AI failure.
+  if (!API_KEY.trim()) {
+    return new Response(
+      JSON.stringify({ error: "The AI service is not configured. Add INFERENCE_API_KEY to the server environment and redeploy." }),
+      { status: 503, headers: { "content-type": "application/json" } },
+    );
+  }
+
   let input: ChatInput;
   try {
     input = (await request.json()) as ChatInput;
@@ -669,21 +678,30 @@ export async function handleAiChat(request: Request): Promise<Response> {
       });
 
       let assistantText = "";
-      const { error, errorType } = await streamChatCompletion(
-        systemInstruction,
-        history,
-        { text: turnText, image },
-        !!input.webResearch,
-        (delta) => {
-          assistantText += delta;
-          send({ d: delta });
-        },
-        (seconds) => {
-          // Keepalive: tell the client we're retrying so the connection
-          // doesn't go idle and time out during the backoff wait.
-          send({ retry: seconds });
-        },
-      );
+      let completion: Awaited<ReturnType<typeof streamChatCompletion>>;
+      try {
+        completion = await streamChatCompletion(
+          systemInstruction,
+          history,
+          { text: turnText, image },
+          !!input.webResearch,
+          (delta) => {
+            assistantText += delta;
+            send({ d: delta });
+          },
+          (seconds) => {
+            // Keepalive: tell the client we're retrying so the connection
+            // doesn't go idle and time out during the backoff wait.
+            send({ retry: seconds });
+          },
+        );
+      } catch (error) {
+        console.error("AI chat stream failed:", error);
+        send({ error: "The AI connection was interrupted. Please try again.", errorType: "error" });
+        controller.close();
+        return;
+      }
+      const { error, errorType } = completion;
 
       if (error && !assistantText) {
         send({ error, errorType: errorType ?? "error" });
