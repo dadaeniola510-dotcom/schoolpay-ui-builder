@@ -54,19 +54,35 @@ function ExamTake() {
   const [timeLeft, setTimeLeft] = useState(0);
   const [result, setResult] = useState<{ score: number; totalMarks: number; percentage: number; passed: boolean; resultsPublished: boolean } | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submittingRef = useRef(false);
 
   // Load exam data
   useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    setPhase("loading");
     (async () => {
-      const res = await getExamForStudentServer({ data: { examId } });
-      if (!res.ok) {
-        setError(res.error);
-        setPhase("loading");
-        return;
+      try {
+        const res = await getExamForStudentServer({ data: { examId } });
+        if (cancelled) return;
+        if (!res.ok) {
+          setError(res.error);
+          // The error view is rendered after the loading view, so leave the
+          // loading phase or the student will see an infinite spinner.
+          setPhase("instructions");
+          return;
+        }
+        setExamData(res.payload);
+        setPhase("instructions");
+      } catch {
+        if (cancelled) return;
+        setError("Unable to load this exam. Check your connection and try again.");
+        setPhase("instructions");
       }
-      setExamData(res.payload);
-      setPhase("instructions");
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [examId]);
 
   // Load existing answers if resuming
@@ -163,18 +179,62 @@ function ExamTake() {
 
   // Submit
   const handleSubmit = async (auto = false) => {
-    if (phase !== "exam") return;
-    if (!auto && !confirm(auto ? "Time is up. Your exam will be submitted." : "Submit exam? You cannot change your answers after submission.")) return;
-    setPhase("submitting");
-    if (!attemptId) return;
-    const res = await submitExamServer({ data: { attemptId } });
-    if (!res.ok) {
-      toast.error(res.error);
-      setPhase("exam");
+    if (phase !== "exam" || submittingRef.current) return;
+    if (!auto && !confirm("Submit exam? You cannot change your answers after submission.")) return;
+    if (!attemptId) {
+      toast.error("Your exam session could not be found. Please reload the exam.");
       return;
     }
-    setResult(res);
-    setPhase("done");
+
+    // Lock immediately: the timer interval can fire again before React rerenders.
+    submittingRef.current = true;
+    setPhase("submitting");
+
+    try {
+      // Flush the latest local answers before grading. Without this, the
+      // 800ms autosave debounce can drop the final answer when a student
+      // submits immediately or the exam timer expires.
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+      const pendingAnswers = Array.from(answers.entries()).filter(
+        ([, answer]) => Boolean(answer.selectedOptionId || answer.answerText?.trim()),
+      );
+      const saved = await Promise.all(
+        pendingAnswers.map(([questionId, answer]) =>
+          saveAnswerServer({
+            data: {
+              attemptId,
+              questionId,
+              selectedOptionId: answer.selectedOptionId,
+              answerText: answer.answerText,
+            },
+          }),
+        ),
+      );
+      const failedSave = saved.find((item) => !item.ok);
+      if (failedSave) {
+        toast.error(failedSave.error || "Some answers could not be saved. Please try submitting again.");
+        submittingRef.current = false;
+        setPhase("exam");
+        return;
+      }
+
+      const res = await submitExamServer({ data: { attemptId } });
+      if (!res.ok) {
+        toast.error(res.error);
+        submittingRef.current = false;
+        setPhase("exam");
+        return;
+      }
+      setResult(res);
+      setPhase("done");
+    } catch {
+      toast.error("We could not submit your exam. Check your connection and try again.");
+      submittingRef.current = false;
+      setPhase("exam");
+    }
   };
 
   const formatTime = (s: number) => {
