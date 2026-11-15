@@ -54,7 +54,7 @@ function AdminLibrary() {
         reader.onerror = () => reject(new Error("Could not read the selected file."));
         reader.readAsDataURL(file);
       });
-      const title = file.name.replace(/\\.[^.]+$/, "");
+      const title = file.name.replace(/\.[^.]+$/, "");
       const subject = window.prompt("Subject (optional):", "")?.trim() || undefined;
       const yearText = kind === "past_question" ? window.prompt("Exam year (optional):", "") : null;
       const year = yearText?.trim() ? Number(yearText) : undefined;
@@ -139,7 +139,7 @@ function AdminLibrary() {
                   <TableRow key={f.id}>
                     <TableCell className="flex items-center gap-2 font-medium">
                       <FileText className="size-4 text-muted-foreground" />
-                      {f.title}
+                      <a href={f.file_url} target="_blank" rel="noreferrer" className="hover:underline">{f.title}</a>
                     </TableCell>
                     <TableCell>{f.subject ?? "—"}</TableCell>
                     {category === "Past Questions" ? <TableCell>{f.year ?? "—"}</TableCell> : null}
