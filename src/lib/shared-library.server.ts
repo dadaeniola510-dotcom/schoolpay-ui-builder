@@ -66,6 +66,7 @@ export const uploadSharedLibraryFileServer = createServerFn({ method: "POST" })
       file_name: data.fileName,
       file_url: fileUrl,
       file_size: buffer.length,
+      uploaded_by: auth.user.userId,
     });
     if (dbErr) return { ok: false, error: `Saved the file but could not record it: ${dbErr.message}` };
 
