@@ -74,7 +74,7 @@ export function SiteFooter() {
               </li>
               <li>
                 <Link to="/staff-login" className="text-foreground transition-colors hover:text-brass">
-                  Staff login
+                  Platform admin login
                 </Link>
               </li>
             </ul>
