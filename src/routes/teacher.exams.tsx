@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Clock,
   FileQuestion,
@@ -9,11 +9,22 @@ import {
   Users,
   Send,
   Eye,
+  Trash2,
+  Play,
+  Square,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { createExamServer, publishResultsServer, assignExamServer } from "@/lib/exam.server";
-import { useSchoolExams, useExamQuestions, useExamAttempts, type ExamRow } from "@/lib/exam-management-data";
+import {
+  createExamServer,
+  publishResultsServer,
+  assignExamServer,
+  setExamStatusServer,
+  addQuestionServer,
+  deleteQuestionServer,
+  getExamQuestionsStaffServer,
+} from "@/lib/exam.server";
+import { useSchoolExams, useExamAttempts, type ExamRow, type ExamQuestionWithOptions } from "@/lib/exam-management-data";
 import { useAuth } from "@/lib/auth-context";
 import { useCampuses, type CampusRow } from "@/lib/supabase-data";
 import { cn } from "@/lib/utils";
@@ -33,7 +44,8 @@ const STATUS_COLORS: Record<string, string> = {
 
 export function ExamManagement() {
   const { session } = useAuth();
-  const { data: exams, loading } = useSchoolExams();
+  const { data: exams, loading, error: listError, reload } = useSchoolExams();
+  const canPublish = session?.role !== "teacher";
   const { data: campuses } = useCampuses(session?.schoolId ?? null);
   const [tab, setTab] = useState<string>("all");
   const [showCreate, setShowCreate] = useState(false);
@@ -101,6 +113,11 @@ export function ExamManagement() {
       <div className="mt-4">
         {loading ? (
           <div className="flex items-center gap-2 text-slate-500"><Loader2 className="size-4 animate-spin" /> Loading...</div>
+        ) : listError ? (
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
+            Could not load exams. {listError}{" "}
+            <button onClick={() => reload()} className="font-medium underline">Try again</button>
+          </div>
         ) : filtered.length === 0 ? (
           <div className="rounded-2xl border border-brass-gold/20 bg-parchment/50 p-12 text-center">
             <FileQuestion className="mx-auto size-10 text-brass-gold/40" strokeWidth={1.4} />
@@ -136,11 +153,36 @@ export function ExamManagement() {
                   >
                     <Eye className="mr-1 inline size-3.5" /> View
                   </button>
-                  {exam.status === "closed" && (
+                  {(exam.status === "draft" || exam.status === "scheduled") && (
+                    <button
+                      onClick={async () => {
+                        const res = await setExamStatusServer({ data: { examId: exam.id, status: "active" } });
+                        if (res.ok) { toast.success("Exam is now available to students"); reload(); }
+                        else toast.error(res.error);
+                      }}
+                      className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-emerald-700"
+                    >
+                      <Play className="mr-1 inline size-3.5" /> Make Available
+                    </button>
+                  )}
+                  {exam.status === "active" && (
+                    <button
+                      onClick={async () => {
+                        if (!confirm("Close this exam? Students will no longer be able to start it.")) return;
+                        const res = await setExamStatusServer({ data: { examId: exam.id, status: "closed" } });
+                        if (res.ok) { toast.success("Exam closed"); reload(); }
+                        else toast.error(res.error);
+                      }}
+                      className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-amber-700"
+                    >
+                      <Square className="mr-1 inline size-3.5" /> Close Exam
+                    </button>
+                  )}
+                  {exam.status === "closed" && canPublish && (
                     <button
                       onClick={async () => {
                         const res = await publishResultsServer({ data: { examId: exam.id, publish: !exam.results_published } });
-                        if (res.ok) toast.success(exam.results_published ? "Results unpublished" : "Results published");
+                        if (res.ok) { toast.success(exam.results_published ? "Results unpublished" : "Results published"); reload(); }
                         else toast.error(res.error);
                       }}
                       className="rounded-lg bg-brass-gold px-3 py-2 text-xs font-medium text-white transition hover:bg-brass-gold/90"
@@ -159,6 +201,7 @@ export function ExamManagement() {
       {showCreate && (
         <CreateExamModal
           onClose={() => setShowCreate(false)}
+          onCreated={() => reload()}
           schoolId={session?.schoolId ?? null}
           campuses={campusList}
           isCampusRestricted={isCampusRestricted}
@@ -178,12 +221,14 @@ export function ExamManagement() {
 
 function CreateExamModal({
   onClose,
+  onCreated,
   schoolId,
   campuses,
   isCampusRestricted,
   userCampusId,
 }: {
   onClose: () => void;
+  onCreated: () => void;
   schoolId: string | null;
   campuses: CampusRow[];
   isCampusRestricted: boolean;
@@ -232,7 +277,8 @@ function CreateExamModal({
     });
     setSaving(false);
     if (res.ok) {
-      toast.success("Exam created. Add questions next.");
+      toast.success("Exam created. Open it and add questions next.");
+      onCreated();
       onClose();
     } else {
       toast.error(res.error);
@@ -322,8 +368,21 @@ function CreateExamModal({
 
 function ExamDetailModal({ exam, onClose }: { exam: ExamRow; onClose: () => void }) {
   const [view, setView] = useState<"questions" | "results" | "assign">("questions");
-  const { data: questions } = useExamQuestions(exam.id);
+  const [questions, setQuestions] = useState<ExamQuestionWithOptions[] | null>(null);
+  const [qError, setQError] = useState<string | null>(null);
   const { data: attempts } = useExamAttempts(exam.id);
+  const isDraft = exam.status === "draft";
+
+  const loadQuestions = useCallback(async () => {
+    try {
+      const res = await getExamQuestionsStaffServer({ data: { examId: exam.id } });
+      if (res.ok) { setQuestions(res.questions as ExamQuestionWithOptions[]); setQError(null); }
+      else setQError(res.error);
+    } catch {
+      setQError("Could not load questions. Check your connection.");
+    }
+  }, [exam.id]);
+  useEffect(() => { void loadQuestions(); }, [loadQuestions]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-navy/40 backdrop-blur-sm" onClick={onClose}>
@@ -347,13 +406,32 @@ function ExamDetailModal({ exam, onClose }: { exam: ExamRow; onClose: () => void
 
         {view === "questions" && (
           <div className="mt-4 space-y-3">
-            {(questions ?? []).length === 0 ? (
-              <p className="text-sm text-slate-500">No questions yet. Add questions from the exam builder.</p>
-            ) : (
+            {qError && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{qError}</p>}
+            {questions === null && !qError && <p className="text-sm text-slate-500">Loading questions…</p>}
+            {questions !== null && questions.length === 0 && (
+              <p className="text-sm text-slate-500">No questions yet. {isDraft ? "Add your first question below." : ""}</p>
+            )}
+            {(questions ?? []).length > 0 && (
               (questions ?? []).map((q, i) => (
                 <div key={q.id} className="rounded-xl border border-slate-200 p-4">
                   <p className="text-sm font-medium text-ink-navy">Q{i + 1}. {q.question_text}</p>
-                  <p className="mt-1 text-xs text-slate-500">{q.question_type} · {q.marks} marks</p>
+                  <div className="mt-1 flex items-center justify-between">
+                    <p className="text-xs text-slate-500">{q.question_type.replace("_", " ")} · {q.marks} marks</p>
+                    {isDraft && (
+                      <button
+                        onClick={async () => {
+                          if (!confirm("Delete this question?")) return;
+                          const res = await deleteQuestionServer({ data: { examId: exam.id, questionId: q.id } });
+                          if (res.ok) { toast.success("Question deleted"); void loadQuestions(); }
+                          else toast.error(res.error);
+                        }}
+                        className="text-xs text-red-500 hover:text-red-700"
+                        aria-label="Delete question"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
                   {q.options.length > 0 && (
                     <div className="mt-2 space-y-1">
                       {q.options.map((o, j) => (
@@ -366,6 +444,11 @@ function ExamDetailModal({ exam, onClose }: { exam: ExamRow; onClose: () => void
                   )}
                 </div>
               ))
+            )}
+            {isDraft ? (
+              <AddQuestionForm examId={exam.id} onAdded={() => void loadQuestions()} />
+            ) : (
+              <p className="text-xs text-slate-400">Questions are locked once an exam is no longer a draft.</p>
             )}
           </div>
         )}
@@ -433,6 +516,162 @@ function AssignPanel({ examId }: { examId: string }) {
         {assigning ? <Loader2 className="size-4 animate-spin" /> : <Users className="size-4" />}
         Assign to All Students
       </button>
+    </div>
+  );
+}
+
+// ============================================================================
+// ADD QUESTION FORM (multiple choice, true/false, short answer)
+// ============================================================================
+
+function AddQuestionForm({ examId, onAdded }: { examId: string; onAdded: () => void }) {
+  const [type, setType] = useState<"mcq" | "true_false" | "short_answer">("mcq");
+  const [text, setText] = useState("");
+  const [marks, setMarks] = useState(1);
+  const [explanation, setExplanation] = useState("");
+  const [options, setOptions] = useState<string[]>(["", "", "", ""]);
+  const [correct, setCorrect] = useState(0);
+  const [tfAnswer, setTfAnswer] = useState<"True" | "False">("True");
+  const [saving, setSaving] = useState(false);
+
+  const reset = () => {
+    setText("");
+    setExplanation("");
+    setOptions(["", "", "", ""]);
+    setCorrect(0);
+    setTfAnswer("True");
+    setMarks(1);
+  };
+
+  const submit = async () => {
+    if (!text.trim()) { toast.error("Enter the question text."); return; }
+    let payloadOptions: { text: string; isCorrect: boolean }[] = [];
+    if (type === "mcq") {
+      payloadOptions = options.map((o, i) => ({ text: o, isCorrect: i === correct }));
+      const filled = payloadOptions.filter((o) => o.text.trim());
+      if (filled.length < 2) { toast.error("Enter at least 2 options."); return; }
+      if (!options[correct]?.trim()) { toast.error("The correct answer cannot be an empty option."); return; }
+    } else if (type === "true_false") {
+      payloadOptions = [{ text: tfAnswer, isCorrect: true }];
+    }
+    setSaving(true);
+    try {
+      const res = await addQuestionServer({
+        data: {
+          examId,
+          questionText: text,
+          questionType: type,
+          marks,
+          explanation: explanation || null,
+          options: payloadOptions,
+        },
+      });
+      if (res.ok) { toast.success("Question added"); reset(); onAdded(); }
+      else toast.error(res.error);
+    } catch {
+      toast.error("Could not save the question. Check your connection and try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const input = "mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brass-gold focus:outline-none";
+
+  return (
+    <div className="rounded-xl border border-dashed border-brass-gold/40 bg-parchment/40 p-4">
+      <h3 className="text-sm font-medium text-ink-navy">Add a question</h3>
+      <div className="mt-3 space-y-3">
+        <div className="flex flex-wrap gap-2">
+          {([["mcq", "Multiple choice"], ["true_false", "True / False"], ["short_answer", "Short answer"]] as const).map(([v, label]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => setType(v)}
+              className={cn(
+                "rounded-lg border px-3 py-1.5 text-xs font-medium transition",
+                type === v ? "border-brass-gold bg-brass-gold/10 text-brass-gold" : "border-slate-200 text-slate-500",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div>
+          <label className="text-xs font-medium text-slate-600">Question *</label>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={2000} className={input} />
+        </div>
+
+        {type === "mcq" && (
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-slate-600">Options (select the correct one)</label>
+            {options.map((o, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="correct-option"
+                  checked={correct === i}
+                  onChange={() => setCorrect(i)}
+                  aria-label={`Option ${String.fromCharCode(65 + i)} is correct`}
+                  className="size-4 accent-emerald-600"
+                />
+                <span className="w-4 text-xs font-medium text-slate-500">{String.fromCharCode(65 + i)}</span>
+                <input
+                  value={o}
+                  onChange={(e) => setOptions((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))}
+                  placeholder={`Option ${String.fromCharCode(65 + i)}`}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brass-gold focus:outline-none"
+                />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {type === "true_false" && (
+          <div>
+            <label className="text-xs font-medium text-slate-600">Correct answer</label>
+            <div className="mt-1 flex gap-2">
+              {(["True", "False"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setTfAnswer(v)}
+                  className={cn(
+                    "rounded-lg border px-4 py-1.5 text-xs font-medium",
+                    tfAnswer === v ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-500",
+                  )}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {type === "short_answer" && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+            Short-answer questions are not auto-marked yet, so they score 0 until manual marking is added. Prefer multiple choice or true/false for now.
+          </p>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-medium text-slate-600">Marks</label>
+            <input type="number" min={1} max={100} value={marks} onChange={(e) => setMarks(Math.max(1, Math.floor(Number(e.target.value) || 1)))} className={input} />
+          </div>
+          <div>
+            <label className="text-xs font-medium text-slate-600">Explanation (shown after results)</label>
+            <input value={explanation} onChange={(e) => setExplanation(e.target.value)} className={input} />
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={saving}
+          className="flex items-center gap-1.5 rounded-xl bg-ink-navy px-4 py-2.5 text-sm font-medium text-white transition hover:bg-ink-navy/90 disabled:opacity-40"
+        >
+          {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add question
+        </button>
+      </div>
     </div>
   );
 }

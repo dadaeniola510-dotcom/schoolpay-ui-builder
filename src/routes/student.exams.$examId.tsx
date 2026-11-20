@@ -53,15 +53,22 @@ function ExamTake() {
   const [answers, setAnswers] = useState<Map<string, { selectedOptionId: string | null; answerText: string | null; marked: boolean }>>(new Map());
   const [timeLeft, setTimeLeft] = useState(0);
   const [result, setResult] = useState<{ score: number; totalMarks: number; percentage: number; passed: boolean; resultsPublished: boolean } | null>(null);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // One timer per question so answering Q2 quickly never cancels Q1's save.
+  const saveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const pendingSaves = useRef<Map<string, { selectedOptionId: string | null; answerText: string | null }>>(new Map());
 
   // Load exam data
   useEffect(() => {
     (async () => {
-      const res = await getExamForStudentServer({ data: { examId } });
+      let res;
+      try {
+        res = await getExamForStudentServer({ data: { examId } });
+      } catch {
+        setError("Could not load this exam. Check your internet connection and try again.");
+        return;
+      }
       if (!res.ok) {
         setError(res.error);
-        setPhase("loading");
         return;
       }
       setExamData(res.payload);
@@ -127,19 +134,44 @@ function ExamTake() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, expiresAt]);
 
-  // Save answer (debounced)
+  // Save answer (debounced per question)
   const saveAnswer = useCallback(
     async (questionId: string, selectedOptionId: string | null, answerText: string | null) => {
       if (!attemptId) return;
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(async () => {
-        await saveAnswerServer({
-          data: { attemptId, questionId, selectedOptionId, answerText },
-        });
-      }, 800);
+      const existing = saveTimers.current.get(questionId);
+      if (existing) clearTimeout(existing);
+      pendingSaves.current.set(questionId, { selectedOptionId, answerText });
+      saveTimers.current.set(
+        questionId,
+        setTimeout(async () => {
+          saveTimers.current.delete(questionId);
+          const payload = pendingSaves.current.get(questionId);
+          if (!payload) return;
+          pendingSaves.current.delete(questionId);
+          try {
+            await saveAnswerServer({ data: { attemptId, questionId, ...payload } });
+          } catch {
+            pendingSaves.current.set(questionId, payload);
+          }
+        }, 800),
+      );
     },
     [attemptId],
   );
+
+  // Send every unsaved answer immediately (called before submit)
+  const flushPendingSaves = useCallback(async () => {
+    if (!attemptId) return;
+    for (const t of saveTimers.current.values()) clearTimeout(t);
+    saveTimers.current.clear();
+    const entries = Array.from(pendingSaves.current.entries());
+    pendingSaves.current.clear();
+    await Promise.all(
+      entries.map(([questionId, payload]) =>
+        saveAnswerServer({ data: { attemptId, questionId, ...payload } }).catch(() => undefined),
+      ),
+    );
+  }, [attemptId]);
 
   // Select option
   const selectOption = (questionId: string, optionId: string) => {
@@ -165,9 +197,20 @@ function ExamTake() {
   const handleSubmit = async (auto = false) => {
     if (phase !== "exam") return;
     if (!auto && !confirm(auto ? "Time is up. Your exam will be submitted." : "Submit exam? You cannot change your answers after submission.")) return;
+    if (!attemptId) {
+      toast.error("Your exam session was not found. Please go back and restart the exam.");
+      return;
+    }
     setPhase("submitting");
-    if (!attemptId) return;
-    const res = await submitExamServer({ data: { attemptId } });
+    await flushPendingSaves();
+    let res;
+    try {
+      res = await submitExamServer({ data: { attemptId } });
+    } catch {
+      toast.error("Could not submit. Check your internet connection and try again.");
+      setPhase("exam");
+      return;
+    }
     if (!res.ok) {
       toast.error(res.error);
       setPhase("exam");
@@ -185,7 +228,7 @@ function ExamTake() {
   };
 
   // === LOADING ===
-  if (phase === "loading") {
+  if (phase === "loading" && !error) {
     return (
       <div className="flex h-full items-center justify-center">
         <Loader2 className="size-6 animate-spin text-brass-gold" />
