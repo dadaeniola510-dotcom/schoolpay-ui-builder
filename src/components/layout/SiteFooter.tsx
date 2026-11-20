@@ -125,6 +125,9 @@ export function SiteFooter() {
             <Link to="/terms" className="transition-colors hover:text-brass">
               Terms
             </Link>
+            <Link to="/delete-account" className="transition-colors hover:text-brass">
+              Delete account
+            </Link>
             <span>schoolpaylite.com.ng</span>
           </div>
         </div>

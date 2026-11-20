@@ -93,7 +93,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
  */
 async function buildSitemap(): Promise<Response> {
   const base = canonicalOrigin();
-  const platformPaths = ["/", "/login", "/register-school", "/parent-signup"];
+  const platformPaths = ["/", "/login", "/register-school", "/parent-signup", "/privacy", "/terms", "/delete-account"];
   const platformUrls = platformPaths.map((p) => `  <url><loc>${base}${p}</loc></url>`);
   // Public school homepages — one subdomain URL per school slug.
   const { listPublicSchoolSlugs } = await import("./lib/homepage.server");

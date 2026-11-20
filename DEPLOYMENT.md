@@ -20,7 +20,7 @@ TanStack SSR handler:
 | Endpoint | Method | Purpose |
 |---|---|---|
 | `/api/paystack-webhook` | POST | Paystack payment webhook (HMAC-SHA512 verified, server-only secret) |
-| `/api/ai/chat` | POST | AI Study Assistant streaming chat (Gemini, server-only key) |
+| `/api/ai/chat` | POST | AI Study Assistant streaming chat (AI model provider, server-only key) |
 
 All other server functions use TanStack Start `createServerFn` (run server-side, never shipped
 to the browser).
@@ -56,7 +56,13 @@ Add these in **Vercel → Project → Settings → Environment Variables**. Set 
 |---|---|---|
 | `SUPABASE_SERVICE_ROLE_KEY` | `eyJ...` (service role) | `*.server.ts` — bypasses RLS for trusted server ops |
 | `PAYSTACK_SECRET_KEY` | `sk_live_...` | Paystack initialize/verify + webhook signature |
-| `GEMINI_API_KEY` | `AIza...` | AI Study Assistant (`/api/ai/chat`) |
+| `INFERENCE_API_KEY` | provider key | AI Study Assistant (`/api/ai/chat`) |
+| `AI_MODEL` | e.g. `deepseek-ai/DeepSeek-V4-Flash-0731` | Optional: AI model name |
+| `TAVILY_API_KEY` | `tvly-...` | Optional: AI web research |
+| `RESEND_API_KEY` | `re_...` | Staff invitation + notification emails |
+| `RESEND_FROM_EMAIL` | `SchoolPay Lite <noreply@your-domain>` | Verified Resend sender |
+| `RESEND_WEBHOOK_SECRET` | `whsec_...` | Resend inbound email webhook signature |
+| `INBOUND_FORWARD_TO` | inbox address | Where inbound emails are forwarded |
 | `SUPABASE_DB_PASSWORD` | DB password | Direct DB jobs only (if used) |
 
 > Vercel Environment Variables are server-side by default. The app never exposes these to the
