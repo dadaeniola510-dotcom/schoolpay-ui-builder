@@ -102,10 +102,11 @@ function PrivacyPage() {
               </li>
               <li>
                 <strong>AI Study Assistant:</strong> a student&rsquo;s class notes,
-                homework, and subject context are sent to Google Gemini (our AI
-                provider) solely to generate study assistance responses. The AI
-                provider does not retain this data for training purposes beyond the
-                duration of the request.
+                homework, and subject context are sent to our AI model provider
+                (see &ldquo;AI model provider&rdquo; below) solely to generate study
+                assistance responses. If a student switches on &ldquo;web
+                research&rdquo;, their question is also sent to a web search
+                provider.
               </li>
               <li>
                 <strong>School communication:</strong> to send fee reminders,
@@ -131,10 +132,13 @@ function PrivacyPage() {
               3. Children&rsquo;s Data &amp; Parental Rights
             </h2>
             <p>
-              SchoolPay Lite processes personal data of pupils who are minors. We
-              do not collect data directly from children &mdash; all pupil data is
-              entered and managed by the school. Students access the platform using
-              credentials provided by their school.
+              SchoolPay Lite processes personal data of pupils who are minors. Pupil
+              records are entered and managed by the school, and students sign in
+              with credentials provided by their school. Students may also type
+              questions into the AI Study Assistant; those messages are stored as
+              chat history and processed by the providers described in section 4.
+              SchoolPay Lite is a school-administered service and is not directed
+              at children using it independently of their school.
             </p>
             <p className="mt-4">
               Parents and legal guardians have the following rights regarding their
@@ -159,8 +163,9 @@ function PrivacyPage() {
               </li>
               <li>
                 <strong>Withdrawal of consent:</strong> withdraw consent for your
-                child&rsquo;s data to be processed for the AI Study Assistant. The
-                school can disable AI features for individual students.
+                child&rsquo;s data to be processed for the AI Study Assistant. Tell
+                the school, or email us at avenixlabsadmin@gmail.com, and we will
+                switch the AI Study Assistant off for your child.
               </li>
             </ul>
             <p className="mt-4">
@@ -210,27 +215,48 @@ function PrivacyPage() {
               </a>
               .
             </p>
-            <h3 className="mt-4 text-base font-semibold text-foreground">Google Gemini (AI Study Assistant)</h3>
+            <h3 className="mt-4 text-base font-semibold text-foreground">AI model provider (AI Study Assistant)</h3>
             <p className="mt-1">
-              When a student uses the AI Study Assistant, their question and
-              relevant study context are sent to Google&rsquo;s Gemini API to
-              generate a response. The Gemini API key is stored server-side and
-              never exposed to the browser. Google does not use this data to train
-              its models. See{" "}
-              <a
-                href="https://policies.google.com/privacy"
-                target="_blank"
-                rel="noreferrer noopener"
-                className="text-brass underline underline-offset-2 hover:text-brass/80"
-              >
-                policies.google.com/privacy
-              </a>
-              .
+              When a student uses the AI Study Assistant, their question, the
+              recent conversation, their first name, school name, class, and
+              relevant notes or homework from their own school are sent to our AI
+              model provider (Dahl inference, running the DeepSeek language model)
+              to generate a response. The API key is stored server-side and never
+              exposed to the browser. Students&rsquo; chat history is saved in our
+              database so they can revisit it. Because this provider is a
+              third party, we ask that students avoid typing sensitive personal
+              information such as passwords, phone numbers or home addresses into
+              the assistant.
+            </p>
+            <h3 className="mt-4 text-base font-semibold text-foreground">Web search (optional, AI Study Assistant)</h3>
+            <p className="mt-1">
+              If a student turns on web research, the text of their question is sent
+              to Tavily, a web-search service, to find sources. Tavily does not
+              receive the student&rsquo;s name or school.
+            </p>
+            <h3 className="mt-4 text-base font-semibold text-foreground">Email delivery (Resend)</h3>
+            <p className="mt-1">
+              Staff invitations, verification and notification emails are sent
+              through Resend, which receives the recipient&rsquo;s email address and
+              the message content. Replies to our platform address may also be
+              received and forwarded through Resend.
+            </p>
+            <h3 className="mt-4 text-base font-semibold text-foreground">Hosting (Vercel)</h3>
+            <p className="mt-1">
+              The application is hosted on Vercel, which processes technical request
+              data such as IP addresses and request logs in order to serve the site.
+            </p>
+            <h3 className="mt-4 text-base font-semibold text-foreground">International data transfers</h3>
+            <p className="mt-1">
+              Our database, hosting and AI providers operate servers outside
+              Nigeria. By using SchoolPay Lite, schools and users understand that
+              their data may be processed in other countries, and we only use
+              providers that apply appropriate security protections.
             </p>
             <h3 className="mt-4 text-base font-semibold text-foreground">Communication providers</h3>
             <p className="mt-1">
               When a school configures email, SMS, or WhatsApp communication, those
-              services (e.g., SMTP providers, SMS gateways, WhatsApp Business API)
+              services (e.g., SMTP providers, SMS gateways, the Meta WhatsApp Business API)
               receive message content and recipient contact details for the sole
               purpose of delivering the message.
             </p>
