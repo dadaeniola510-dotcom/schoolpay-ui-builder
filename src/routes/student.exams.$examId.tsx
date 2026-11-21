@@ -53,27 +53,38 @@ function ExamTake() {
   const [answers, setAnswers] = useState<Map<string, { selectedOptionId: string | null; answerText: string | null; marked: boolean }>>(new Map());
   const [timeLeft, setTimeLeft] = useState(0);
   const [result, setResult] = useState<{ score: number; totalMarks: number; percentage: number; passed: boolean; resultsPublished: boolean } | null>(null);
-  // One timer per question so answering Q2 quickly never cancels Q1's save.
+  // Keep one debounce timer per question. A single shared timer can cancel
+  // a previous question's pending save when the student moves quickly.
   const saveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-  const pendingSaves = useRef<Map<string, { selectedOptionId: string | null; answerText: string | null }>>(new Map());
+  const submittingRef = useRef(false);
 
   // Load exam data
   useEffect(() => {
+    let cancelled = false;
+    setError(null);
+    setPhase("loading");
     (async () => {
-      let res;
       try {
-        res = await getExamForStudentServer({ data: { examId } });
+        const res = await getExamForStudentServer({ data: { examId } });
+        if (cancelled) return;
+        if (!res.ok) {
+          setError(res.error);
+          // The error view is rendered after the loading view, so leave the
+          // loading phase or the student will see an infinite spinner.
+          setPhase("instructions");
+          return;
+        }
+        setExamData(res.payload);
+        setPhase("instructions");
       } catch {
-        setError("Could not load this exam. Check your internet connection and try again.");
-        return;
+        if (cancelled) return;
+        setError("Unable to load this exam. Check your connection and try again.");
+        setPhase("instructions");
       }
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      setExamData(res.payload);
-      setPhase("instructions");
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [examId]);
 
   // Load existing answers if resuming
@@ -134,44 +145,24 @@ function ExamTake() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, expiresAt]);
 
-  // Save answer (debounced per question)
+  // Save answer (debounced)
   const saveAnswer = useCallback(
     async (questionId: string, selectedOptionId: string | null, answerText: string | null) => {
       if (!attemptId) return;
-      const existing = saveTimers.current.get(questionId);
-      if (existing) clearTimeout(existing);
-      pendingSaves.current.set(questionId, { selectedOptionId, answerText });
-      saveTimers.current.set(
-        questionId,
-        setTimeout(async () => {
-          saveTimers.current.delete(questionId);
-          const payload = pendingSaves.current.get(questionId);
-          if (!payload) return;
-          pendingSaves.current.delete(questionId);
-          try {
-            await saveAnswerServer({ data: { attemptId, questionId, ...payload } });
-          } catch {
-            pendingSaves.current.set(questionId, payload);
-          }
-        }, 800),
-      );
+      const timers = saveTimers.current;
+      const existingTimer = timers.get(questionId);
+      if (existingTimer) clearTimeout(existingTimer);
+      const timer = setTimeout(async () => {
+        timers.delete(questionId);
+        const result = await saveAnswerServer({
+          data: { attemptId, questionId, selectedOptionId, answerText },
+        });
+        if (!result.ok) toast.error(result.error || "Could not save this answer.");
+      }, 800);
+      timers.set(questionId, timer);
     },
     [attemptId],
   );
-
-  // Send every unsaved answer immediately (called before submit)
-  const flushPendingSaves = useCallback(async () => {
-    if (!attemptId) return;
-    for (const t of saveTimers.current.values()) clearTimeout(t);
-    saveTimers.current.clear();
-    const entries = Array.from(pendingSaves.current.entries());
-    pendingSaves.current.clear();
-    await Promise.all(
-      entries.map(([questionId, payload]) =>
-        saveAnswerServer({ data: { attemptId, questionId, ...payload } }).catch(() => undefined),
-      ),
-    );
-  }, [attemptId]);
 
   // Select option
   const selectOption = (questionId: string, optionId: string) => {
@@ -195,29 +186,60 @@ function ExamTake() {
 
   // Submit
   const handleSubmit = async (auto = false) => {
-    if (phase !== "exam") return;
-    if (!auto && !confirm(auto ? "Time is up. Your exam will be submitted." : "Submit exam? You cannot change your answers after submission.")) return;
+    if (phase !== "exam" || submittingRef.current) return;
+    if (!auto && !confirm("Submit exam? You cannot change your answers after submission.")) return;
     if (!attemptId) {
-      toast.error("Your exam session was not found. Please go back and restart the exam.");
+      toast.error("Your exam session could not be found. Please reload the exam.");
       return;
     }
+
+    // Lock immediately: the timer interval can fire again before React rerenders.
+    submittingRef.current = true;
     setPhase("submitting");
-    await flushPendingSaves();
-    let res;
+
     try {
-      res = await submitExamServer({ data: { attemptId } });
+      // Flush the latest local answers before grading. Without this, the
+      // 800ms autosave debounce can drop the final answer when a student
+      // submits immediately or the exam timer expires.
+      for (const timer of saveTimers.current.values()) clearTimeout(timer);
+      saveTimers.current.clear();
+      const pendingAnswers = Array.from(answers.entries()).filter(
+        ([, answer]) => Boolean(answer.selectedOptionId || answer.answerText?.trim()),
+      );
+      const saved = await Promise.all(
+        pendingAnswers.map(([questionId, answer]) =>
+          saveAnswerServer({
+            data: {
+              attemptId,
+              questionId,
+              selectedOptionId: answer.selectedOptionId,
+              answerText: answer.answerText,
+            },
+          }),
+        ),
+      );
+      const failedSave = saved.find((item) => !item.ok);
+      if (failedSave) {
+        toast.error(failedSave.error || "Some answers could not be saved. Please try submitting again.");
+        submittingRef.current = false;
+        setPhase("exam");
+        return;
+      }
+
+      const res = await submitExamServer({ data: { attemptId } });
+      if (!res.ok) {
+        toast.error(res.error);
+        submittingRef.current = false;
+        setPhase("exam");
+        return;
+      }
+      setResult(res);
+      setPhase("done");
     } catch {
-      toast.error("Could not submit. Check your internet connection and try again.");
+      toast.error("We could not submit your exam. Check your connection and try again.");
+      submittingRef.current = false;
       setPhase("exam");
-      return;
     }
-    if (!res.ok) {
-      toast.error(res.error);
-      setPhase("exam");
-      return;
-    }
-    setResult(res);
-    setPhase("done");
   };
 
   const formatTime = (s: number) => {
@@ -228,7 +250,7 @@ function ExamTake() {
   };
 
   // === LOADING ===
-  if (phase === "loading" && !error) {
+  if (phase === "loading") {
     return (
       <div className="flex h-full items-center justify-center">
         <Loader2 className="size-6 animate-spin text-brass-gold" />

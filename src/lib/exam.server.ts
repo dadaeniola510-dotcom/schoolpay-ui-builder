@@ -432,17 +432,21 @@ export const submitExamServer = createServerFn({ method: "POST" })
       const marksAwarded = isCorrect ? q.marks : 0;
       score += marksAwarded;
 
-      // Update answer with grading (unanswered questions have no answer row)
-      const answerRowId = answers?.find((a) => a.question_id === q.id)?.id;
-      if (answerRowId) {
-        await sb
+      // Only grade an answer row that actually exists. Unanswered questions
+      // still contribute to the exam total, but must not update an undefined id.
+      const savedAnswer = answers?.find((a) => a.question_id === q.id);
+      if (savedAnswer) {
+        const { error: gradeError } = await sb
           .from("exam_answers")
           .update({
             is_correct: isCorrect,
             marks_awarded: marksAwarded,
             updated_at: now.toISOString(),
           })
-          .eq("id", answerRowId);
+          .eq("id", savedAnswer.id);
+        if (gradeError) {
+          return { ok: false, error: "Failed to grade one or more exam answers. Please retry submission." };
+        }
       }
     }
 
