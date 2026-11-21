@@ -93,7 +93,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
  */
 async function buildSitemap(): Promise<Response> {
   const base = canonicalOrigin();
-  const platformPaths = ["/", "/login", "/register-school", "/parent-signup"];
+  const platformPaths = ["/", "/login", "/register-school", "/parent-signup", "/privacy", "/terms", "/delete-account"];
   const platformUrls = platformPaths.map((p) => `  <url><loc>${base}${p}</loc></url>`);
   // Public school homepages — one subdomain URL per school slug.
   const { listPublicSchoolSlugs } = await import("./lib/homepage.server");
@@ -109,6 +109,63 @@ async function buildSitemap(): Promise<Response> {
     status: 200,
     headers: { "content-type": "application/xml; charset=utf-8" },
   });
+}
+
+/**
+ * Deployment health check: GET /api/health
+ * Reports which environment settings are present (true/false only — values are
+ * NEVER returned) and whether Supabase accepts the configured URL + anon key.
+ * Safe to expose publicly; it exists so a misconfigured deploy can be diagnosed
+ * in seconds instead of guessing from a blank page.
+ */
+async function buildHealth(): Promise<Response> {
+  const has = (k: string) => Boolean(process.env[k] && String(process.env[k]).trim());
+  const required = ["SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "APP_URL"];
+  const features: Record<string, string[]> = {
+    payments: ["PAYSTACK_SECRET_KEY", "PAYSTACK_PUBLIC_KEY"],
+    ai_assistant: ["INFERENCE_API_KEY"],
+    ai_web_research: ["TAVILY_API_KEY"],
+    email: ["RESEND_API_KEY", "RESEND_FROM_EMAIL"],
+    inbound_email: ["RESEND_WEBHOOK_SECRET", "INBOUND_FORWARD_TO"],
+  };
+  const missingRequired = required.filter((k) => !has(k));
+  const featureStatus = Object.fromEntries(
+    Object.entries(features).map(([name, keys]) => [
+      name,
+      { ok: keys.every(has), missing: keys.filter((k) => !has(k)) },
+    ]),
+  );
+
+  let supabase: { reachable: boolean; keyAccepted: boolean; note?: string } = {
+    reachable: false,
+    keyAccepted: false,
+    note: "SUPABASE_URL or SUPABASE_ANON_KEY is missing",
+  };
+  if (has("SUPABASE_URL") && has("SUPABASE_ANON_KEY")) {
+    try {
+      const base = String(process.env["SUPABASE_URL"]).replace(/\/$/, "");
+      const res = await fetch(`${base}/auth/v1/settings`, {
+        headers: { apikey: String(process.env["SUPABASE_ANON_KEY"]) },
+        signal: AbortSignal.timeout(4000),
+      });
+      supabase = {
+        reachable: true,
+        keyAccepted: res.ok,
+        note: res.ok ? undefined : `Supabase answered HTTP ${res.status}: the URL or anon key is wrong`,
+      };
+    } catch {
+      supabase = { reachable: false, keyAccepted: false, note: "Could not reach SUPABASE_URL" };
+    }
+  }
+
+  const ok = missingRequired.length === 0 && supabase.keyAccepted;
+  return new Response(
+    JSON.stringify({ ok, missingRequired, supabase, features: featureStatus }, null, 2),
+    {
+      status: ok ? 200 : 503,
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    },
+  );
 }
 
 export default {
@@ -131,6 +188,9 @@ export default {
       if (url.pathname === "/api/webhooks/resend/inbound" && request.method === "POST") {
         const { handleResendInboundWebhook } = await import("./lib/resend-inbound.server");
         return withSecurityHeaders(await handleResendInboundWebhook(request));
+      }
+      if (url.pathname === "/api/health" && request.method === "GET") {
+        return withSecurityHeaders(await buildHealth());
       }
       // Public sitemap — generated from the canonical APP_URL origin.
       if (url.pathname === "/sitemap.xml" && request.method === "GET") {
