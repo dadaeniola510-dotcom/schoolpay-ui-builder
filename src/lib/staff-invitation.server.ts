@@ -475,6 +475,7 @@ export type CampusPrincipalInfo = {
   campusName: string;
   principalName: string | null;
   principalEmail: string | null;
+  principalPhone: string | null;
   inviteCode: string | null;
   status: "active" | "pending" | "expired" | "none";
 };
@@ -525,21 +526,27 @@ export const getCampusPrincipalsServer = createServerFn({ method: "POST" })
 
     // 3. Fetch profiles for those principal user IDs.
     const principalUserIds = (principalRoles ?? []).map((r: any) => r.user_id);
-    let principalProfileMap = new Map<string, { full_name: string | null; email: string | null }>();
+    let principalProfileMap = new Map<
+      string,
+      { full_name: string | null; email: string | null; phone: string | null }
+    >();
     if (principalUserIds.length > 0) {
       const { data: profiles } = await sb
         .from("profiles")
-        .select("id, full_name, email")
+        .select("id, full_name, email, phone")
         .in("id", principalUserIds);
       principalProfileMap = new Map(
-        (profiles ?? []).map((p: any) => [p.id, { full_name: p.full_name, email: p.email }]),
+        (profiles ?? []).map((p: any) => [
+          p.id,
+          { full_name: p.full_name, email: p.email, phone: p.phone },
+        ]),
       );
     }
 
     // 4. Fetch all pending principal invitations for this school.
     const { data: invitations } = await sb
       .from("staff_invitations")
-      .select("campus_id, full_name, email, invite_code, status, expires_at")
+      .select("campus_id, full_name, email, phone, invite_code, status, expires_at")
       .eq("school_id", data.schoolId)
       .eq("role", "principal")
       .eq("status", "pending")
@@ -560,6 +567,7 @@ export const getCampusPrincipalsServer = createServerFn({ method: "POST" })
           campusName: campus.name,
           principalName: profile?.full_name ?? null,
           principalEmail: profile?.email ?? null,
+          principalPhone: profile?.phone ?? null,
           inviteCode: null,
           status: "active" as const,
         };
@@ -576,6 +584,7 @@ export const getCampusPrincipalsServer = createServerFn({ method: "POST" })
           campusName: campus.name,
           principalName: pendingInvite.full_name,
           principalEmail: pendingInvite.email,
+          principalPhone: pendingInvite.phone ?? null,
           inviteCode: pendingInvite.invite_code,
           status: (expired ? "expired" : "pending") as CampusPrincipalInfo["status"],
         };
@@ -586,6 +595,7 @@ export const getCampusPrincipalsServer = createServerFn({ method: "POST" })
         campusName: campus.name,
         principalName: null,
         principalEmail: null,
+        principalPhone: null,
         inviteCode: null,
         status: "none" as const,
       };

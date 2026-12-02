@@ -10,7 +10,7 @@ export const Route = createFileRoute("/register-school")({
       {
         name: "description",
         content:
-          "Register your Nigerian private school on SchoolPay Lite in four steps: school details, owner and principal contacts, CAC or State Ministry of Education verification, then review.",
+          "Register your Nigerian private school on SchoolPay Lite in four steps: school details, owner contact, branding, CAC or State Ministry of Education verification, then review.",
       },
       { property: "og:title", content: "Register your school — SchoolPay Lite" },
       {

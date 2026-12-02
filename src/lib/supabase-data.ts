@@ -1197,6 +1197,7 @@ export type CampusPrincipalInfo = {
   campusName: string;
   principalName: string | null;
   principalEmail: string | null;
+  principalPhone: string | null;
   inviteCode: string | null;
   status: "active" | "pending" | "expired" | "none";
 };
