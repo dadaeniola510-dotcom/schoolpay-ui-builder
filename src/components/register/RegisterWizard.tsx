@@ -21,9 +21,6 @@ type FormState = {
   ownerPhone: string;
   ownerPassword: string;
   ownerPasswordConfirm: string;
-  principalName: string;
-  principalEmail: string;
-  principalPhone: string;
   cacNumber: string;
   cacDoc: FileData;
   moeNumber: string;
@@ -49,9 +46,6 @@ const initialState: FormState = {
   ownerPhone: "",
   ownerPassword: "",
   ownerPasswordConfirm: "",
-  principalName: "",
-  principalEmail: "",
-  principalPhone: "",
   cacNumber: "",
   cacDoc: null,
   moeNumber: "",
@@ -89,9 +83,6 @@ function validate(stepLabel: string, f: FormState): Errors {
     if (f.ownerPassword.length < 8) e.ownerPassword = "Use at least 8 characters.";
     if (f.ownerPasswordConfirm !== f.ownerPassword)
       e.ownerPasswordConfirm = "Passwords do not match.";
-    if (!f.principalName.trim()) e.principalName = "Enter the principal's full name.";
-    if (!isEmail(f.principalEmail)) e.principalEmail = "Enter a valid email address.";
-    if (!isPhone(f.principalPhone)) e.principalPhone = "Enter a valid phone number.";
   }
   if (stepLabel === "Verification") {
     const cacOk = f.cacNumber.trim() !== "" && f.cacDoc != null;
@@ -311,9 +302,6 @@ export function RegisterWizard() {
         phone: form.schoolPhone.trim(),
         email: form.schoolEmail.trim(),
         proprietor: form.ownerName.trim(),
-        principalName: form.principalName.trim(),
-        principalEmail: form.principalEmail.trim(),
-        principalPhone: form.principalPhone.trim(),
         cacNumber: form.cacNumber.trim(),
         moeNumber: form.moeNumber.trim(),
         ...(isFree ? {} : { cacDocBase64: form.cacDoc?.base64, cacDocName: form.cacDoc?.name }),
@@ -462,16 +450,6 @@ export function RegisterWizard() {
             <Field id="ownerPhone" label="Owner phone" value={form.ownerPhone} onChange={set("ownerPhone")} error={errors.ownerPhone} placeholder="0803 ..." />
             <Field id="ownerPassword" label="Password" value={form.ownerPassword} onChange={set("ownerPassword")} error={errors.ownerPassword} type="password" placeholder="At least 8 characters" />
             <Field id="ownerPasswordConfirm" label="Confirm password" value={form.ownerPasswordConfirm} onChange={set("ownerPasswordConfirm")} error={errors.ownerPasswordConfirm} type="password" placeholder="Re-enter password" />
-
-            <div className="sm:col-span-2">
-              <h3 className="mt-6 font-display text-base font-semibold">Principal</h3>
-              <p className="mt-1 text-xs text-muted-foreground">
-                The principal gets an invite to set up their account once your school is approved.
-              </p>
-            </div>
-            <Field id="principalName" label="Principal full name" value={form.principalName} onChange={set("principalName")} error={errors.principalName} placeholder="e.g. Mrs. Adaora Nwosu" />
-            <Field id="principalEmail" label="Principal email" value={form.principalEmail} onChange={set("principalEmail")} error={errors.principalEmail} type="email" placeholder="principal@school.edu.ng" />
-            <Field id="principalPhone" label="Principal phone" value={form.principalPhone} onChange={set("principalPhone")} error={errors.principalPhone} placeholder="0803 ..." />
           </div>
         )}
 
@@ -562,7 +540,6 @@ export function RegisterWizard() {
               <Row label="School" value={form.schoolName} />
               <Row label="Address" value={`${form.schoolAddress}, ${form.schoolState}`} />
               <Row label="Owner" value={form.ownerName} />
-              <Row label="Principal" value={form.principalName} />
               {!isFree ? <Row label="CAC / MOE" value={form.cacNumber || form.moeNumber || "—"} /> : null}
               {!isFree && form.cacDoc ? <Row label="CAC certificate" value={form.cacDoc.name} /> : null}
             </div>

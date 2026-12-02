@@ -24,9 +24,6 @@ export type RegisterSchoolInput = {
   phone: string;
   email: string;
   proprietor: string;
-  principalName: string;
-  principalEmail: string;
-  principalPhone: string;
   cacNumber: string;
   moeNumber: string;
   /** Base64-encoded file contents (without the data: prefix). */

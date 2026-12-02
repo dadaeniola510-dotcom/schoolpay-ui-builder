@@ -373,6 +373,7 @@ function OwnerIndex() {
                             <p className="flex items-center gap-1.5 text-xs text-navy-foreground/55">
                               <Mail className="size-3" />
                               {titleCaseName(cp.principalName)} · {cp.principalEmail ?? "—"}
+                              {cp.principalPhone ? ` · ${cp.principalPhone}` : ""}
                             </p>
                           ) : (
                             <p className="text-xs text-navy-foreground/40">No principal assigned</p>
@@ -418,7 +419,8 @@ function OwnerIndex() {
                     <p className="text-xs text-muted-foreground">
                       {(() => {
                         const p = (staff ?? []).find((s) => s.role === "principal");
-                        return p?.email ?? "—";
+                        if (!p) return "—";
+                        return [p.email ?? "—", p.phone].filter(Boolean).join(" · ");
                       })()}
                     </p>
                   </div>
