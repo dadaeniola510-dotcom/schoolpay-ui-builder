@@ -1,7 +1,12 @@
 import { Link } from "@tanstack/react-router";
 
 import { Reveal } from "@/components/motion/Reveal";
-import { PRICING_TIERS, formatNaira } from "@/lib/pricing";
+import {
+  FOUNDING_DISCOUNT_PERCENT,
+  FOUNDING_SCHOOL_LIMIT,
+  PRICING_TIERS,
+  formatNaira,
+} from "@/lib/pricing";
 
 export function Pricing() {
   return (
@@ -9,18 +14,20 @@ export function Pricing() {
       <div className="mx-auto w-full max-w-6xl px-5 py-20 sm:px-8 sm:py-24">
         <Reveal>
           <h2 className="max-w-2xl font-display text-3xl leading-tight font-semibold tracking-tight text-balance text-foreground sm:text-4xl">
-            Transparent pricing, set by pupil numbers.
+            Pay once. The first year is on us.
           </h2>
           <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground">
-            All prices in naira, billed monthly. Every paid plan starts with a 14-day free
-            trial — no credit card required.
+            One-time licence, priced by pupil numbers, in naira. Hosting, updates and support
+            for the first year are included. Every paid plan starts with a 14-day free trial —
+            no credit card required.
           </p>
         </Reveal>
 
         <Reveal delay={80}>
           <div className="mt-6 max-w-3xl rounded-2xl border border-brass/40 bg-brass-soft/40 px-5 py-4 text-sm leading-relaxed text-foreground">
-            <strong>Founding School Program</strong> — 50% off your first 3 months, then
-            your price locked in for life. Limited to our first 15 schools.
+            <strong>Founding School Program</strong> — {FOUNDING_DISCOUNT_PERCENT}% off your
+            licence and your management fee locked in for life. Limited to our first{" "}
+            {FOUNDING_SCHOOL_LIMIT} schools.
           </div>
         </Reveal>
 
@@ -56,14 +63,20 @@ export function Pricing() {
                     <span className="numeric text-3xl font-semibold text-foreground">
                       {isFree ? "₦0" : formatNaira(t.foundingPrice)}
                     </span>
-                    {!isFree && <span className="text-sm text-muted-foreground">/month</span>}
+                    {!isFree && (
+                      <span className="text-sm text-muted-foreground">
+                        {t.name === "Large" ? "and up, one-time" : "one-time"}
+                      </span>
+                    )}
                     {isFree && <span className="text-sm text-muted-foreground">free forever</span>}
                   </div>
 
                   <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
                     {isFree
                       ? "Core features. Limited to our first 10 schools."
-                      : "Founding price for 3 months, then " + formatNaira(t.price) + "/month."}
+                      : "Year 1 hosting, updates & support included. From year 2: " +
+                        formatNaira(t.managementFee) +
+                        "/year management fee."}
                   </p>
 
                   <ul className="mt-6 space-y-3 text-sm text-muted-foreground">
@@ -127,9 +140,11 @@ export function Pricing() {
 
         <Reveal delay={120}>
           <p className="mt-8 text-sm text-muted-foreground">
-            All prices in naira, billed monthly, cancel any time. Free plan is limited to
-            our first 10 schools. Struck-through figures are the regular price outside the
-            Founding School Program.
+            All prices in naira. The annual management fee (from year 2) keeps hosting, updates,
+            support and the AI, SMS and WhatsApp services running. If you skip it, your school
+            keeps its data and core features. Free plan is limited to our first 10 schools.
+            Struck-through figures are the regular licence price outside the Founding School
+            Program.
           </p>
         </Reveal>
       </div>

@@ -7,14 +7,23 @@
  * the dates and writes any transition back to the `subscriptions` table. This
  * means the school's access state is always correct without manual intervention.
  *
- * States:  trial -> payment_required (past due) -> grace -> suspended
- *          a successful payment -> active (and trial ended)
+ * ONE-TIME LICENCE MODEL
+ *   Before the licence is bought:
+ *     trial -> payment_required (past due) -> grace -> suspended
+ *   After the licence is bought (licence_paid_at set):
+ *     active                 inside the support year (year 1 is included)
+ *     active + notice        in the last MANAGEMENT_FEE_NOTICE_DAYS of the year
+ *     management_due         support year over, annual management fee unpaid.
+ *                            The school KEEPS its data and core features
+ *                            (canUseApp = true) but premiumEnabled = false:
+ *                            AI assistant, SMS, WhatsApp and updates pause
+ *                            until the fee is paid.
  *
  * Data is NEVER deleted: suspension only flips a status flag.
  */
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
-import { tierInfo, type PricingTier } from "./pricing";
+import { MANAGEMENT_FEE_NOTICE_DAYS, tierInfo, type PricingTier } from "./pricing";
 
 const TRIAL_DAYS = 14;
 const GRACE_DAYS = 7;
@@ -32,6 +41,7 @@ export type SubState =
   | "payment_required"
   | "grace"
   | "suspended"
+  | "management_due"
   | "active";
 
 export type SubscriptionStateResult = {
@@ -43,6 +53,8 @@ export type SubscriptionStateResult = {
   graceEndsAt: string | null;
   renewsOn: string | null;
   canUseApp: boolean;          // false only when fully suspended
+  /** false when the annual management fee is overdue: AI, SMS, WhatsApp and updates pause. */
+  premiumEnabled: boolean;
   message: string | null;
 };
 
@@ -65,9 +77,10 @@ export async function evaluateSubscriptionState(
   // Try the full column set (post-migration); fall back to minimal columns
   // (pre-migration) so this works before migration 0002 is applied.
   let sub: any = null;
+  let legacyColumns = false; // true when migrations 0002/0033 are not applied yet
   const { data: fullSub, error: fullErr } = await sb
     .from("subscriptions")
-    .select("plan,status,renews_on,trial_start,trial_end,grace_until,current_period_end,suspended_at")
+    .select("plan,status,renews_on,trial_start,trial_end,grace_until,current_period_end,suspended_at,licence_paid_at")
     .eq("school_id", schoolId)
     .maybeSingle();
   if (fullErr && /column.*does not exist|Could not find/i.test(fullErr.message)) {
@@ -77,6 +90,7 @@ export async function evaluateSubscriptionState(
       .eq("school_id", schoolId)
       .maybeSingle();
     sub = minSub;
+    legacyColumns = true;
   } else {
     sub = fullSub;
   }
@@ -101,38 +115,58 @@ export async function evaluateSubscriptionState(
       graceEndsAt: null,
       renewsOn: sub?.renews_on ?? null,
       canUseApp: true,
+      premiumEnabled: true,
       message: "Free plan — no payment required.",
     };
   }
 
-  // ACTIVE subscription: still inside the paid period?
-  if (sub?.status === "active") {
+  // LICENCE BOUGHT: inside the included / paid support year, or overdue.
+  // (Before migration 0033 there is no licence_paid_at column, so an 'active'
+  // row is treated as a bought licence rather than locking schools out.)
+  const licencePaid = !!sub?.licence_paid_at || (legacyColumns && sub?.status === "active");
+  if (licencePaid) {
     const periodEnd = sub.current_period_end
       ? new Date(sub.current_period_end)
       : sub.renews_on
         ? new Date(sub.renews_on)
         : null;
+    const fee = plan ? (tierInfo(plan)?.managementFee ?? 0) : 0;
+    const feeText = fee > 0 ? ` (₦${fee.toLocaleString("en-NG")}/year)` : "";
+
     if (!periodEnd || periodEnd > now) {
+      const daysLeft = periodEnd ? Math.ceil((periodEnd.getTime() - now.getTime()) / 86400000) : 0;
+      const nearEnd = periodEnd !== null && daysLeft <= MANAGEMENT_FEE_NOTICE_DAYS;
       return {
         ok: true,
         status: "active",
         plan,
-        daysRemaining: periodEnd ? Math.ceil((periodEnd.getTime() - now.getTime()) / 86400000) : 0,
+        daysRemaining: daysLeft,
         trialEndsAt: null,
         graceEndsAt: null,
         renewsOn: sub?.renews_on ?? null,
         canUseApp: true,
-        message: null,
+        premiumEnabled: true,
+        message: nearEnd
+          ? `Your hosting, updates and support year ends in ${daysLeft} day(s). Pay the annual management fee${feeText} to keep AI, SMS and WhatsApp running.`
+          : null,
       };
     }
-    // Paid period lapsed → enter payment_required (grace) rather than suspend.
-    const graceEnd = addDays(periodEnd, GRACE_DAYS);
-    if (now <= graceEnd) {
-      await persistTransition(sb, schoolId, "payment_required", sub?.status);
-      return suspendedResult("payment_required", plan, now, periodEnd, graceEnd, sub?.renews_on ?? null);
-    }
-    await persistTransition(sb, schoolId, "suspended", sub?.status);
-    return suspendedResult("suspended", plan, now, periodEnd, graceEnd, sub?.renews_on ?? null);
+
+    // Support year over and management fee unpaid: keep data + core features,
+    // pause the premium services.
+    await persistTransition(sb, schoolId, "management_due", sub?.status);
+    return {
+      ok: true,
+      status: "management_due",
+      plan,
+      daysRemaining: 0,
+      trialEndsAt: null,
+      graceEndsAt: null,
+      renewsOn: sub?.renews_on ?? null,
+      canUseApp: true,
+      premiumEnabled: false,
+      message: `Your support year has ended. Your data and core features are safe. Pay the annual management fee${feeText} to restore AI, SMS, WhatsApp and updates.`,
+    };
   }
 
   // TRIAL (or no subscription row yet) — 14-day window from creation.
@@ -151,7 +185,8 @@ export async function evaluateSubscriptionState(
       graceEndsAt: null,
       renewsOn: sub?.renews_on ?? null,
       canUseApp: true,
-      message: daysRemaining <= 3 ? `Trial ends in ${daysRemaining} day(s). Add a payment method to avoid disruption.` : null,
+      premiumEnabled: true,
+      message: daysRemaining <= 3 ? `Trial ends in ${daysRemaining} day(s). Buy your licence to avoid disruption.` : null,
     };
   }
 
@@ -174,7 +209,8 @@ export async function evaluateSubscriptionState(
     graceEndsAt: graceEnd.toISOString(),
     renewsOn: sub?.renews_on ?? null,
     canUseApp: false,
-    message: "Subscription suspended after the grace period. Your data is safe — pay to restore access.",
+    premiumEnabled: false,
+    message: "Access paused after the grace period. Your data is safe — buy your licence to restore access.",
   };
 }
 
@@ -196,10 +232,11 @@ function suspendedResult(
     graceEndsAt: graceEnd.toISOString(),
     renewsOn,
     canUseApp: status !== "suspended",
+    premiumEnabled: status !== "suspended",
     message:
       status === "suspended"
-        ? "Subscription suspended after the grace period. Your data is safe — pay to restore access."
-        : `Payment required. You have ${daysRemaining} day(s) of grace left before access is restricted.`,
+        ? "Access paused after the grace period. Your data is safe — buy your licence to restore access."
+        : `Licence payment required. You have ${daysRemaining} day(s) of grace left before access is restricted.`,
   };
 }
 

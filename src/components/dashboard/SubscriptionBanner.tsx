@@ -1,6 +1,6 @@
 /**
- * Subscription status banner — shows trial days remaining, payment-required
- * warnings, and suspended state. Displayed at the top of principal/owner
+ * Licence status banner — shows trial days remaining, licence-payment warnings,
+ * the "support year ending / management fee due" notice, and paused state. Displayed at the top of principal/owner
  * dashboards so the school always knows their subscription status.
  *
  * When suspended, the banner is a blocking alert. During trial/grace, it's
@@ -37,12 +37,12 @@ export function SubscriptionBanner() {
           <span className="text-muted-foreground"> {sub.message}</span>
         )}
       </div>
-      {sub.status !== "active" && (
+      {(sub.status !== "active" || sub.message) && (
         <Link
           to={paymentPath}
           className="shrink-0 rounded-lg bg-gold px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-gold/90"
         >
-          Pay now
+          {sub.status === "management_due" || sub.status === "active" ? "Pay management fee" : "Buy licence"}
         </Link>
       )}
     </div>
@@ -69,9 +69,9 @@ export function RestrictedMode({ action, children }: { action: string; children:
       <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
         <Ban className="size-5 shrink-0" />
         <span>
-          {action} is disabled because your subscription is suspended.{" "}
+          {action} is disabled because your school&apos;s access is paused.{" "}
           <Link to={paymentPath} className="font-semibold underline">
-            Pay to restore access
+            Buy your licence to restore access
           </Link>
           .
         </span>
@@ -99,17 +99,31 @@ function bannerConfig(status: string, daysRemaining: number, message: string | n
         className: "border-blue-200 bg-blue-50 text-blue-900",
         iconColor: "text-blue-600",
       };
+    case "active":
+      return {
+        title: "Support year ending soon",
+        icon: Clock,
+        className: "border-amber-300 bg-amber-50 text-amber-900",
+        iconColor: "text-amber-600",
+      };
+    case "management_due":
+      return {
+        title: "Management fee due",
+        icon: AlertTriangle,
+        className: "border-orange-300 bg-orange-50 text-orange-900",
+        iconColor: "text-orange-600",
+      };
     case "payment_required":
     case "grace":
       return {
-        title: "Payment required",
+        title: "Licence payment required",
         icon: CreditCard,
         className: "border-orange-300 bg-orange-50 text-orange-900",
         iconColor: "text-orange-600",
       };
     case "suspended":
       return {
-        title: "Subscription suspended",
+        title: "Access paused",
         icon: Ban,
         className: "border-red-300 bg-red-50 text-red-900",
         iconColor: "text-red-600",

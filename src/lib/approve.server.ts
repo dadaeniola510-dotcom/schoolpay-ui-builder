@@ -4,6 +4,7 @@
  * Called by the Super Admin dashboard. Uses the service-role key to update
  * the schools table directly (bypassing RLS).
  */
+import { applyBillingPayment, quoteBilling } from "./licence-billing.server";
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
@@ -167,30 +168,19 @@ export const confirmSubscriptionPaymentServer = createServerFn({ method: "POST" 
       .eq("id", data.paymentId);
     if (updErr) return { ok: false, error: updErr.message };
 
-    // 2. Reactivate the subscription for this school
-    const now = new Date();
-    const renewsOn = new Date(now);
-    renewsOn.setMonth(renewsOn.getMonth() + 1);
-
-    await sb.from("subscriptions").upsert(
-      {
-        school_id: payment.school_id,
-        status: "active",
-        renews_on: renewsOn.toISOString().slice(0, 10),
-        current_period_end: renewsOn.toISOString().slice(0, 10),
-        suspended_at: null,
-        grace_until: null,
-      },
-      { onConflict: "school_id" },
-    ).then(() => undefined, () => undefined);
-
-    // 3. Audit event
-    await sb.from("subscription_events").insert({
-      school_id: payment.school_id,
-      event: "payment_received",
+    // 2. Apply the licence / management-fee / upgrade rules. The kind and plan
+    //    come from the school's current billing state (licence not bought yet
+    //    -> licence; licence bought -> annual management fee).
+    const quote = await quoteBilling(sb, payment.school_id, null);
+    if (!quote.ok) return { ok: false, error: quote.error };
+    const applied = await applyBillingPayment(sb, {
+      schoolId: payment.school_id,
+      kind: quote.kind,
+      plan: quote.plan,
+      amountKobo: payment.amount_kobo,
       reference: payment.reference,
-      amount_kobo: payment.amount_kobo,
-    }).then(() => undefined, () => undefined);
+    });
+    if (!applied.ok) return { ok: false, error: applied.error };
 
     return { ok: true };
   });

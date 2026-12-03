@@ -89,7 +89,7 @@ function TermsPage() {
           {/* ── Subscription & billing ── */}
           <section>
             <h2 className="mt-10 font-display text-xl font-semibold tracking-tight text-foreground">
-              2. Subscription &amp; Billing
+              2. Licence &amp; Billing
             </h2>
             <h3 className="mt-4 text-base font-semibold text-foreground">Free trial</h3>
             <p className="mt-1">
@@ -97,26 +97,33 @@ function TermsPage() {
               platform. No payment information is required during the trial. The
               trial begins on the day the school account is created.
             </p>
-            <h3 className="mt-4 text-base font-semibold text-foreground">Paid plans</h3>
+            <h3 className="mt-4 text-base font-semibold text-foreground">One-time licence</h3>
             <p className="mt-1">
-              After the trial, schools must subscribe to a paid plan to continue
-              using the Service. Plan pricing is based on pupil count and is
-              billed monthly. Pricing details are displayed on the homepage and in
-              the registration flow. We do not change pricing for existing
-              subscribers without prior notice.
+              After the trial, schools buy a one-time licence to continue using
+              the Service. The licence fee is based on pupil count and is shown on
+              the homepage and in the registration flow. The licence includes the
+              first twelve months of hosting, updates and support.
             </p>
-            <h3 className="mt-4 text-base font-semibold text-foreground">Grace period &amp; suspension</h3>
+            <h3 className="mt-4 text-base font-semibold text-foreground">Annual management fee</h3>
             <p className="mt-1">
-              If a subscription payment is not received by the renewal date, the
-              school enters a 7-day grace period during which the Service remains
-              fully accessible. After the grace period, the account is suspended
-              &mdash; access is restricted but all data is preserved. The school
-              can restore full access at any time by resuming payment. We do not
-              delete school data due to non-payment.
+              From the second year, an annual management fee covers hosting,
+              updates, support and the AI, SMS and WhatsApp services. If the fee is
+              not paid, the school keeps its data and core features, but the AI
+              assistant, SMS, WhatsApp and updates are paused until it is paid. We
+              do not change the licence or management fee for an existing school
+              without prior notice.
+            </p>
+            <h3 className="mt-4 text-base font-semibold text-foreground">Grace period &amp; paused access</h3>
+            <p className="mt-1">
+              If the licence is not bought by the end of the trial, the school has a
+              7-day grace period during which the Service remains fully accessible.
+              After that, access is paused &mdash; all data is preserved, and the
+              school can restore full access at any time by buying its licence. We
+              do not delete school data due to non-payment.
             </p>
             <h3 className="mt-4 text-base font-semibold text-foreground">Payments</h3>
             <p className="mt-1">
-              Subscription and school fee payments are processed by Paystack. All
+              Licence, management fee and school fee payments are processed by our payment provider. All
               payments are made in Nigerian Naira (&#8358;). Refunds, where
               applicable, are processed at Paystack&rsquo;s discretion according to
               their refund policy. Overpayments on school fees are recorded as fee
@@ -124,10 +131,10 @@ function TermsPage() {
             </p>
             <h3 className="mt-4 text-base font-semibold text-foreground">Price changes</h3>
             <p className="mt-1">
-              We may adjust pricing for new subscribers at any time. Existing
-              subscribers will be notified at least 30 days before any price
-              increase takes effect. Founding School Program members retain their
-              locked pricing for the duration of the program.
+              We may adjust licence pricing for new schools at any time. Existing
+              schools will be notified at least 30 days before any increase to the
+              annual management fee takes effect. Founding School Program members
+              keep their locked management fee.
             </p>
           </section>
 
@@ -262,7 +269,7 @@ function TermsPage() {
             </p>
             <p className="mt-4">
               We reserve the right to suspend or terminate accounts that violate
-              these Terms, fail to maintain an active subscription after the grace
+              these Terms, fail to buy a licence after the grace
               period, or pose a security risk to the platform or other users.
             </p>
           </section>
@@ -277,7 +284,7 @@ function TermsPage() {
               not be liable for indirect, incidental, or consequential damages
               arising from the use of the Service, including loss of data, loss of
               revenue, or business interruption. Our total liability for any claim
-              arising from the Service is limited to the total subscription fees
+              arising from the Service is limited to the total licence and management fees
               paid by the school in the 12 months preceding the claim.
             </p>
             <p className="mt-4">
