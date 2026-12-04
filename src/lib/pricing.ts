@@ -119,8 +119,10 @@ export const MANAGEMENT_FEE_PERIOD_MONTHS = 12;
 export const CUSTOM_DOMAIN_SETUP_FEE = 10000;
 export const CUSTOM_DOMAIN_MONTHLY_FEE = 5000;
 
-export function tierInfo(name: PricingTier): TierInfo | undefined {
-  return PRICING_TIERS.find((t) => t.name === name);
+/** Case-insensitive: plans are stored as "small" in some older rows. */
+export function tierInfo(name: PricingTier | string): TierInfo | undefined {
+  const key = String(name ?? "").toLowerCase();
+  return PRICING_TIERS.find((t) => t.name.toLowerCase() === key);
 }
 
 /** Founding-program one-time licence price for a tier. */

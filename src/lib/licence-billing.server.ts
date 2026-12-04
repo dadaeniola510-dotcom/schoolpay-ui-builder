@@ -69,7 +69,8 @@ export async function quoteBilling(
 
   const founding = school?.founding_member === true;
   const licencePaid = !!sub?.licence_paid_at;
-  const currentPlan = ((sub?.plan ?? school?.plan ?? null) as PricingTier | null) ?? null;
+  const rawPlan = sub?.plan ?? school?.plan ?? null;
+  const currentPlan: PricingTier | null = rawPlan ? (tierInfo(rawPlan)?.name ?? null) : null;
 
   const licenceOf = (name: PricingTier) => {
     const info = tierInfo(name);
@@ -248,7 +249,10 @@ export const getBillingSummary = createServerFn({ method: "POST" })
       ok: true,
       founding: school?.founding_member === true,
       licencePaid: !!sub?.licence_paid_at,
-      currentPlan: ((sub?.plan ?? school?.plan ?? null) as PricingTier | null) ?? null,
+      currentPlan: (() => {
+        const raw = sub?.plan ?? school?.plan ?? null;
+        return raw ? (tierInfo(raw)?.name ?? null) : null;
+      })(),
       supportEndsOn: sub?.current_period_end ?? null,
     };
   });
