@@ -7,7 +7,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
-import { tierInfo, type PricingTier } from "./pricing";
+import { type PricingTier } from "./pricing";
+import { applyBillingPayment, quoteBilling, type BillingKind } from "./licence-billing.server";
 import { generatePaystackReference, sanitizePaystackReference } from "./paystack-reference";
 import { evaluateSubscriptionState } from "./subscription-lifecycle.server";
 import { sendWhatsAppMessage } from "./whatsapp.server";
@@ -47,9 +48,12 @@ function nairaToKobo(naira: number): number {
 export type InitPaymentInput = {
   email: string;
   schoolId: string;
-  plan: PricingTier;
-  /** Founding-program pricing (first 3 months) when true. */
-  founding: boolean;
+  /**
+   * Tier the school wants. Optional: when the licence is already paid and this
+   * is omitted (or equals the current tier) the annual management fee is
+   * charged. The AMOUNT is always computed server-side — never from the client.
+   */
+  plan: PricingTier | null;
   /** Path to redirect to after Paystack payment (e.g. "/principal/subscription-payment"). */
   callbackPath: string;
 };
@@ -63,10 +67,11 @@ export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
     const secret = process.env["PAYSTACK_SECRET_KEY"];
     if (!secret) return { ok: false, error: "Paystack is not configured." };
 
-    const info = tierInfo(data.plan);
-    if (!info) return { ok: false, error: "Unknown plan." };
-    const amountNaira = data.founding ? info.foundingPrice : info.price;
-    if (amountNaira <= 0) return { ok: false, error: "Free plans do not require payment." };
+    const sbQuote = svcClient();
+    const quote = await quoteBilling(sbQuote, data.schoolId, data.plan);
+    if (!quote.ok) return { ok: false, error: quote.error };
+    const amountNaira = quote.amountNaira;
+    if (amountNaira <= 0) return { ok: false, error: "Nothing to pay for this plan." };
 
     const reference = generatePaystackReference("SPL-SUB");
     const amountKobo = nairaToKobo(amountNaira);
@@ -91,11 +96,13 @@ export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
         callback_url: callbackUrl,
         metadata: {
           school_id: data.schoolId,
-          plan: data.plan,
+          plan: quote.plan,
+          billing_kind: quote.kind,
           amount_kobo: amountKobo,
           custom_fields: [
             { display_name: "School ID", variable_name: "school_id", value: data.schoolId },
-            { display_name: "Plan", variable_name: "plan", value: data.plan },
+            { display_name: "Plan", variable_name: "plan", value: quote.plan },
+            { display_name: "Payment", variable_name: "billing_kind", value: quote.kind },
           ],
         },
       }),
@@ -105,18 +112,9 @@ export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
       return { ok: false, error: json?.message ?? "Paystack initialization failed." };
     }
 
-    // 2. Record a pending subscription row so we can reconcile on callback.
-    const sb = svcClient();
-    await sb.from("subscriptions").upsert(
-      {
-        school_id: data.schoolId,
-        plan: data.plan,
-        status: "trial",
-        amount_kobo: amountKobo,
-        renews_on: null,
-      },
-      { onConflict: "school_id" },
-    );
+    // No pending subscription row is written here: a management-fee or upgrade
+    // payment for an already-active school must never flip it back to "trial".
+    // The subscription is only changed when the payment is CONFIRMED.
 
     return { ok: true, authorizationUrl: json.data.authorization_url, reference };
   });
@@ -651,41 +649,12 @@ async function confirmSubscriptionPayment(
   if (existing) return;
 
   const now = new Date();
-  const renewsOn = new Date(now);
-  renewsOn.setMonth(renewsOn.getMonth() + 1);
+  const kind = (meta.billing_kind ?? "licence") as BillingKind;
 
-  // Reactivate the subscription (status active, push out the renewal date).
-  // Try the full column set first (post-migration); fall back to minimal
-  // columns (pre-migration) so this always succeeds.
-  const fullUpsert = {
-    school_id: schoolId,
-    plan,
-    status: "active",
-    amount_kobo: amountKobo,
-    renews_on: renewsOn.toISOString().slice(0, 10),
-    current_period_end: renewsOn.toISOString().slice(0, 10),
-    suspended_at: null,
-    grace_until: null,
-  };
-  const { error: fullErr } = await sb
-    .from("subscriptions")
-    .upsert(fullUpsert, { onConflict: "school_id" });
-  if (fullErr) {
-    // Columns may not exist yet (migration not applied) — try minimal set.
-    await sb.from("subscriptions").upsert(
-      {
-        school_id: schoolId,
-        plan,
-        status: "active",
-        amount_kobo: amountKobo,
-        renews_on: renewsOn.toISOString().slice(0, 10),
-      },
-      { onConflict: "school_id" },
-    );
-  }
-
-  // Record the payment. Try with payment_type (post-migration); fall back
-  // without it (pre-migration) so the row is always recorded for idempotency.
+  // 1. Record the payment FIRST. `payments.reference` has a unique index, so a
+  //    duplicate webhook / double-verify cannot get past this point and can
+  //    never extend the support year twice. Try with payment_type
+  //    (post-migration); fall back without it (pre-migration).
   const paymentRow: Record<string, unknown> = {
     school_id: schoolId,
     amount_kobo: amountKobo,
@@ -703,20 +672,23 @@ async function confirmSubscriptionPayment(
     const withoutType = await sb.from("payments").insert(paymentRow);
     recorded = !withoutType.error;
   }
+  if (!recorded) return; // already processed by a concurrent call
 
-  // Audit event (best-effort; table may not exist yet)
-  await sb
-    .from("subscription_events")
-    .insert({
-      school_id: schoolId,
-      event: "payment_received",
-      reference,
-      amount_kobo: amountKobo,
-    })
-    .then(
-      () => undefined,
-      () => undefined,
-    );
+  // 2. Apply the licence / management-fee / upgrade rules
+  //    (see licence-billing.server.ts).
+  const applied = await applyBillingPayment(sb, {
+    schoolId,
+    kind,
+    plan,
+    amountKobo,
+    reference,
+  });
+  if (!applied.ok) {
+    console.error("confirmSubscriptionPayment: applyBillingPayment failed:", applied.error);
+    // Undo the payment row so the next verify/webhook retry can try again.
+    await sb.from("payments").delete().eq("reference", reference);
+    return;
+  }
 
   // Mirror plan onto the school record.
   await sb.from("schools").update({ plan, status: "approved" }).eq("id", schoolId);

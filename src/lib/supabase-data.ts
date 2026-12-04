@@ -201,6 +201,10 @@ export type SubscriptionRow = {
   status: string;
   renews_on: string | null;
   amount_kobo: number;
+  /** When the one-time licence was paid (null = not bought yet). */
+  licence_paid_at?: string | null;
+  /** End of the included / paid support year. */
+  current_period_end?: string | null;
 };
 
 export type TrainingVideoRow = {
@@ -509,6 +513,8 @@ export type SubscriptionStateData = {
   graceEndsAt: string | null;
   renewsOn: string | null;
   canUseApp: boolean;
+  /** false when the annual management fee is overdue (AI/SMS/WhatsApp paused). */
+  premiumEnabled: boolean;
   message: string | null;
 };
 
@@ -527,6 +533,7 @@ export function useSubscriptionState(
       graceEndsAt: result.graceEndsAt,
       renewsOn: result.renewsOn,
       canUseApp: result.canUseApp,
+      premiumEnabled: result.premiumEnabled,
       message: result.message,
     };
   }, [schoolId]);

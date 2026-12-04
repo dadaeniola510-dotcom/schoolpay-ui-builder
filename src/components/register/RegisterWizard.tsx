@@ -376,7 +376,7 @@ export function RegisterWizard() {
           <div>
             <h2 className="font-display text-lg font-semibold">Choose your plan</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Pick a tier now — you can change it later. Free tier skips document verification but
+              Pick a tier now — you can upgrade later. One-time licence, with the first year of hosting and support included. Free tier skips document verification but
               still waits for Admin approval.
             </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -394,7 +394,7 @@ export function RegisterWizard() {
                   <div className="flex items-baseline justify-between">
                     <span className="font-medium text-foreground">{t.name}</span>
                     <span className="numeric text-sm text-foreground">
-                      {t.price === 0 ? "Free" : `${formatNaira(t.foundingPrice)}/mo`}
+                      {t.price === 0 ? "Free" : `${formatNaira(t.price)}${t.name === "Large" ? "+" : ""} once`}
                     </span>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">{t.pupils}</p>

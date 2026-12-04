@@ -49,7 +49,11 @@ const FAQS = [
   },
   {
     q: "How does the free trial work?",
-    a: "Every paid plan starts with a 14-day free trial. No credit card is required to start. After the trial, the school enters a grace period before the subscription is suspended. The Free plan (up to 50 pupils) is free forever — no trial needed.",
+    a: "Every paid plan starts with a 14-day free trial. No credit card is required to start. After the trial, the school has a short grace period to buy its licence before access is paused (data is never deleted). The Free plan (up to 50 pupils) is free forever — no trial needed.",
+  },
+  {
+    q: "Is SchoolPay Lite a monthly subscription?",
+    a: "No. You pay a one-time licence fee based on your pupil count. Hosting, updates and support for the first year are included. From year 2, an optional annual management fee keeps hosting, updates and the AI assistant, SMS and WhatsApp services running. If you choose not to pay it, your school keeps its data and core features.",
   },
 ];
 
