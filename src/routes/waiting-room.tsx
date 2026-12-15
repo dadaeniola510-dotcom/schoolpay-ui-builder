@@ -61,7 +61,6 @@ function WaitingRoom() {
   }
 
   const status = school!.status ?? "pending";
-  const isFree = (school!.plan ?? "").toLowerCase() === "free";
   const initials = (school!.name ?? "")
     .split(" ")
     .map((p) => p[0])
@@ -94,9 +93,9 @@ function WaitingRoom() {
               </Chip>
             </div>
             <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
-              {isFree
-                ? "You chose the Free tier, so no documents are required — we're just confirming your details before your school goes live."
-                : "We're checking your CAC and State MOE documents. One of our team will call the number on your application to confirm a few details. Most reviews finish within two working days."}
+              We&apos;re checking your CAC and State MOE documents. One of our team will call the
+              number on your application to confirm a few details. Most reviews finish within two
+              working days.
             </p>
             <a
               href="mailto:support@schoolpay.ng"

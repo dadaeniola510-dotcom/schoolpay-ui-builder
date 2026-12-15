@@ -1,20 +1,14 @@
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CreditCard, Loader2, CheckCircle2, Crown } from "lucide-react";
+import { CreditCard, Loader2, CheckCircle2 } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, Pill, Money } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync, useSchoolSubscription } from "@/lib/supabase-data";
-import {
-  INCLUDED_SUPPORT_MONTHS,
-  PRICING_TIERS,
-  formatNaira,
-  tierInfo,
-  type PricingTier,
-} from "@/lib/pricing";
+import { FOUNDING_LICENCE_PRICE, INCLUDED_SUPPORT_MONTHS, LICENCE_PRICE, formatNaira } from "@/lib/pricing";
 import { getBillingSummary } from "@/lib/licence-billing.server";
 import {
   initializeSubscriptionPayment,
@@ -34,8 +28,6 @@ export const Route = createFileRoute("/principal/subscription-payment")({
   component: SubscriptionPaymentPage,
 });
 
-const PAID_TIERS = PRICING_TIERS.filter((t) => t.name !== "Free");
-
 export function SubscriptionPaymentPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
@@ -48,15 +40,16 @@ export function SubscriptionPaymentPage() {
   const search = useSearch({ strict: false }) as { reference?: string };
   const navigate = useNavigate();
 
-  const [selected, setSelected] = useState<PricingTier>("Small");
   const [busy, setBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState<"success" | "failed" | null>(null);
 
   const licencePaid = summary?.licencePaid ?? false;
   const founding = summary?.founding ?? false;
-  const currentPlan = (summary?.currentPlan ?? null) as PricingTier | null;
-  const currentInfo = currentPlan ? tierInfo(currentPlan) : undefined;
+  const billedTier = summary?.billedTier ?? null;
+  const pupilCount = summary?.pupilCount ?? 0;
+  const managementFee = summary?.managementFee ?? 0;
+  const licencePrice = summary?.licencePrice ?? (founding ? FOUNDING_LICENCE_PRICE : LICENCE_PRICE);
 
   // Callback: the payment provider redirects back with ?reference=...
   useEffect(() => {
@@ -82,20 +75,7 @@ export function SubscriptionPaymentPage() {
     };
   }, [search.reference]);
 
-  // Licence price shown for a tier (founding discount applied if the school is a member).
-  const licenceOf = (name: PricingTier) => {
-    const t = tierInfo(name);
-    return t ? (founding ? t.foundingPrice : t.price) : 0;
-  };
-
-  // What the Pay button will charge. The server recomputes this; this is display only.
-  function amountFor(plan: PricingTier | null): number {
-    if (!licencePaid) return licenceOf(selected);
-    if (!plan || plan === currentPlan) return currentInfo?.managementFee ?? 0;
-    return Math.max(0, licenceOf(plan) - (currentPlan ? licenceOf(currentPlan) : 0));
-  }
-
-  async function pay(plan: PricingTier | null) {
+  async function pay() {
     if (!session?.email || !schoolId) {
       toast.error("Your account isn't linked to a school.");
       return;
@@ -105,7 +85,7 @@ export function SubscriptionPaymentPage() {
       data: {
         email: session.email,
         schoolId,
-        plan,
+        plan: null,
         callbackPath: window.location.pathname,
       },
     });
@@ -120,10 +100,6 @@ export function SubscriptionPaymentPage() {
   const status = subscription?.status;
   const supportEnd = summary?.supportEndsOn ?? subscription?.renews_on ?? null;
   const supportOver = licencePaid && supportEnd ? new Date(supportEnd) < new Date() : false;
-
-  const upgradeTiers = licencePaid
-    ? PAID_TIERS.filter((t) => currentPlan && t.minPupils > (currentInfo?.minPupils ?? 0))
-    : [];
 
   return (
     <div>
@@ -161,11 +137,11 @@ export function SubscriptionPaymentPage() {
           <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" /> Loading…
           </div>
-        ) : licencePaid && currentPlan ? (
+        ) : licencePaid ? (
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Licence</p>
-              <p className="mt-1 font-display text-lg font-semibold">{currentPlan} — paid</p>
+              <p className="mt-1 font-display text-lg font-semibold">One-time licence — paid</p>
             </div>
             <div>
               <p className="text-xs uppercase tracking-wide text-muted-foreground">
@@ -178,15 +154,14 @@ export function SubscriptionPaymentPage() {
                 Annual management fee
               </p>
               <p className="mt-1 font-display text-lg font-semibold">
-                {formatNaira(currentInfo?.managementFee ?? 0)}
+                {formatNaira(managementFee)}
               </p>
             </div>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            You haven&apos;t bought your licence yet. Choose your tier below — it&apos;s a one-time
-            payment, and the first {INCLUDED_SUPPORT_MONTHS} months of hosting, updates and support
-            are included.
+            You haven&apos;t bought your licence yet. It&apos;s one flat, one-time payment, and the
+            first {INCLUDED_SUPPORT_MONTHS} months of hosting, updates and support are included.
           </p>
         )}
       </SectionCard>
@@ -200,15 +175,17 @@ export function SubscriptionPaymentPage() {
             >
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-secondary/40 px-4 py-3.5">
                 <div>
-                  <p className="text-sm font-medium">{currentPlan} — one more year</p>
+                  <p className="text-sm font-medium">
+                    {billedTier} school ({pupilCount.toLocaleString("en-NG")} pupils) — one more year
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     {supportOver
                       ? "Your support year has ended."
                       : `Paying now adds 12 months after ${supportEnd ?? "your current end date"}.`}
                   </p>
                 </div>
-                <Money value={amountFor(null)} className="text-xl font-semibold" />
-                <Button onClick={() => pay(null)} disabled={busy}>
+                <Money value={managementFee} className="text-xl font-semibold" />
+                <Button onClick={() => pay()} disabled={busy}>
                   {busy ? (
                     <>
                       <Loader2 className="mr-1.5 size-4 animate-spin" /> Redirecting…
@@ -223,86 +200,30 @@ export function SubscriptionPaymentPage() {
             </SectionCard>
           </div>
 
-          {upgradeTiers.length > 0 ? (
-            <div className="mt-6">
-              <SectionCard
-                title="Upgrade your licence"
-                description="Growing past your tier? Pay only the difference between the two licence prices."
-              >
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {upgradeTiers.map((t) => (
-                    <div key={t.name} className="rounded-xl border border-hairline bg-card p-4">
-                      <span className="font-display text-base font-semibold">{t.name}</span>
-                      <p className="mt-2 text-2xl font-semibold numeric">
-                        +{formatNaira(amountFor(t.name))}
-                      </p>
-                      <p className="text-xs text-muted-foreground">{t.pupils}</p>
-                      <Button
-                        className="mt-3 w-full"
-                        variant="outline"
-                        disabled={busy}
-                        onClick={() => pay(t.name)}
-                      >
-                        Upgrade to {t.name}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </SectionCard>
-            </div>
-          ) : null}
         </>
       ) : (
         <div className="mt-6">
           <SectionCard
-            title="Choose your tier"
+            title="Buy your licence"
             description={
               founding
                 ? "Founding School Program: 30% off your licence, and your management fee is locked in."
-                : "One-time licence by pupil count. Year 1 hosting, updates and support included."
+                : "One flat licence for every school. Year 1 hosting, updates and support included."
             }
           >
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {PAID_TIERS.map((t) => {
-                const active = selected === t.name;
-                return (
-                  <button
-                    key={t.name}
-                    type="button"
-                    onClick={() => setSelected(t.name)}
-                    className={
-                      active
-                        ? "rounded-xl border-2 border-navy bg-secondary/40 p-4 text-left"
-                        : "rounded-xl border border-hairline bg-card p-4 text-left hover:border-navy/40"
-                    }
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-display text-base font-semibold">{t.name}</span>
-                      {active ? <Crown className="size-4 text-gold" /> : null}
-                    </div>
-                    <p className="mt-2 text-2xl font-semibold numeric">
-                      {formatNaira(licenceOf(t.name))}
-                      {t.name === "Large" ? "+" : ""}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{t.pupils}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Then {formatNaira(t.managementFee)}/year from year 2
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-secondary/40 px-4 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-secondary/40 px-4 py-3.5">
               <div>
-                <p className="text-sm font-medium">{selected} licence</p>
+                <p className="text-sm font-medium">SchoolPay Lite licence</p>
                 <p className="text-xs text-muted-foreground">
                   One-time payment · first {INCLUDED_SUPPORT_MONTHS} months of hosting and support
                   included
+                  {billedTier
+                    ? ` · then ${formatNaira(managementFee)}/year (${billedTier} school, ${pupilCount.toLocaleString("en-NG")} pupils)`
+                    : ""}
                 </p>
               </div>
-              <Money value={amountFor(selected)} className="text-xl font-semibold" />
-              <Button onClick={() => pay(selected)} disabled={busy}>
+              <Money value={licencePrice} className="text-xl font-semibold" />
+              <Button onClick={() => pay()} disabled={busy}>
                 {busy ? (
                   <>
                     <Loader2 className="mr-1.5 size-4 animate-spin" /> Redirecting…

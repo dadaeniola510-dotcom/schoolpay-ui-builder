@@ -1,111 +1,109 @@
 /**
- * Single source of truth for pricing tiers. Used by the homepage Pricing
- * section, the registration plan selector, the Principal subscription-payment
- * page, and the Owner dashboard plan badge — so they can never disagree.
+ * Single source of truth for pricing. Used by the homepage Pricing section, the
+ * registration plan selector, the billing page and the owner dashboard — so
+ * they can never disagree.
  *
- * MODEL: one-time licence (not a monthly subscription).
- *   - `price` is the ONE-TIME LICENCE fee in naira, by pupil count.
+ * MODEL: ONE flat one-time licence for every school, size-based annual fee.
+ *   - `LICENCE_PRICE` is the one-time licence, the SAME for every school.
  *   - Year 1 of hosting, updates and support is INCLUDED in the licence.
- *   - From year 2 an annual MANAGEMENT FEE (`managementFee`) keeps hosting,
- *     updates and the premium services (AI assistant, SMS, WhatsApp) running.
+ *   - From year 2 an annual MANAGEMENT FEE keeps hosting, updates and the
+ *     premium services (AI assistant, SMS, WhatsApp) running. The fee grows
+ *     with school size because those running costs grow with pupil numbers.
  *     If it is not paid the school keeps its data and core features, but the
- *     premium services and updates stop.
+ *     premium services and updates pause.
  *   - Founding School Program members (first 15 schools) get 30% off the
- *     licence (`foundingPrice`) and their management fee is price-locked.
+ *     licence and their management fee is price-locked.
+ *   - There is NO free tier. (Old rows with plan "free" are grandfathered by
+ *     the lifecycle code but can no longer be chosen anywhere.)
  *
- * NOTE: field names `price` / `foundingPrice` are kept (instead of renamed to
- * licencePrice) so existing imports keep working; they now mean licence fees.
+ * A school's size tier comes from its real pupil count (see
+ * licence-billing.server.ts), never from what the school claims.
  */
 
-export type PricingTier =
-  | "Free"
-  | "Starter"
-  | "Small"
-  | "Medium"
-  | "Large"
-  | "Custom";
+export type PricingTier = "Starter" | "Small" | "Medium" | "Large" | "Custom";
+
+/** One-time licence fee (naira), identical for every school. */
+export const LICENCE_PRICE = 250000;
+
+/** Founding School Program discount on the one-time licence (30%). */
+export const FOUNDING_DISCOUNT_PERCENT = 30;
+
+/** Licence fee for founding schools. */
+export const FOUNDING_LICENCE_PRICE = Math.round(
+  LICENCE_PRICE * (1 - FOUNDING_DISCOUNT_PERCENT / 100),
+);
 
 export type TierInfo = {
   name: PricingTier;
   pupils: string;
-  /** One-time licence fee (naira). 0 for Free. */
+  /** One-time licence fee (naira) — same for every tier. */
   price: number;
-  /** Founding-program licence fee (30% off). */
+  /** Founding-program licence fee. */
   foundingPrice: number;
-  /** Annual management fee (naira) charged from year 2. 0 for Free. */
+  /** Annual management fee (naira) charged from year 2, by school size. */
   managementFee: number;
   /** Lower pupil bound for display. */
   minPupils: number;
   /** Upper pupil bound, or null for "over". */
   maxPupils: number | null;
-  highlights: string[];
 };
 
 export const PRICING_TIERS: TierInfo[] = [
   {
-    name: "Free",
-    pupils: "Up to 50 pupils",
-    price: 0,
-    foundingPrice: 0,
-    managementFee: 0,
-    minPupils: 0,
-    maxPupils: 50,
-    highlights: ["Fee collection", "Payment reminders", "Pupil portal"],
-  },
-  {
     name: "Starter",
-    pupils: "51 – 150 pupils",
-    price: 150000,
-    foundingPrice: 105000,
-    managementFee: 15000,
-    minPupils: 51,
+    pupils: "Up to 150 pupils",
+    price: LICENCE_PRICE,
+    foundingPrice: FOUNDING_LICENCE_PRICE,
+    managementFee: 40000,
+    minPupils: 0,
     maxPupils: 150,
-    highlights: ["Everything in Free", "Attendance", "Report cards"],
   },
   {
     name: "Small",
     pupils: "151 – 400 pupils",
-    price: 300000,
-    foundingPrice: 210000,
-    managementFee: 30000,
+    price: LICENCE_PRICE,
+    foundingPrice: FOUNDING_LICENCE_PRICE,
+    managementFee: 80000,
     minPupils: 151,
     maxPupils: 400,
-    highlights: ["Everything in Starter", "Principal's dashboard", "Payment Plans"],
   },
   {
     name: "Medium",
-    pupils: "Up to 1,000 pupils",
-    price: 600000,
-    foundingPrice: 420000,
-    managementFee: 60000,
+    pupils: "401 – 1,000 pupils",
+    price: LICENCE_PRICE,
+    foundingPrice: FOUNDING_LICENCE_PRICE,
+    managementFee: 150000,
     minPupils: 401,
     maxPupils: 1000,
-    highlights: ["Everything in Small", "Multi-class reporting", "Priority support"],
   },
   {
     name: "Large",
     pupils: "Over 1,000 pupils",
+    price: LICENCE_PRICE,
+    foundingPrice: FOUNDING_LICENCE_PRICE,
     // "From" price — larger schools are quoted individually above this.
-    price: 1000000,
-    foundingPrice: 700000,
-    managementFee: 100000,
+    managementFee: 250000,
     minPupils: 1001,
     maxPupils: null,
-    highlights: ["Everything in Medium", "Tailored onboarding", "Dedicated account contact"],
   },
 ];
 
-export const FOUNDING_SCHOOL_LIMIT = 15;
-export const FREE_TIER_LIMIT = 10;
+/** The size tier for a pupil count. */
+export function tierForPupilCount(pupils: number): TierInfo {
+  const n = Math.max(0, Math.floor(pupils || 0));
+  return (
+    PRICING_TIERS.find((t) => t.maxPupils === null || n <= t.maxPupils) ??
+    PRICING_TIERS[PRICING_TIERS.length - 1]!
+  );
+}
 
-/** Founding School Program discount on the one-time licence (30%). */
-export const FOUNDING_DISCOUNT_PERCENT = 30;
+export const FOUNDING_SCHOOL_LIMIT = 15;
 
 /** Months of hosting, updates and support included with the licence. */
 export const INCLUDED_SUPPORT_MONTHS = 12;
 
-/** Days after the support year ends during which everything keeps working
- *  while the school is reminded to pay the annual management fee. */
+/** Days before the support year ends during which the school is reminded to
+ *  pay the annual management fee (everything keeps working). */
 export const MANAGEMENT_FEE_NOTICE_DAYS = 14;
 
 /** Months covered by each annual management fee payment. */
