@@ -521,7 +521,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         bankAccountNumber: "",
         bankAccountName: "",
         paystackSubaccountCode: null,
-        subscriptionStatus: input.selectedTier === "Free" ? "active" : "trial",
+        subscriptionStatus: "trial",
         customDomainPaid: false,
         pupilEstimate: input.pupilEstimate,
         submittedAt: today(),

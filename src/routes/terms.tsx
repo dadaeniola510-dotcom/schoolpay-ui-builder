@@ -100,14 +100,15 @@ function TermsPage() {
             <h3 className="mt-4 text-base font-semibold text-foreground">One-time licence</h3>
             <p className="mt-1">
               After the trial, schools buy a one-time licence to continue using
-              the Service. The licence fee is based on pupil count and is shown on
+              the Service. The licence fee is the same for every school and is shown on
               the homepage and in the registration flow. The licence includes the
               first twelve months of hosting, updates and support.
             </p>
             <h3 className="mt-4 text-base font-semibold text-foreground">Annual management fee</h3>
             <p className="mt-1">
-              From the second year, an annual management fee covers hosting,
-              updates, support and the AI, SMS and WhatsApp services. If the fee is
+              From the second year, an annual management fee, set by the
+              school&apos;s size (its pupil count), covers hosting, updates, support and
+              the AI, SMS and WhatsApp services. If the fee is
               not paid, the school keeps its data and core features, but the AI
               assistant, SMS, WhatsApp and updates are paused until it is paid. We
               do not change the licence or management fee for an existing school

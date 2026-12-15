@@ -104,8 +104,9 @@ export async function evaluateSubscriptionState(
   const plan = ((sub?.plan ?? school?.plan ?? null) as PricingTier | null) ?? null;
   const now = new Date();
 
-  // Free plan schools are always active and need no payment.
-  if (plan && tierInfo(plan)?.price === 0) {
+  // Legacy "free" rows (the Free tier no longer exists and cannot be chosen) are
+  // grandfathered: always active, no payment required.
+  if (String(plan ?? "").toLowerCase() === "free") {
     return {
       ok: true,
       status: "active",

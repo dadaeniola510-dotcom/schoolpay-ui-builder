@@ -90,7 +90,7 @@ export function PendingApprovals() {
       data: {
         schoolId: school.id,
         decision,
-        tier: (tier || school.plan || "Free") as any,
+        tier: (tier || school.plan || "Starter") as any,
         ...(notes ? { notes } : {}),
       },
     });
@@ -236,7 +236,7 @@ export function PendingApprovals() {
               <div className="mt-6 border-t border-border pt-5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Verification documents</p>
                 <p className="mt-2 rounded-lg border border-dashed border-border bg-parchment/40 px-4 py-3 text-sm text-muted-foreground">
-                  No documents uploaded{school.plan === "free" ? " — Free-tier application." : "."}
+                  No documents uploaded.
                 </p>
               </div>
             )}
@@ -248,7 +248,7 @@ export function PendingApprovals() {
                   <SelectValue placeholder={school.plan ?? "Select tier…"} />
                 </SelectTrigger>
                 <SelectContent>
-                  {["Free", "Starter", "Small", "Medium", "Large", "Custom"].map((t) => (
+                  {["Starter", "Small", "Medium", "Large", "Custom"].map((t) => (
                     <SelectItem key={t} value={t}>{t}</SelectItem>
                   ))}
                 </SelectContent>

@@ -3,7 +3,12 @@ import { GraduationCap } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { PRICING_TIERS, formatNaira, type PricingTier } from "@/lib/pricing";
+import {
+  LICENCE_PRICE,
+  PRICING_TIERS,
+  formatNaira,
+  type PricingTier,
+} from "@/lib/pricing";
 import { useAuth } from "@/lib/auth-context";
 import { registerSchoolServer, type RegisterSchoolInput } from "@/lib/register.server";
 
@@ -266,13 +271,11 @@ export function RegisterWizard() {
   const set = <K extends keyof FormState>(key: K) => (value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  // Free tier skips the verification step entirely.
-  const steps = useMemo(() => {
-    const base = ["School details", "Contacts", "Branding"];
-    if (form.tier !== "Free") base.push("Verification");
-    base.push("Review");
-    return ["Plan", ...base];
-  }, [form.tier]);
+  // Every school is verified (CAC or State MOE documents) — no free tier.
+  const steps = useMemo(
+    () => ["Plan", "School details", "Contacts", "Branding", "Verification", "Review"],
+    [],
+  );
 
   const progress = useMemo(() => ((step + 1) / steps.length) * 100, [step, steps.length]);
 
@@ -290,7 +293,6 @@ export function RegisterWizard() {
     setStep((s) => Math.max(s - 1, 0));
   };
 
-  const isFree = form.tier === "Free";
 
   async function submit() {
     setSubmitting(true);
@@ -304,8 +306,10 @@ export function RegisterWizard() {
         proprietor: form.ownerName.trim(),
         cacNumber: form.cacNumber.trim(),
         moeNumber: form.moeNumber.trim(),
-        ...(isFree ? {} : { cacDocBase64: form.cacDoc?.base64, cacDocName: form.cacDoc?.name }),
-        ...(isFree ? {} : { moeDocBase64: form.moeDoc?.base64, moeDocName: form.moeDoc?.name }),
+        cacDocBase64: form.cacDoc?.base64,
+        cacDocName: form.cacDoc?.name,
+        moeDocBase64: form.moeDoc?.base64,
+        moeDocName: form.moeDoc?.name,
         selectedTier: form.tier,
         pupilEstimate: Number(form.pupilEstimate) || 0,
         ownerName: form.ownerName.trim(),
@@ -374,10 +378,11 @@ export function RegisterWizard() {
       <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
         {step === 0 && (
           <div>
-            <h2 className="font-display text-lg font-semibold">Choose your plan</h2>
+            <h2 className="font-display text-lg font-semibold">Choose your school size</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Pick a tier now — you can upgrade later. One-time licence, with the first year of hosting and support included. Free tier skips document verification but
-              still waits for Admin approval.
+              Every school pays the same one-time licence of {formatNaira(LICENCE_PRICE)}, with the
+              first year of hosting and support included. Your size sets the annual management fee
+              from year 2. Your school goes live after Admin approval.
             </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {PRICING_TIERS.map((t) => (
@@ -394,34 +399,20 @@ export function RegisterWizard() {
                   <div className="flex items-baseline justify-between">
                     <span className="font-medium text-foreground">{t.name}</span>
                     <span className="numeric text-sm text-foreground">
-                      {t.price === 0 ? "Free" : `${formatNaira(t.price)}${t.name === "Large" ? "+" : ""} once`}
+                      {formatNaira(t.managementFee)}
+                      {t.name === "Large" ? "+" : ""}/yr
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{t.pupils}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t.pupils} · fee from year 2
+                  </p>
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => set("tier")("Custom")}
-                className={`rounded-xl border p-4 text-left transition-colors ${
-                  form.tier === "Custom"
-                    ? "border-brass bg-brass-soft/50 ring-1 ring-brass/40"
-                    : "border-border bg-background hover:border-brass/40"
-                }`}
-              >
-                <div className="flex items-baseline justify-between">
-                  <span className="font-medium text-foreground">Custom</span>
-                  <span className="text-sm text-muted-foreground">Tailored</span>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">Over 1,000 pupils</p>
-              </button>
             </div>
-            {isFree ? (
-              <p className="mt-4 rounded-lg border border-brass/30 bg-brass-soft/40 px-4 py-3 text-xs text-foreground">
-                Free tier: no CAC or State MOE documents required — but your school still goes
-                through Admin approval before going live.
-              </p>
-            ) : null}
+            <p className="mt-4 text-xs text-muted-foreground">
+              Your final size is based on your real pupil count once you are live. Over 1,000
+              pupils, or a group of schools? Choose Large and we will contact you.
+            </p>
           </div>
         )}
 
@@ -531,17 +522,15 @@ export function RegisterWizard() {
           <div>
             <h2 className="font-display text-lg font-semibold">Review & submit</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {isFree
-                ? "Free tier — no documents required. Your school will wait for Admin approval."
-                : "Your documents will be reviewed by a Super Admin before your school is verified."}
+              Your documents will be reviewed by a Super Admin before your school is verified.
             </p>
             <div className="mt-5">
               <Row label="Plan" value={form.tier} />
               <Row label="School" value={form.schoolName} />
               <Row label="Address" value={`${form.schoolAddress}, ${form.schoolState}`} />
               <Row label="Owner" value={form.ownerName} />
-              {!isFree ? <Row label="CAC / MOE" value={form.cacNumber || form.moeNumber || "—"} /> : null}
-              {!isFree && form.cacDoc ? <Row label="CAC certificate" value={form.cacDoc.name} /> : null}
+              <Row label="CAC / MOE" value={form.cacNumber || form.moeNumber || "—"} />
+              {form.cacDoc ? <Row label="CAC certificate" value={form.cacDoc.name} /> : null}
             </div>
           </div>
         )}

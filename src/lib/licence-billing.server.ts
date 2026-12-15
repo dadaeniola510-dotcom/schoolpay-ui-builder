@@ -7,21 +7,24 @@
  *   2. call `applyBillingPayment()` once the provider confirms the money.
  *
  * Kinds of payment:
- *   licence         first purchase of a paid tier (one-time)
- *   upgrade         move to a bigger tier later — pays only the licence difference
- *   management_fee  annual fee from year 2 (hosting, updates, AI/SMS/WhatsApp)
+ *   licence         the one flat one-time licence (same price for every school)
+ *   management_fee  annual fee from year 2 (hosting, updates, AI/SMS/WhatsApp),
+ *                   priced by school size (real pupil count)
  */
 import { createServerFn } from "@tanstack/react-start";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import {
+  FOUNDING_LICENCE_PRICE,
   INCLUDED_SUPPORT_MONTHS,
+  LICENCE_PRICE,
   MANAGEMENT_FEE_PERIOD_MONTHS,
+  tierForPupilCount,
   tierInfo,
   type PricingTier,
 } from "./pricing";
 
-export type BillingKind = "licence" | "upgrade" | "management_fee";
+export type BillingKind = "licence" | "management_fee";
 
 export type BillingQuote =
   | {
@@ -39,6 +42,10 @@ function tierRank(name: PricingTier): number {
   return PAID_TIERS.indexOf(name);
 }
 
+function maxTier(a: PricingTier, b: PricingTier): PricingTier {
+  return tierRank(a) >= tierRank(b) ? a : b;
+}
+
 export function addMonths(base: Date, months: number): Date {
   const d = new Date(base);
   d.setMonth(d.getMonth() + months);
@@ -49,68 +56,74 @@ function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** The school's real pupil count and the size tier it implies. */
+export async function sizeTierFor(
+  sb: SupabaseClient,
+  schoolId: string,
+): Promise<{ pupils: number; tier: PricingTier }> {
+  const { count } = await sb
+    .from("pupils")
+    .select("id", { count: "exact", head: true })
+    .eq("school_id", schoolId);
+  const pupils = count ?? 0;
+  return { pupils, tier: tierForPupilCount(pupils).name };
+}
+
 /**
  * Work out what the school should be charged. The amount is ALWAYS computed
- * here from server-side data — the browser only says which plan it wants.
+ * here from server-side data — the browser only says which school is paying.
+ *
+ * `requestedPlan` is only a hint for the first licence (e.g. the tier chosen
+ * at registration). The management-fee tier is the LARGER of the tier already
+ * assigned to the school and the tier implied by its real pupil count, so a
+ * growing school's fee rises automatically and can't be dodged by lying.
  */
 export async function quoteBilling(
   sb: SupabaseClient,
   schoolId: string,
   requestedPlan: PricingTier | null,
 ): Promise<BillingQuote> {
-  const [{ data: sub }, { data: school }] = await Promise.all([
+  const [{ data: sub }, { data: school }, size] = await Promise.all([
     sb
       .from("subscriptions")
       .select("plan,licence_paid_at")
       .eq("school_id", schoolId)
       .maybeSingle(),
     sb.from("schools").select("plan,founding_member").eq("id", schoolId).maybeSingle(),
+    sizeTierFor(sb, schoolId),
   ]);
 
   const founding = school?.founding_member === true;
   const licencePaid = !!sub?.licence_paid_at;
   const rawPlan = sub?.plan ?? school?.plan ?? null;
-  const currentPlan: PricingTier | null = rawPlan ? (tierInfo(rawPlan)?.name ?? null) : null;
+  const assigned: PricingTier | null = rawPlan ? (tierInfo(rawPlan)?.name ?? null) : null;
 
-  const licenceOf = (name: PricingTier) => {
-    const info = tierInfo(name);
-    return info ? (founding ? info.foundingPrice : info.price) : 0;
-  };
-
-  // ── Licence not bought yet → first purchase of the chosen tier ──────────
-  if (!licencePaid) {
-    const plan = requestedPlan ?? currentPlan;
-    if (!plan || !PAID_TIERS.includes(plan)) {
-      return { ok: false, error: "Choose a paid plan to buy your licence." };
-    }
-    return { ok: true, kind: "licence", plan, amountNaira: licenceOf(plan), founding };
-  }
-
-  // ── Licence already bought ──────────────────────────────────────────────
-  if (!currentPlan || !PAID_TIERS.includes(currentPlan)) {
-    return { ok: false, error: "No paid licence found for this school." };
-  }
-
-  // Same tier (or no tier given) → pay the annual management fee.
-  if (!requestedPlan || requestedPlan === currentPlan) {
-    const fee = tierInfo(currentPlan)?.managementFee ?? 0;
-    return { ok: true, kind: "management_fee", plan: currentPlan, amountNaira: fee, founding };
-  }
-
-  // Bigger tier → pay only the licence difference. Downgrades are not offered
-  // because the licence is a one-time purchase.
-  if (!PAID_TIERS.includes(requestedPlan)) {
-    return { ok: false, error: "Unknown plan." };
-  }
-  if (tierRank(requestedPlan) < tierRank(currentPlan)) {
+  if (assigned === "Custom") {
     return {
       ok: false,
-      error: "A licence can't be downgraded. Contact support if your school has become smaller.",
+      error: "Custom plans are quoted individually. Please contact support to arrange payment.",
     };
   }
-  const diff = licenceOf(requestedPlan) - licenceOf(currentPlan);
-  if (diff <= 0) return { ok: false, error: "No upgrade payment is due for that plan." };
-  return { ok: true, kind: "upgrade", plan: requestedPlan, amountNaira: diff, founding };
+
+  // The tier this school should be billed at: never below what was assigned
+  // (or requested) and never below what its pupil count says.
+  const hint = requestedPlan && PAID_TIERS.includes(requestedPlan) ? requestedPlan : null;
+  const base: PricingTier =
+    assigned && PAID_TIERS.includes(assigned) ? assigned : (hint ?? "Starter");
+  const plan = maxTier(maxTier(base, hint ?? base), size.tier);
+
+  if (!licencePaid) {
+    return {
+      ok: true,
+      kind: "licence",
+      plan,
+      amountNaira: founding ? FOUNDING_LICENCE_PRICE : LICENCE_PRICE,
+      founding,
+    };
+  }
+
+  const fee = tierInfo(plan)?.managementFee ?? 0;
+  return { ok: true, kind: "management_fee", plan, amountNaira: fee, founding };
 }
 
 /**
@@ -157,6 +170,7 @@ export async function applyBillingPayment(
     const base = currentEnd > now ? currentEnd : now;
     const newEnd = isoDate(addMonths(base, MANAGEMENT_FEE_PERIOD_MONTHS));
     patch = {
+      plan: input.plan,
       status: "active",
       current_period_end: newEnd,
       renews_on: newEnd,
@@ -165,9 +179,7 @@ export async function applyBillingPayment(
     };
     event = "management_fee_paid";
   } else {
-    // upgrade: new tier, support year unchanged
-    patch = { plan: input.plan, status: "active", suspended_at: null, grace_until: null };
-    event = "licence_upgraded";
+    return { ok: false, error: "Unknown billing kind." };
   }
 
   const { error } = await sb.from("subscriptions").upsert(
@@ -188,13 +200,11 @@ export async function applyBillingPayment(
     };
   }
 
-  if (input.kind === "licence" || input.kind === "upgrade") {
-    await sb
-      .from("schools")
-      .update({ plan: input.plan })
-      .eq("id", input.schoolId)
-      .then(() => undefined, () => undefined);
-  }
+  await sb
+    .from("schools")
+    .update({ plan: input.plan })
+    .eq("id", input.schoolId)
+    .then(() => undefined, () => undefined);
 
   await sb
     .from("subscription_events")
@@ -227,32 +237,43 @@ export type BillingSummary = {
   ok: true;
   founding: boolean;
   licencePaid: boolean;
-  currentPlan: PricingTier | null;
+  /** One-time licence price this school pays (founding discount applied). */
+  licencePrice: number;
+  /** Tier this school is billed at (assigned tier or its pupil count, whichever is larger). */
+  billedTier: PricingTier | null;
+  /** Real number of pupils on the platform. */
+  pupilCount: number;
+  /** Annual management fee for the billed tier. */
+  managementFee: number;
   /** End of the included / paid support year (ISO date) or null. */
   supportEndsOn: string | null;
 };
 
-/** What the billing page needs to show the right prices (founding flag etc.). */
+/** What the billing page needs to show the right prices. */
 export const getBillingSummary = createServerFn({ method: "POST" })
   .validator((input: { schoolId: string }) => input)
   .handler(async ({ data }): Promise<BillingSummary> => {
     const sb = svcClient();
-    const [{ data: sub }, { data: school }] = await Promise.all([
+    const [{ data: sub }, { data: school }, quote, size] = await Promise.all([
       sb
         .from("subscriptions")
-        .select("plan,licence_paid_at,current_period_end")
+        .select("licence_paid_at,current_period_end")
         .eq("school_id", data.schoolId)
         .maybeSingle(),
-      sb.from("schools").select("plan,founding_member").eq("id", data.schoolId).maybeSingle(),
+      sb.from("schools").select("founding_member").eq("id", data.schoolId).maybeSingle(),
+      quoteBilling(sb, data.schoolId, null),
+      sizeTierFor(sb, data.schoolId),
     ]);
+    const founding = school?.founding_member === true;
+    const billedTier = quote.ok ? quote.plan : null;
     return {
       ok: true,
-      founding: school?.founding_member === true,
+      founding,
       licencePaid: !!sub?.licence_paid_at,
-      currentPlan: (() => {
-        const raw = sub?.plan ?? school?.plan ?? null;
-        return raw ? (tierInfo(raw)?.name ?? null) : null;
-      })(),
+      licencePrice: founding ? FOUNDING_LICENCE_PRICE : LICENCE_PRICE,
+      billedTier,
+      pupilCount: size.pupils,
+      managementFee: billedTier ? (tierInfo(billedTier)?.managementFee ?? 0) : 0,
       supportEndsOn: sub?.current_period_end ?? null,
     };
   });
