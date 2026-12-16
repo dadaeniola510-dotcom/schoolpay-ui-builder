@@ -9,6 +9,7 @@ import {
   Menu,
   NotebookPen,
   Settings,
+  Sparkles,
   Trophy,
   Users,
   X,
@@ -60,6 +61,7 @@ const nav = [
   { to: "/teacher/calendar", label: "School Calendar", icon: CalendarDays },
   { to: "/teacher/exams", label: "Exams", icon: ClipboardCheck },
   { to: "/teacher/notes", label: "Notes", icon: FileText },
+  { to: "/teacher/ai-assistant", label: "AI Assistant", icon: Sparkles },
   { to: "/teacher/settings", label: "Account Settings", icon: Settings },
 ] as const;
 
