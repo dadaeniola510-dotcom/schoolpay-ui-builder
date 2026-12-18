@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -59,7 +59,7 @@ import {
   type SuperAdminRow,
   type SharedLibraryFileRow,
 } from "@/lib/supabase-data";
-import { approveSchoolServer, rejectSchoolServer, suspendSchoolServer, reactivateSchoolServer, confirmSubscriptionPaymentServer } from "@/lib/approve.server";
+import { markInReviewServer, approveSchoolServer, rejectSchoolServer, suspendSchoolServer, reactivateSchoolServer, confirmSubscriptionPaymentServer } from "@/lib/approve.server";
 import { uploadSharedLibraryFileServer } from "@/lib/shared-library.server";
 import { naira, koboToNaira, formatDate, formatDateTime } from "@/lib/dashboard-utils";
 import { Chip, DocThumb, EmptyState, Panel, SectionHeader, statusTone, tierTone } from "./shared";
@@ -81,6 +81,12 @@ export function PendingApprovals() {
 
   const pendingSchools = schools ?? [];
   const school = pendingSchools.find((s) => s.id === selectedId) ?? pendingSchools[0];
+
+  // Opening an application tells the owner it is now being reviewed.
+  const openedId = school?.id;
+  useEffect(() => {
+    if (openedId) void markInReviewServer({ data: { schoolId: openedId } });
+  }, [openedId]);
 
   async function handleApprove(decision: "approved" | "provisional") {
     if (!school) return;
@@ -179,6 +185,10 @@ export function PendingApprovals() {
                 ["Address", school.address ?? "—"],
                 ["Estimated pupils", school.pupil_cap != null ? String(school.pupil_cap) : "—"],
                 ["Plan selected", school.plan ?? "—"],
+                ["School type", school.school_type ?? "—"],
+                ["Structure", school.structure === "multi" ? "Multi-campus" : school.structure === "single" ? "Single school" : "—"],
+                ["State", school.state ?? "—"],
+                ["Existing website", school.existing_website_url ?? "—"],
                 ["CAC number", school.cac_number ?? "—"],
                 ["MOE number", school.moe_number ?? "—"],
               ].map(([k, v]) => (

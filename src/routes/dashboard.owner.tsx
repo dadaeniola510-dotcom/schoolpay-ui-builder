@@ -3,6 +3,8 @@ import { LayoutDashboard, Users, FileBarChart, Building2, School, ClipboardCheck
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
+import { Navigate } from "@tanstack/react-router";
+import { useMySchool } from "@/lib/supabase-data";
 import { VerifiedBadge } from "@/components/brand/VerifiedBadge";
 import { Toaster } from "@/components/ui/sonner";
 import { SubscriptionBanner } from "@/components/dashboard/SubscriptionBanner";
@@ -26,8 +28,12 @@ export const Route = createFileRoute("/dashboard/owner")({
 });
 
 function OwnerLayout() {
+  const { data: mySchool } = useMySchool();
   const { session } = useAuth();
   const { data: school } = useSchool(session?.schoolId ?? null);
+  if (mySchool && (mySchool.status === "pending" || mySchool.status === "rejected")) {
+    return <Navigate to="/waiting-room" />;
+  }
   return (
     <RoleGuard allowed={["owner"]} loginPath="/login">
       <DashboardShell

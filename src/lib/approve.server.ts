@@ -63,6 +63,26 @@ function svcClient() {
   return createClient(apiUrl, key, { auth: { persistSession: false } });
 }
 
+/** Mirrors the admin's decision onto the application row the owner can read. */
+async function recordReview(
+  sb: ReturnType<typeof svcClient>,
+  schoolId: string,
+  adminId: string,
+  status: "approved" | "provisional" | "rejected",
+  note: string | null,
+): Promise<void> {
+  const { error } = await sb
+    .from("school_applications")
+    .update({
+      review_status: status,
+      review_note: note,
+      reviewed_by: adminId,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq("school_id", schoolId);
+  if (error) console.error("[approve] could not record application review:", error.message);
+}
+
 export type ApproveInput = {
   schoolId: string;
   decision: "approved" | "provisional";
@@ -83,6 +103,8 @@ export type SchoolDecisionResult =
 export const approveSchoolServer = createServerFn({ method: "POST" })
   .validator((input: ApproveInput) => input)
   .handler(async ({ data }): Promise<SchoolDecisionResult> => {
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) return { ok: false, error: auth.error };
     const sb = svcClient();
     // "trial" is not a valid school_status enum value — use "active" for both.
     // The approved-vs-provisional distinction is captured in the admin's notes.
@@ -92,6 +114,8 @@ export const approveSchoolServer = createServerFn({ method: "POST" })
       .update({ status, plan: data.tier.toLowerCase() })
       .eq("id", data.schoolId);
     if (error) return { ok: false, error: error.message };
+
+    await recordReview(sb, data.schoolId, auth.user.userId, data.decision, data.notes ?? null);
 
     // Seed default Nigerian class structure (Creche → SS 3) for this school.
     // Idempotent — skips classes that already exist by name.
@@ -106,11 +130,31 @@ export const approveSchoolServer = createServerFn({ method: "POST" })
 export const rejectSchoolServer = createServerFn({ method: "POST" })
   .validator((input: RejectInput) => input)
   .handler(async ({ data }): Promise<SchoolDecisionResult> => {
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) return { ok: false, error: auth.error };
     const sb = svcClient();
     const { error } = await sb
       .from("schools")
       .update({ status: "rejected" })
       .eq("id", data.schoolId);
+    if (error) return { ok: false, error: error.message };
+    // The reason is shown to the owner on their status page.
+    await recordReview(sb, data.schoolId, auth.user.userId, "rejected", data.reason || data.notes || null);
+    return { ok: true };
+  });
+
+/** Admin marks an application as being actively reviewed (visible to the owner). */
+export const markInReviewServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string }) => input)
+  .handler(async ({ data }): Promise<SchoolDecisionResult> => {
+    const auth = await requireSuperAdmin();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const { error } = await sb
+      .from("school_applications")
+      .update({ review_status: "in_review", reviewed_by: auth.user.userId })
+      .eq("school_id", data.schoolId)
+      .eq("review_status", "submitted");
     if (error) return { ok: false, error: error.message };
     return { ok: true };
   });
