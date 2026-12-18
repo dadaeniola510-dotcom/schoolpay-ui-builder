@@ -14,30 +14,40 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
-import type { PricingTier } from "./pricing";
+import { tierForPupilCount } from "./pricing";
 import { isReservedSubdomain } from "./url";
 
 export type RegisterSchoolInput = {
+  // School
   name: string;
+  schoolType: "primary" | "secondary" | "combined";
   address: string;
   state: string;
   phone: string;
   email: string;
-  proprietor: string;
+  existingWebsiteUrl?: string;
+  pupilEstimate: number;
+  // Structure
+  structure: "single" | "multi";
+  /** Multi-campus only: campus names, first one is the main campus. */
+  campusNames?: string[];
+  // Verification (CAC or State MOE)
   cacNumber: string;
   moeNumber: string;
   /** Base64-encoded file contents (without the data: prefix). */
   cacDocBase64?: string;
   cacDocName?: string;
+  cacDocContentType?: string;
   moeDocBase64?: string;
   moeDocName?: string;
-  selectedTier: PricingTier;
-  pupilEstimate: number;
+  moeDocContentType?: string;
+  // Owner account
   ownerName: string;
   ownerEmail: string;
   ownerPhone: string;
   ownerPassword: string;
-  /** Optional initial branding (white-label onboarding step). */
+  termsAccepted: boolean;
+  // Branding
   brandingPrimaryColor?: string;
   brandingSecondaryColor?: string;
   brandingAccentColor?: string;
@@ -51,6 +61,11 @@ export type RegisterSchoolResult =
   | { ok: true; schoolId: string; email: string }
   | { ok: false; error: string };
 
+const MAX_DOC_BYTES = 5 * 1024 * 1024;
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const DOC_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp"];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
   const key = process.env["SUPABASE_SERVICE_ROLE_KEY"] ?? "";
@@ -58,6 +73,8 @@ function svcClient() {
   const apiUrl = m ? `https://${m[1]}.supabase.co` : url;
   return createClient(apiUrl, key, { auth: { persistSession: false } });
 }
+
+type Sb = ReturnType<typeof svcClient>;
 
 function slugify(name: string): string {
   return name
@@ -71,10 +88,9 @@ function slugify(name: string): string {
 
 /**
  * Build a unique, URL-safe, reserved-subdomain-safe slug for a new school.
- * Collisions (an existing school with the same slug) get a deterministic
- * `-2`, `-3`, … suffix so two schools never share a public subdomain.
+ * Collisions get a deterministic `-2`, `-3`, … suffix.
  */
-async function uniqueSlug(sb: ReturnType<typeof svcClient>, name: string): Promise<string> {
+async function uniqueSlug(sb: Sb, name: string): Promise<string> {
   let base = slugify(name) || `school-${Date.now()}`;
   if (isReservedSubdomain(base)) base = `${base}-school`;
   let slug = base;
@@ -86,152 +102,223 @@ async function uniqueSlug(sb: ReturnType<typeof svcClient>, name: string): Promi
   }
 }
 
-/** Upload a base64-encoded file to the school-documents bucket. Returns the public URL. */
-async function uploadDocument(
-  sb: ReturnType<typeof svcClient>,
+const safeName = (n: string) => n.replace(/[^a-z0-9._-]/gi, "-").slice(-80);
+
+/**
+ * Upload a base64 file to a bucket. Returns the storage PATH (not a URL) so
+ * private documents are only ever exposed through short-lived signed URLs.
+ */
+async function uploadFile(
+  sb: Sb,
+  bucket: string,
   base64: string,
   filename: string,
   prefix: string,
+  contentType: string,
 ): Promise<string | null> {
   try {
     const buffer = Buffer.from(base64, "base64");
-    const path = `${prefix}/${Date.now()}_${filename}`;
-    const { error } = await sb.storage
-      .from("school-documents")
-      .upload(path, buffer, { contentType: "application/octet-stream", upsert: false });
+    if (buffer.length === 0 || buffer.length > MAX_DOC_BYTES) return null;
+    const path = `${prefix}/${Date.now()}_${safeName(filename)}`;
+    const { error } = await sb.storage.from(bucket).upload(path, buffer, { contentType, upsert: false });
     if (error) {
-      console.error("[register] Storage upload failed:", error.message);
+      console.error(`[register] ${bucket} upload failed:`, error.message);
       return null;
     }
-    return sb.storage.from("school-documents").getPublicUrl(path).data.publicUrl;
+    return path;
   } catch (err) {
-    console.error("[register] Storage upload error:", err);
+    console.error(`[register] ${bucket} upload error:`, err);
     return null;
   }
+}
+
+function campusCode(name: string, taken: Set<string>): string {
+  const base = name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "CAMPUS";
+  let code = base;
+  let n = 1;
+  while (taken.has(code)) code = base + n++;
+  taken.add(code);
+  return code;
+}
+
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const hexOrNull = (v?: string) => (v && HEX.test(v) ? v.toLowerCase() : null);
+
+function validate(d: RegisterSchoolInput): string | null {
+  if (!d.name?.trim()) return "Enter your school name.";
+  if (!["primary", "secondary", "combined"].includes(d.schoolType)) return "Choose your school type.";
+  if (!d.address?.trim() || !d.state?.trim()) return "Enter the school address and state.";
+  if (!EMAIL_RE.test(d.email ?? "")) return "Enter a valid school email address.";
+  if (!d.phone?.trim()) return "Enter the school phone number.";
+  if (!d.ownerName?.trim()) return "Enter the owner's full name.";
+  if (!EMAIL_RE.test(d.ownerEmail ?? "")) return "Enter a valid owner email address.";
+  if (!d.ownerPhone?.trim()) return "Enter the owner's phone number.";
+  if ((d.ownerPassword ?? "").length < 8) return "Password must be at least 8 characters.";
+  if (d.termsAccepted !== true) return "Please accept the Terms and Privacy Policy.";
+  if (!(Number(d.pupilEstimate) >= 1)) return "Enter your estimated number of pupils.";
+  const hasCac = !!d.cacNumber?.trim() && !!d.cacDocBase64;
+  const hasMoe = !!d.moeNumber?.trim() && !!d.moeDocBase64;
+  if (!hasCac && !hasMoe)
+    return "Provide a CAC number with its certificate, or a State Ministry of Education number with its approval document.";
+  if (d.structure !== "single" && d.structure !== "multi") return "Choose single school or multi-campus.";
+  if (d.structure === "multi") {
+    const names = (d.campusNames ?? []).map((n) => n.trim()).filter(Boolean);
+    if (names.length < 2 || names.length > 15) return "Add between 2 and 15 campuses.";
+    if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) return "Campus names must be different.";
+  }
+  if (d.existingWebsiteUrl && !/^https?:\/\/\S+\.\S+/i.test(d.existingWebsiteUrl.trim()))
+    return "The website address should start with http:// or https://";
+  return null;
 }
 
 export const registerSchoolServer = createServerFn({ method: "POST" })
   .validator((input: RegisterSchoolInput) => input)
   .handler(async ({ data }): Promise<RegisterSchoolResult> => {
+    const invalid = validate(data);
+    if (invalid) return { ok: false, error: invalid };
+
     const sb = svcClient();
+    const ownerEmail = data.ownerEmail.trim().toLowerCase();
+    const tier = tierForPupilCount(Number(data.pupilEstimate)).name;
 
-    // 1. Upload documents to storage (before creating the user so URLs are ready)
-    let cacDocUrl: string | null = null;
-    let moeDocUrl: string | null = null;
-    const uploadPrefix = slugify(data.ownerEmail) || `reg-${Date.now()}`;
-
-    if (data.cacDocBase64 && data.cacDocName) {
-      cacDocUrl = await uploadDocument(sb, data.cacDocBase64, data.cacDocName, uploadPrefix);
-    }
-    if (data.moeDocBase64 && data.moeDocName) {
-      moeDocUrl = await uploadDocument(sb, data.moeDocBase64, data.moeDocName, uploadPrefix);
-    }
-
-    // 2. Create the auth user (email_confirm=true so they can sign in immediately)
-    //    CAC/MOE data is stored in user_metadata for the approvals screen to read.
+    // 1. Create the auth user first so a duplicate email fails before any upload.
     const { data: authData, error: authError } = await sb.auth.admin.createUser({
-      email: data.ownerEmail,
+      email: ownerEmail,
       password: data.ownerPassword,
       email_confirm: true,
-      user_metadata: {
-        full_name: data.ownerName,
-        cac_number: data.cacNumber || null,
-        cac_document_url: cacDocUrl,
-        moe_number: data.moeNumber || null,
-        moe_document_url: moeDocUrl,
-      },
+      user_metadata: { full_name: data.ownerName.trim() },
     });
-
-    if (authError) {
-      return { ok: false, error: authError.message };
+    if (authError || !authData?.user) {
+      const msg = authError?.message ?? "Could not create the account.";
+      return { ok: false, error: /already|registered/i.test(msg) ? "An account with this email already exists. Sign in instead." : msg };
     }
-
     const userId = authData.user.id;
+    const rollback = async () => {
+      await sb.auth.admin.deleteUser(userId);
+    };
 
-    // 3. Insert the school record
+    // 2. School record
+    const slug = await uniqueSlug(sb, data.name);
     const { data: school, error: schoolError } = await sb
       .from("schools")
       .insert({
-        name: data.name,
-        slug: await uniqueSlug(sb, data.name),
-        email: data.email,
-        phone: data.phone,
-        address: `${data.address}, ${data.state}`,
+        name: data.name.trim(),
+        slug,
+        email: data.email.trim(),
+        phone: data.phone.trim(),
+        address: `${data.address.trim()}, ${data.state.trim()}`,
         status: "pending",
-        plan: data.selectedTier.toLowerCase(),
-        pupil_cap: data.pupilEstimate || 0,
+        plan: tier.toLowerCase(),
+        pupil_cap: Number(data.pupilEstimate),
+        school_type: data.schoolType,
+        multi_campus_enabled: data.structure === "multi",
         created_by: userId,
       })
       .select()
       .single();
-
     if (schoolError || !school) {
-      // Roll back the auth user
-      await sb.auth.admin.deleteUser(userId);
+      await rollback();
       return { ok: false, error: schoolError?.message ?? "Failed to create school record." };
     }
 
-    // 4. Update the profile (auto-created by trigger) with school_id + phone
-    await sb
-      .from("profiles")
-      .update({ school_id: school.id, phone: data.ownerPhone })
-      .eq("id", userId);
-
-    // 5. Insert user_roles row
+    // 3. Profile + owner role (these are essential: roll everything back if the role fails)
+    await sb.from("profiles").update({ school_id: school.id, phone: data.ownerPhone.trim() }).eq("id", userId);
     const { error: roleError } = await sb
       .from("user_roles")
       .insert({ user_id: userId, role: "owner", school_id: school.id });
-
     if (roleError) {
-      // Non-fatal — the user can still sign in. Log for investigation.
-      console.error("[register] Failed to insert user_roles:", roleError.message);
+      console.error("[register] user_roles insert failed:", roleError.message);
+      await sb.from("schools").delete().eq("id", school.id);
+      await rollback();
+      return { ok: false, error: "Could not finish creating your account. Please try again." };
     }
 
-    // 6. Save initial branding (optional onboarding step). A new school on a
-    //    lower tier must keep "Powered by" visible; show_powered_by defaults true.
-    const HEX = /^#[0-9a-fA-F]{6}$/;
-    const primary =
-      data.brandingPrimaryColor && HEX.test(data.brandingPrimaryColor)
-        ? data.brandingPrimaryColor.toLowerCase()
+    // 4. Verification documents (private bucket; we keep paths only)
+    const docPrefix = school.id;
+    const docType = (t?: string) => (t && DOC_TYPES.includes(t) ? t : "application/octet-stream");
+    const cacPath =
+      data.cacDocBase64 && data.cacDocName
+        ? await uploadFile(sb, "school-documents", data.cacDocBase64, data.cacDocName, docPrefix, docType(data.cacDocContentType))
         : null;
-    const secondary =
-      data.brandingSecondaryColor && HEX.test(data.brandingSecondaryColor)
-        ? data.brandingSecondaryColor.toLowerCase()
+    const moePath =
+      data.moeDocBase64 && data.moeDocName
+        ? await uploadFile(sb, "school-documents", data.moeDocBase64, data.moeDocName, docPrefix, docType(data.moeDocContentType))
         : null;
-    const accent =
-      data.brandingAccentColor && HEX.test(data.brandingAccentColor)
-        ? data.brandingAccentColor.toLowerCase()
-        : null;
+    if (data.cacDocBase64 && !cacPath && !(data.moeDocBase64 && moePath)) {
+      await sb.from("schools").delete().eq("id", school.id);
+      await rollback();
+      return { ok: false, error: "Your CAC document could not be uploaded (max 5 MB, PDF or image). Please try again." };
+    }
+    if (!cacPath && !moePath) {
+      await sb.from("schools").delete().eq("id", school.id);
+      await rollback();
+      return { ok: false, error: "Your verification document could not be uploaded (max 5 MB, PDF or image). Please try again." };
+    }
 
-    // Always create a branding row for the new school, even when all optional
-    // branding fields are skipped. This ensures every school has a
-    // school_homepage_settings record from the start, so the branding settings
-    // page and useSchoolBranding hook always find a row to read/update.
+    // 5. Application record (everything submitted + review status)
+    const { error: appError } = await sb.from("school_applications").insert({
+      school_id: school.id,
+      owner_user_id: userId,
+      owner_name: data.ownerName.trim(),
+      owner_phone: data.ownerPhone.trim(),
+      state: data.state.trim(),
+      school_type: data.schoolType,
+      structure: data.structure,
+      existing_website_url: data.existingWebsiteUrl?.trim() || null,
+      estimated_pupils: Number(data.pupilEstimate),
+      cac_number: data.cacNumber?.trim() || null,
+      cac_document_path: cacPath,
+      moe_number: data.moeNumber?.trim() || null,
+      moe_document_path: moePath,
+      terms_accepted_at: new Date().toISOString(),
+      review_status: "submitted",
+    });
+    if (appError) {
+      console.error("[register] school_applications insert failed:", appError.message);
+      await sb.from("schools").delete().eq("id", school.id);
+      await rollback();
+      return { ok: false, error: "Could not save your application. Please try again." };
+    }
+
+    // 6. Campuses (multi-campus schools define them now; first one is the main campus)
+    if (data.structure === "multi") {
+      const names = (data.campusNames ?? []).map((n) => n.trim()).filter(Boolean);
+      const taken = new Set<string>();
+      const rows = names.map((name, i) => ({
+        school_id: school.id,
+        name,
+        campus_code: campusCode(name, taken),
+        is_main_campus: i === 0,
+      }));
+      const { error: campErr } = await sb.from("campuses").insert(rows);
+      if (campErr) console.error("[register] campuses insert failed:", campErr.message);
+    }
+
+    // 7. Branding (always create the settings row)
     let logoUrl: string | null = null;
-    if (data.brandingLogoBase64 && data.brandingLogoName) {
-      try {
-        const ct = data.brandingLogoContentType || "image/png";
-        const buffer = Buffer.from(data.brandingLogoBase64, "base64");
-        const path = `${school.id}/${Date.now()}_${data.brandingLogoName.replace(/[^a-z0-9._-]/gi, "-")}`;
-        const { error: upErr } = await sb.storage
-          .from("school-homepage-media")
-          .upload(path, buffer, { contentType: ct, upsert: false });
-        if (!upErr) {
-          logoUrl = sb.storage.from("school-homepage-media").getPublicUrl(path).data.publicUrl;
-        }
-      } catch (err) {
-        console.error("[register] Branding logo upload failed:", err);
-      }
+    if (data.brandingLogoBase64 && data.brandingLogoName && LOGO_TYPES.includes(data.brandingLogoContentType ?? "")) {
+      const path = await uploadFile(
+        sb,
+        "school-homepage-media",
+        data.brandingLogoBase64,
+        data.brandingLogoName,
+        school.id,
+        data.brandingLogoContentType!,
+      );
+      if (path) logoUrl = sb.storage.from("school-homepage-media").getPublicUrl(path).data.publicUrl;
     }
+    if (logoUrl) await sb.from("schools").update({ logo_url: logoUrl }).eq("id", school.id);
 
     await sb.from("school_homepage_settings").upsert(
       {
         school_id: school.id,
-        display_name: data.name,
-        primary_color: primary,
-        secondary_color: secondary,
-        accent_color: accent,
-        school_motto: (data.brandingMotto ? (data.brandingMotto ?? "").trim() : null) || null,
+        display_name: data.name.trim(),
+        address: data.address.trim(),
+        phone: data.phone.trim(),
+        primary_color: hexOrNull(data.brandingPrimaryColor),
+        secondary_color: hexOrNull(data.brandingSecondaryColor),
+        accent_color: hexOrNull(data.brandingAccentColor),
+        school_motto: data.brandingMotto?.trim() || null,
         logo_url: logoUrl,
         branding_enabled: true,
         show_powered_by: true,
@@ -240,5 +327,5 @@ export const registerSchoolServer = createServerFn({ method: "POST" })
       { onConflict: "school_id" },
     );
 
-    return { ok: true, schoolId: school.id, email: data.ownerEmail };
+    return { ok: true, schoolId: school.id, email: ownerEmail };
   });

@@ -1,11 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Loader2 } from "lucide-react";
+import { Check, Circle, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 
 import { VerifiedBadge } from "@/components/brand/VerifiedBadgeSuperAdmin";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/superadmin/shared";
 import { useAuth } from "@/lib/auth-context";
 import { useMySchool } from "@/lib/supabase-data";
+import { getMyApplicationServer, type ApplicationStatus } from "@/lib/application-status.server";
 
 /**
  * The Waiting Room. An Owner lands here after registering (or when signing in
@@ -39,6 +41,19 @@ function WaitingRoom() {
   const { data: school, loading: schoolLoading } = useMySchool();
 
   const loading = authLoading || schoolLoading;
+
+  // Live application status (refreshes every 30s while the owner waits).
+  const [app, setApp] = useState<ApplicationStatus | null>(null);
+  const refreshApp = useCallback(async () => {
+    const r = await getMyApplicationServer();
+    if (r.ok) setApp(r.application);
+  }, []);
+  useEffect(() => {
+    if (!session) return;
+    void refreshApp();
+    const t = setInterval(() => void refreshApp(), 30000);
+    return () => clearInterval(t);
+  }, [session, refreshApp]);
 
   // No session / no school — send them to register.
   if (!loading && (!session || !school)) {
@@ -92,6 +107,7 @@ function WaitingRoom() {
                 {status === "trial" ? "Provisional" : "Pending"}
               </Chip>
             </div>
+            {app ? <ApplicationTimeline app={app} /> : null}
             <p className="mx-auto mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
               We&apos;re checking your CAC and State MOE documents. One of our team will call the
               number on your application to confirm a few details. Most reviews finish within two
@@ -123,8 +139,8 @@ function WaitingRoom() {
                 Reason given
               </p>
               <p className="mt-1.5 text-sm text-foreground">
-                Your application did not meet our verification requirements. Please contact support
-                for details.
+                {app?.reviewNote ||
+                  "Your application did not meet our verification requirements. Please contact support for details."}
               </p>
             </div>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
@@ -174,6 +190,57 @@ function WaitingRoom() {
             </Button>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function fmt(d: string | null) {
+  return d ? new Date(d).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" }) : null;
+}
+
+function ApplicationTimeline({ app }: { app: ApplicationStatus }) {
+  const inReview = app.reviewStatus === "in_review";
+  const steps = [
+    { label: "Application submitted", note: fmt(app.submittedAt), state: "done" as const },
+    {
+      label: "Documents under review",
+      note: inReview ? "A reviewer has opened your application" : "Waiting for a reviewer",
+      state: inReview ? ("current" as const) : ("waiting" as const),
+    },
+    { label: "Decision", note: "You will see the result here", state: "waiting" as const },
+  ];
+  return (
+    <div className="mx-auto mt-6 max-w-sm text-left">
+      <ol className="space-y-4">
+        {steps.map((st) => (
+          <li key={st.label} className="flex gap-3">
+            <span
+              className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border ${
+                st.state === "done"
+                  ? "border-emerald bg-emerald text-white"
+                  : st.state === "current"
+                    ? "border-brass-gold text-brass-gold"
+                    : "border-border text-muted-foreground"
+              }`}
+            >
+              {st.state === "done" ? <Check className="size-3" /> : <Circle className="size-2" />}
+            </span>
+            <div>
+              <p className="text-sm font-medium text-foreground">{st.label}</p>
+              {st.note ? <p className="text-xs text-muted-foreground">{st.note}</p> : null}
+            </div>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-6 rounded-xl border border-border bg-parchment px-4 py-3 text-xs text-muted-foreground">
+        <p>
+          <span className="font-medium text-foreground">{app.structure === "multi" ? "Multi-campus school" : "Single school"}</span>
+          {app.state ? ` · ${app.state}` : ""}
+          {app.estimatedPupils ? ` · about ${app.estimatedPupils} pupils` : ""}
+        </p>
+        {app.campuses.length > 1 ? <p className="mt-1">Campuses: {app.campuses.join(", ")}</p> : null}
+        {app.verifiedBy ? <p className="mt-1">Verified with: {app.verifiedBy}</p> : null}
       </div>
     </div>
   );

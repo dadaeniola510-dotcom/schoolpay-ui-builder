@@ -1,66 +1,83 @@
-import { useNavigate } from "@tanstack/react-router";
-import { GraduationCap } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { GraduationCap, Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import {
-  LICENCE_PRICE,
-  PRICING_TIERS,
-  formatNaira,
-  type PricingTier,
-} from "@/lib/pricing";
+import { LICENCE_PRICE, formatNaira, tierForPupilCount } from "@/lib/pricing";
+import { extractLogoPalette } from "@/lib/logo-colors";
 import { useAuth } from "@/lib/auth-context";
 import { registerSchoolServer, type RegisterSchoolInput } from "@/lib/register.server";
 
-type FileData = { name: string; base64: string } | null;
+type FileData = { name: string; base64: string; contentType: string } | null;
+
+const NIGERIAN_STATES = [
+  "Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta",
+  "Ebonyi","Edo","Ekiti","Enugu","FCT Abuja","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina",
+  "Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau",
+  "Rivers","Sokoto","Taraba","Yobe","Zamfara",
+];
+
+type SchoolType = "primary" | "secondary" | "combined";
 
 type FormState = {
-  tier: PricingTier;
-  schoolName: string;
-  schoolAddress: string;
-  schoolState: string;
-  schoolPhone: string;
-  schoolEmail: string;
+  // Account
   ownerName: string;
   ownerEmail: string;
   ownerPhone: string;
   ownerPassword: string;
   ownerPasswordConfirm: string;
-  cacNumber: string;
-  cacDoc: FileData;
-  moeNumber: string;
-  moeDoc: FileData;
+  termsAccepted: boolean;
+  // School
+  schoolName: string;
+  schoolType: SchoolType | "";
+  schoolAddress: string;
+  schoolState: string;
+  schoolPhone: string;
+  schoolEmail: string;
   pupilEstimate: string;
-  // Branding (onboarding)
+  existingWebsite: string;
+  // Branding
   brandPrimary: string;
   brandSecondary: string;
   brandAccent: string;
   brandMotto: string;
-  brandLogo: { name: string; base64: string; contentType: string } | null;
+  brandLogo: FileData;
+  // Structure
+  structure: "single" | "multi";
+  campusNames: string[];
+  // Verification
+  cacNumber: string;
+  cacDoc: FileData;
+  moeNumber: string;
+  moeDoc: FileData;
 };
 
 const initialState: FormState = {
-  tier: "Starter",
-  schoolName: "",
-  schoolAddress: "",
-  schoolState: "",
-  schoolPhone: "",
-  schoolEmail: "",
   ownerName: "",
   ownerEmail: "",
   ownerPhone: "",
   ownerPassword: "",
   ownerPasswordConfirm: "",
-  cacNumber: "",
-  cacDoc: null,
-  moeNumber: "",
-  moeDoc: null,
+  termsAccepted: false,
+  schoolName: "",
+  schoolType: "",
+  schoolAddress: "",
+  schoolState: "",
+  schoolPhone: "",
+  schoolEmail: "",
   pupilEstimate: "",
+  existingWebsite: "",
   brandPrimary: "#12213b",
   brandSecondary: "#1f4d3d",
   brandAccent: "#b8935b",
   brandMotto: "",
   brandLogo: null,
+  structure: "single",
+  campusNames: ["Main Campus", ""],
+  cacNumber: "",
+  cacDoc: null,
+  moeNumber: "",
+  moeDoc: null,
 };
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
@@ -68,26 +85,34 @@ const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 const isPhone = (v: string) => /^[0-9+\s()-]{7,20}$/.test(v.trim());
 
-type Errors = Partial<Record<keyof FormState | "verification", string>>;
+type Errors = Partial<Record<keyof FormState | "verification" | "logo" | "campuses", string>>;
 
 function validate(stepLabel: string, f: FormState): Errors {
   const e: Errors = {};
-  if (stepLabel === "School details") {
-    if (!f.schoolName.trim()) e.schoolName = "Enter your school name.";
-    if (!f.schoolAddress.trim()) e.schoolAddress = "Enter the school address.";
-    if (!f.schoolState.trim()) e.schoolState = "Enter the state.";
-    if (!isPhone(f.schoolPhone)) e.schoolPhone = "Enter a valid phone number.";
-    if (!isEmail(f.schoolEmail)) e.schoolEmail = "Enter a valid email address.";
-    if (!f.pupilEstimate.trim() || Number.isNaN(Number(f.pupilEstimate)))
-      e.pupilEstimate = "Enter an estimated pupil count.";
-  }
-  if (stepLabel === "Contacts") {
-    if (!f.ownerName.trim()) e.ownerName = "Enter the owner's full name.";
+  if (stepLabel === "Your account") {
+    if (!f.ownerName.trim()) e.ownerName = "Enter your full name.";
     if (!isEmail(f.ownerEmail)) e.ownerEmail = "Enter a valid email address.";
     if (!isPhone(f.ownerPhone)) e.ownerPhone = "Enter a valid phone number.";
     if (f.ownerPassword.length < 8) e.ownerPassword = "Use at least 8 characters.";
-    if (f.ownerPasswordConfirm !== f.ownerPassword)
-      e.ownerPasswordConfirm = "Passwords do not match.";
+    if (f.ownerPasswordConfirm !== f.ownerPassword) e.ownerPasswordConfirm = "Passwords do not match.";
+    if (!f.termsAccepted) e.termsAccepted = "Please accept the Terms and Privacy Policy to continue.";
+  }
+  if (stepLabel === "Your school") {
+    if (!f.schoolName.trim()) e.schoolName = "Enter your school name.";
+    if (!f.schoolType) e.schoolType = "Choose your school type.";
+    if (!f.schoolAddress.trim()) e.schoolAddress = "Enter the school address.";
+    if (!f.schoolState) e.schoolState = "Choose the state.";
+    if (!isPhone(f.schoolPhone)) e.schoolPhone = "Enter a valid phone number.";
+    if (!isEmail(f.schoolEmail)) e.schoolEmail = "Enter a valid email address.";
+    if (!(Number(f.pupilEstimate) >= 1)) e.pupilEstimate = "Enter an estimated pupil count.";
+    if (f.existingWebsite.trim() && !/^https?:\/\/\S+\.\S+/i.test(f.existingWebsite.trim()))
+      e.existingWebsite = "Start with http:// or https://";
+  }
+  if (stepLabel === "School structure" && f.structure === "multi") {
+    const names = f.campusNames.map((n) => n.trim()).filter(Boolean);
+    if (names.length < 2) e.campuses = "Add at least two campuses.";
+    else if (new Set(names.map((n) => n.toLowerCase())).size !== names.length)
+      e.campuses = "Campus names must be different.";
   }
   if (stepLabel === "Verification") {
     const cacOk = f.cacNumber.trim() !== "" && f.cacDoc != null;
@@ -193,37 +218,62 @@ function ColorField({
   );
 }
 
+function readFile(selected: File): Promise<NonNullable<FileData>> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("read failed"));
+    reader.onload = () => {
+      const result = reader.result as string;
+      resolve({ name: selected.name, base64: result.split(",")[1] ?? "", contentType: selected.type });
+    };
+    reader.readAsDataURL(selected);
+  });
+}
+
 function FileField({
   id,
   label,
   fileData,
   onFile,
   hint,
+  accept = "image/png,image/jpeg,image/webp,application/pdf",
+  maxBytes = MAX_FILE_SIZE,
 }: {
   id: string;
   label: string;
   fileData: FileData;
-  onFile: (file: FileData) => void;
+  onFile: (file: FileData, raw?: File) => void;
   hint?: string | undefined;
+  accept?: string;
+  maxBytes?: number;
 }) {
-  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files?.[0];
+    setProblem(null);
     if (!selected) {
       onFile(null);
       return;
     }
-    if (selected.size > MAX_FILE_SIZE) {
+    if (!accept.split(",").includes(selected.type)) {
+      setProblem("That file type is not supported.");
       onFile(null);
       e.target.value = "";
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      const base64 = result.split(",")[1] ?? "";
-      onFile({ name: selected.name, base64 });
-    };
-    reader.readAsDataURL(selected);
+    if (selected.size > maxBytes) {
+      setProblem(`File is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB).`);
+      onFile(null);
+      e.target.value = "";
+      return;
+    }
+    try {
+      onFile(await readFile(selected), selected);
+    } catch {
+      setProblem("Could not read that file. Please try another.");
+      onFile(null);
+    }
   }
 
   return (
@@ -235,12 +285,14 @@ function FileField({
         <input
           id={id}
           type="file"
-          accept="image/*,application/pdf"
+          accept={accept}
           onChange={handleFile}
           className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-lg file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground"
         />
       </div>
-      {fileData ? (
+      {problem ? (
+        <p className="mt-1.5 text-xs text-destructive">{problem}</p>
+      ) : fileData ? (
         <p className="mt-1.5 text-xs text-emerald">Selected: {fileData.name}</p>
       ) : hint ? (
         <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>
@@ -267,17 +319,17 @@ export function RegisterWizard() {
   const [form, setForm] = useState<FormState>(initialState);
   const [errors, setErrors] = useState<Errors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [detected, setDetected] = useState(false);
 
   const set = <K extends keyof FormState>(key: K) => (value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
-  // Every school is verified (CAC or State MOE documents) — no free tier.
   const steps = useMemo(
-    () => ["Plan", "School details", "Contacts", "Branding", "Verification", "Review"],
+    () => ["Your account", "Your school", "Logo & colours", "School structure", "Verification", "Review"],
     [],
   );
-
   const progress = useMemo(() => ((step + 1) / steps.length) * 100, [step, steps.length]);
+  const tier = tierForPupilCount(Number(form.pupilEstimate) || 0);
 
   const next = () => {
     const e = validate(steps[step] ?? "", form);
@@ -287,35 +339,58 @@ export function RegisterWizard() {
       if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
-
   const back = () => {
     setErrors({});
     setStep((s) => Math.max(s - 1, 0));
   };
 
+  async function onLogo(file: FileData, raw?: File) {
+    set("brandLogo")(file);
+    setDetected(false);
+    if (!file || !raw) return;
+    const palette = await extractLogoPalette(raw);
+    if (palette) {
+      setForm((prev) => ({
+        ...prev,
+        brandPrimary: palette.primary,
+        brandSecondary: palette.secondary,
+        brandAccent: palette.accent,
+      }));
+      setDetected(true);
+    }
+  }
+
+  const setCampus = (i: number, v: string) =>
+    set("campusNames")(form.campusNames.map((n, idx) => (idx === i ? v : n)));
 
   async function submit() {
     setSubmitting(true);
+    const campusNames = form.campusNames.map((n) => n.trim()).filter(Boolean);
     const result = await registerSchoolServer({
       data: {
         name: form.schoolName.trim(),
+        schoolType: form.schoolType as SchoolType,
         address: form.schoolAddress.trim(),
-        state: form.schoolState.trim(),
+        state: form.schoolState,
         phone: form.schoolPhone.trim(),
         email: form.schoolEmail.trim(),
-        proprietor: form.ownerName.trim(),
+        existingWebsiteUrl: form.existingWebsite.trim() || undefined,
+        pupilEstimate: Number(form.pupilEstimate) || 0,
+        structure: form.structure,
+        campusNames: form.structure === "multi" ? campusNames : undefined,
         cacNumber: form.cacNumber.trim(),
         moeNumber: form.moeNumber.trim(),
         cacDocBase64: form.cacDoc?.base64,
         cacDocName: form.cacDoc?.name,
+        cacDocContentType: form.cacDoc?.contentType,
         moeDocBase64: form.moeDoc?.base64,
         moeDocName: form.moeDoc?.name,
-        selectedTier: form.tier,
-        pupilEstimate: Number(form.pupilEstimate) || 0,
+        moeDocContentType: form.moeDoc?.contentType,
         ownerName: form.ownerName.trim(),
         ownerEmail: form.ownerEmail.trim(),
         ownerPhone: form.ownerPhone.trim(),
         ownerPassword: form.ownerPassword,
+        termsAccepted: form.termsAccepted,
         brandingPrimaryColor: HEX_COLOR.test(form.brandPrimary) ? form.brandPrimary : undefined,
         brandingSecondaryColor: HEX_COLOR.test(form.brandSecondary) ? form.brandSecondary : undefined,
         brandingAccentColor: HEX_COLOR.test(form.brandAccent) ? form.brandAccent : undefined,
@@ -332,16 +407,16 @@ export function RegisterWizard() {
       return;
     }
 
-    // Sign in the owner so they reach the waiting room authenticated
     const signInResult = await signIn(form.ownerEmail.trim(), form.ownerPassword);
     if (!signInResult.ok) {
       setSubmitting(false);
       setErrors({ verification: `Registration succeeded but sign-in failed: ${signInResult.error}` });
       return;
     }
-
     navigate({ to: "/waiting-room" });
   }
+
+  const label = steps[step];
 
   return (
     <div>
@@ -349,7 +424,7 @@ export function RegisterWizard() {
         <p className="numeric text-xs tracking-[0.16em] text-muted-foreground uppercase">
           Step {step + 1} of {steps.length}
         </p>
-        <p className="text-sm font-medium text-foreground">{steps[step]}</p>
+        <p className="text-sm font-medium text-foreground">{label}</p>
       </div>
       <div
         className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted"
@@ -359,131 +434,145 @@ export function RegisterWizard() {
         aria-valuemax={steps.length}
         aria-label="Registration progress"
       >
-        <div
-          className="h-full rounded-full bg-brass transition-[width] duration-500"
-          style={{ width: `${progress}%` }}
-        />
+        <div className="h-full rounded-full bg-brass transition-[width] duration-500" style={{ width: `${progress}%` }} />
       </div>
       <ol className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground">
-        {steps.map((label, i) => (
-          <li
-            key={label}
-            className={i === step ? "font-medium text-foreground" : i < step ? "text-emerald" : ""}
-          >
-            {i + 1}. {label}
+        {steps.map((l, i) => (
+          <li key={l} className={i === step ? "font-medium text-foreground" : i < step ? "text-emerald" : ""}>
+            {i + 1}. {l}
           </li>
         ))}
       </ol>
 
       <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
-        {step === 0 && (
-          <div>
-            <h2 className="font-display text-lg font-semibold">Choose your school size</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Every school pays the same one-time licence of {formatNaira(LICENCE_PRICE)}, with the
-              first year of hosting and support included. Your size sets the annual management fee
-              from year 2. Your school goes live after Admin approval.
-            </p>
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              {PRICING_TIERS.map((t) => (
-                <button
-                  key={t.name}
-                  type="button"
-                  onClick={() => set("tier")(t.name)}
-                  className={`rounded-xl border p-4 text-left transition-colors ${
-                    form.tier === t.name
-                      ? "border-brass bg-brass-soft/50 ring-1 ring-brass/40"
-                      : "border-border bg-background hover:border-brass/40"
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-medium text-foreground">{t.name}</span>
-                    <span className="numeric text-sm text-foreground">
-                      {formatNaira(t.managementFee)}
-                      {t.name === "Large" ? "+" : ""}/yr
-                    </span>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {t.pupils} · fee from year 2
-                  </p>
-                </button>
-              ))}
+        {label === "Your account" && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <h2 className="font-display text-lg font-semibold">Create your owner account</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                You will use this email and password to sign in and to check your application status.
+              </p>
             </div>
-            <p className="mt-4 text-xs text-muted-foreground">
-              Your final size is based on your real pupil count once you are live. Over 1,000
-              pupils, or a group of schools? Choose Large and we will contact you.
-            </p>
+            <Field id="ownerName" label="Full name" value={form.ownerName} onChange={set("ownerName")} error={errors.ownerName} autoComplete="name" placeholder="e.g. Mr. Tunde Bakare" />
+            <Field id="ownerEmail" label="Email" value={form.ownerEmail} onChange={set("ownerEmail")} error={errors.ownerEmail} type="email" autoComplete="email" placeholder="you@email.com" />
+            <Field id="ownerPhone" label="Phone number" value={form.ownerPhone} onChange={set("ownerPhone")} error={errors.ownerPhone} type="tel" autoComplete="tel" placeholder="0803 ..." />
+            <div className="hidden sm:block" />
+            <Field id="ownerPassword" label="Password" value={form.ownerPassword} onChange={set("ownerPassword")} error={errors.ownerPassword} type="password" autoComplete="new-password" placeholder="At least 8 characters" />
+            <Field id="ownerPasswordConfirm" label="Confirm password" value={form.ownerPasswordConfirm} onChange={set("ownerPasswordConfirm")} error={errors.ownerPasswordConfirm} type="password" autoComplete="new-password" placeholder="Re-enter password" />
+            <div className="sm:col-span-2">
+              <label className="flex items-start gap-2.5 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  checked={form.termsAccepted}
+                  onChange={(e) => set("termsAccepted")(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-[var(--brass-gold)]"
+                />
+                <span>
+                  I agree to the{" "}
+                  <Link to="/terms" target="_blank" className="underline underline-offset-4">Terms of Service</Link>{" "}
+                  and{" "}
+                  <Link to="/privacy" target="_blank" className="underline underline-offset-4">Privacy Policy</Link>.
+                </span>
+              </label>
+              {errors.termsAccepted ? <p className="mt-1.5 text-xs text-destructive">{errors.termsAccepted}</p> : null}
+            </div>
           </div>
         )}
 
-        {steps[step] === "School details" && (
+        {label === "Your school" && (
           <div className="grid gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <Field id="schoolName" label="School name" value={form.schoolName} onChange={set("schoolName")} error={errors.schoolName} placeholder="e.g. Bright Horizon Academy" />
             </div>
             <div className="sm:col-span-2">
-              <Field id="schoolAddress" label="School address" value={form.schoolAddress} onChange={set("schoolAddress")} error={errors.schoolAddress} placeholder="Street, city" />
+              <p className="block text-sm font-medium text-foreground">School type</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                {([
+                  ["primary", "Nursery & Primary"],
+                  ["secondary", "Secondary"],
+                  ["combined", "Combined"],
+                ] as const).map(([v, l]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => set("schoolType")(v)}
+                    className={`rounded-xl border px-3 py-2.5 text-sm transition-colors ${
+                      form.schoolType === v ? "border-brass bg-brass-soft/50 ring-1 ring-brass/40" : "border-border bg-background hover:border-brass/40"
+                    }`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+              {errors.schoolType ? <p className="mt-1.5 text-xs text-destructive">{errors.schoolType}</p> : null}
             </div>
-            <Field id="schoolState" label="State" value={form.schoolState} onChange={set("schoolState")} error={errors.schoolState} placeholder="Lagos" />
-            <Field id="schoolPhone" label="School phone" value={form.schoolPhone} onChange={set("schoolPhone")} error={errors.schoolPhone} placeholder="0803 ..." />
-            <Field id="schoolEmail" label="School email" value={form.schoolEmail} onChange={set("schoolEmail")} error={errors.schoolEmail} type="email" placeholder="admin@school.edu.ng" />
-            <Field id="pupilEstimate" label="Estimated pupils" value={form.pupilEstimate} onChange={set("pupilEstimate")} error={errors.pupilEstimate} type="number" placeholder="e.g. 320" />
-          </div>
-        )}
-
-        {steps[step] === "Contacts" && (
-          <div className="grid gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <h3 className="font-display text-base font-semibold">Owner (you)</h3>
+              <Field id="schoolAddress" label="School address" value={form.schoolAddress} onChange={set("schoolAddress")} error={errors.schoolAddress} placeholder="Street, town" />
             </div>
-            <Field id="ownerName" label="Owner full name" value={form.ownerName} onChange={set("ownerName")} error={errors.ownerName} placeholder="e.g. Mr. Tunde Bakare" />
-            <Field id="ownerEmail" label="Owner email" value={form.ownerEmail} onChange={set("ownerEmail")} error={errors.ownerEmail} type="email" placeholder="you@email.com" />
-            <Field id="ownerPhone" label="Owner phone" value={form.ownerPhone} onChange={set("ownerPhone")} error={errors.ownerPhone} placeholder="0803 ..." />
-            <Field id="ownerPassword" label="Password" value={form.ownerPassword} onChange={set("ownerPassword")} error={errors.ownerPassword} type="password" placeholder="At least 8 characters" />
-            <Field id="ownerPasswordConfirm" label="Confirm password" value={form.ownerPasswordConfirm} onChange={set("ownerPasswordConfirm")} error={errors.ownerPasswordConfirm} type="password" placeholder="Re-enter password" />
+            <div className="min-w-0">
+              <label htmlFor="schoolState" className="block text-sm font-medium text-foreground">State</label>
+              <select id="schoolState" value={form.schoolState} onChange={(e) => set("schoolState")(e.target.value)} className={fieldClass}>
+                <option value="">Select state</option>
+                {NIGERIAN_STATES.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+              {errors.schoolState ? <p className="mt-1.5 text-xs text-destructive">{errors.schoolState}</p> : null}
+            </div>
+            <Field id="schoolPhone" label="School phone" value={form.schoolPhone} onChange={set("schoolPhone")} error={errors.schoolPhone} type="tel" placeholder="0803 ..." />
+            <Field id="schoolEmail" label="School email" value={form.schoolEmail} onChange={set("schoolEmail")} error={errors.schoolEmail} type="email" placeholder="admin@school.edu.ng" />
+            <div>
+              <Field id="pupilEstimate" label="Estimated number of pupils" value={form.pupilEstimate} onChange={set("pupilEstimate")} error={errors.pupilEstimate} type="number" placeholder="e.g. 320" />
+              {Number(form.pupilEstimate) >= 1 ? (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  {tier.name} size · one-time licence {formatNaira(LICENCE_PRICE)}, then {formatNaira(tier.managementFee)}
+                  {tier.name === "Large" ? "+" : ""}/year from year 2.
+                </p>
+              ) : null}
+            </div>
+            <div className="sm:col-span-2">
+              <Field id="existingWebsite" label="Current school website (optional)" value={form.existingWebsite} onChange={set("existingWebsite")} error={errors.existingWebsite} placeholder="https://yourschool.edu.ng" />
+              <p className="mt-1.5 text-xs text-muted-foreground">If you have one, we will help move your content over once you are approved.</p>
+            </div>
           </div>
         )}
 
-        {steps[step] === "Branding" && (
+        {label === "Logo & colours" && (
           <div>
-            <h2 className="font-display text-lg font-semibold">Brand your school</h2>
+            <h2 className="font-display text-lg font-semibold">Your school&apos;s look</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Make the portal feel like your own. These are optional — sensible defaults apply if
-              you skip this step. You can change everything later in Branding settings.
+              Upload or snap your logo and we will pick your school colours from it. These colours
+              style your school&apos;s portal and public homepage. Optional, and easy to change later.
             </p>
             <div className="mt-5 grid gap-5 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <FileField
                   id="brandLogo"
-                  label="School logo (optional)"
+                  label="School logo"
                   fileData={form.brandLogo}
-                  onFile={(f) => {
-                    if (f && f.base64) {
-                      set("brandLogo")({ name: f.name, base64: f.base64, contentType: "image/png" });
-                    } else {
-                      set("brandLogo")(null);
-                    }
-                  }}
-                  hint="PNG, JPEG or WebP, max 5 MB"
+                  onFile={(f, raw) => void onLogo(f, raw)}
+                  accept="image/png,image/jpeg,image/webp"
+                  maxBytes={2 * 1024 * 1024}
+                  hint="Take a photo or choose a PNG, JPEG or WebP, max 2 MB"
                 />
+                {detected ? (
+                  <p className="mt-1.5 text-xs text-emerald">Colours detected from your logo. Adjust any of them if you like.</p>
+                ) : form.brandLogo ? (
+                  <p className="mt-1.5 text-xs text-muted-foreground">We could not find clear colours in this logo. Choose them below.</p>
+                ) : null}
               </div>
-              <ColorField id="brandPrimary" label="Primary colour" value={form.brandPrimary} onChange={set("brandPrimary")} />
+              <ColorField id="brandPrimary" label="Main colour" value={form.brandPrimary} onChange={set("brandPrimary")} />
               <ColorField id="brandAccent" label="Accent colour" value={form.brandAccent} onChange={set("brandAccent")} />
-              <ColorField id="brandSecondary" label="Secondary colour" value={form.brandSecondary} onChange={set("brandSecondary")} />
+              <ColorField id="brandSecondary" label="Second colour" value={form.brandSecondary} onChange={set("brandSecondary")} />
               <div className="sm:col-span-2">
                 <Field id="brandMotto" label="School motto (optional)" value={form.brandMotto} onChange={set("brandMotto")} placeholder="e.g. Knowledge · Integrity · Excellence" />
               </div>
               <div className="sm:col-span-2">
                 <div className="rounded-xl border border-border bg-background p-4">
-                  <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                    Live preview
-                  </p>
-                  <div
-                    className="flex items-center gap-3 rounded-lg p-4 text-white"
-                    style={{ background: form.brandPrimary }}
-                  >
+                  <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Live preview</p>
+                  <div className="flex items-center gap-3 rounded-lg p-4 text-white" style={{ background: form.brandPrimary }}>
                     {form.brandLogo ? (
-                      <img src={`data:image/png;base64,${form.brandLogo.base64}`} alt="Logo preview" className="size-9 rounded-lg object-contain" />
+                      <img src={`data:${form.brandLogo.contentType};base64,${form.brandLogo.base64}`} alt="Logo preview" className="size-9 rounded-lg bg-white/90 object-contain p-0.5" />
                     ) : (
                       <span className="grid size-9 place-items-center rounded-lg" style={{ background: form.brandAccent, color: form.brandPrimary }}>
                         <GraduationCap className="size-5" />
@@ -493,6 +582,14 @@ export function RegisterWizard() {
                       <p className="font-display text-base font-semibold">{form.schoolName || "Your School Name"}</p>
                       {form.brandMotto ? <p className="text-[11px] opacity-75">{form.brandMotto}</p> : null}
                     </div>
+                    <span className="ml-auto rounded-full px-3 py-1 text-xs font-medium" style={{ background: form.brandAccent, color: form.brandPrimary }}>
+                      Parent login
+                    </span>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    {[form.brandPrimary, form.brandSecondary, form.brandAccent].map((c, i) => (
+                      <span key={i} className="size-6 rounded-full border border-border" style={{ background: c }} />
+                    ))}
                   </div>
                 </div>
               </div>
@@ -500,15 +597,67 @@ export function RegisterWizard() {
           </div>
         )}
 
-        {steps[step] === "Verification" && (
+        {label === "School structure" && (
           <div>
-            <h2 className="font-display text-lg font-semibold">Verification documents</h2>
+            <h2 className="font-display text-lg font-semibold">How is your school set up?</h2>
+            <p className="mt-1 text-sm text-muted-foreground">This decides how your dashboard is organised.</p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {([
+                ["single", "One school", "One location, one dashboard to manage everything."],
+                ["multi", "Several campuses", "You are the head. Each campus gets its own principal and its own pupils, classes and fees."],
+              ] as const).map(([v, t, d]) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => set("structure")(v)}
+                  className={`rounded-xl border p-4 text-left transition-colors ${
+                    form.structure === v ? "border-brass bg-brass-soft/50 ring-1 ring-brass/40" : "border-border bg-background hover:border-brass/40"
+                  }`}
+                >
+                  <p className="font-medium text-foreground">{t}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{d}</p>
+                </button>
+              ))}
+            </div>
+            {form.structure === "multi" && (
+              <div className="mt-6">
+                <p className="text-sm font-medium text-foreground">Name your campuses</p>
+                <p className="mt-1 text-xs text-muted-foreground">The first one is your main campus. You can add principals to each campus after approval.</p>
+                <div className="mt-3 space-y-2">
+                  {form.campusNames.map((n, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <input
+                        value={n}
+                        onChange={(e) => setCampus(i, e.target.value)}
+                        placeholder={i === 0 ? "Main Campus" : "e.g. Ikeja Campus"}
+                        className={fieldClass + " mt-0"}
+                      />
+                      {i >= 2 ? (
+                        <button type="button" aria-label="Remove campus" onClick={() => set("campusNames")(form.campusNames.filter((_, idx) => idx !== i))} className="rounded-lg p-2 text-muted-foreground hover:bg-muted">
+                          <X className="size-4" />
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+                {form.campusNames.length < 15 ? (
+                  <button type="button" onClick={() => set("campusNames")([...form.campusNames, ""])} className="mt-3 inline-flex items-center gap-1.5 text-sm text-foreground underline underline-offset-4">
+                    <Plus className="size-4" /> Add another campus
+                  </button>
+                ) : null}
+                {errors.campuses ? <p className="mt-2 text-xs text-destructive">{errors.campuses}</p> : null}
+              </div>
+            )}
+          </div>
+        )}
+
+        {label === "Verification" && (
+          <div>
+            <h2 className="font-display text-lg font-semibold">Verify your school</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Provide either a CAC certificate or a State Ministry of Education approval.
+              Provide either a CAC certificate or a State Ministry of Education approval. Documents are stored privately and only our review team can open them.
             </p>
-            {errors.verification ? (
-              <p className="mt-3 text-xs text-destructive">{errors.verification}</p>
-            ) : null}
+            {errors.verification ? <p className="mt-3 text-xs text-destructive">{errors.verification}</p> : null}
             <div className="mt-5 grid gap-5 sm:grid-cols-2">
               <Field id="cacNumber" label="CAC registration number" value={form.cacNumber} onChange={set("cacNumber")} placeholder="RC 1234567" />
               <FileField id="cacDoc" label="CAC certificate" fileData={form.cacDoc} onFile={set("cacDoc")} hint="PDF or image, max 5 MB" />
@@ -518,19 +667,23 @@ export function RegisterWizard() {
           </div>
         )}
 
-        {steps[step] === "Review" && (
+        {label === "Review" && (
           <div>
-            <h2 className="font-display text-lg font-semibold">Review & submit</h2>
+            <h2 className="font-display text-lg font-semibold">Review &amp; submit</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Your documents will be reviewed by a Super Admin before your school is verified.
+              Our team will review your documents. You can sign in any time to see where your application stands.
             </p>
+            {errors.verification ? <p className="mt-3 text-xs text-destructive">{errors.verification}</p> : null}
             <div className="mt-5">
-              <Row label="Plan" value={form.tier} />
+              <Row label="Owner" value={`${form.ownerName} · ${form.ownerEmail}`} />
               <Row label="School" value={form.schoolName} />
+              <Row label="Type" value={form.schoolType === "primary" ? "Nursery & Primary" : form.schoolType === "secondary" ? "Secondary" : form.schoolType === "combined" ? "Combined" : ""} />
               <Row label="Address" value={`${form.schoolAddress}, ${form.schoolState}`} />
-              <Row label="Owner" value={form.ownerName} />
+              <Row label="Pupils" value={`About ${form.pupilEstimate} (${tier.name} size)`} />
+              <Row label="Structure" value={form.structure === "multi" ? `${form.campusNames.filter((n) => n.trim()).length} campuses` : "One school"} />
+              <Row label="Licence" value={`${formatNaira(LICENCE_PRICE)} one-time, paid after approval`} />
               <Row label="CAC / MOE" value={form.cacNumber || form.moeNumber || "—"} />
-              {form.cacDoc ? <Row label="CAC certificate" value={form.cacDoc.name} /> : null}
+              {form.existingWebsite ? <Row label="Current website" value={form.existingWebsite} /> : null}
             </div>
           </div>
         )}
@@ -540,9 +693,7 @@ export function RegisterWizard() {
             Back
           </Button>
           {step < steps.length - 1 ? (
-            <Button type="button" onClick={next}>
-              Continue
-            </Button>
+            <Button type="button" onClick={next}>Continue</Button>
           ) : (
             <Button type="button" onClick={submit} disabled={submitting}>
               {submitting ? "Submitting…" : "Submit registration"}

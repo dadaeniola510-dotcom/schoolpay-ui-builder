@@ -28,6 +28,8 @@ export const Route = createFileRoute("/login")({
   component: LoginPage,
 });
 
+import { getMyApplicationServer } from "@/lib/application-status.server";
+
 function LoginPage() {
   const navigate = useNavigate();
   const { signIn, resendVerification } = useAuth();
@@ -53,6 +55,14 @@ function LoginPage() {
       setError(res.error);
       if (res.needsVerification) setNeedsVerification(true);
       return;
+    }
+    // An owner whose school is not yet approved sees their application status.
+    if (res.role === "owner") {
+      const app = await getMyApplicationServer();
+      if (app.ok && app.application.schoolStatus !== "active" && app.application.schoolStatus !== "suspended") {
+        navigate({ to: "/waiting-room" });
+        return;
+      }
     }
     navigate({ to: roleDashboard(res.role) });
   }

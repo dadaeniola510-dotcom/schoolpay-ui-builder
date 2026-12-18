@@ -1,7 +1,7 @@
 /**
  * AI Study Assistant — server-side backend.
  *
- * The Dahl API key (INFERENCE_API_KEY) is read from the server environment
+ * The AI provider key (GEMINI_API_KEY, or legacy INFERENCE_API_KEY) is read from the server environment
  * ONLY and never reaches the browser. This module exposes a single
  * raw HTTP handler `handleAiChat(request)` (wired in server.ts under POST
  * /api/ai/chat) that:
@@ -21,14 +21,14 @@
 import { createClient } from "@supabase/supabase-js";
 import { searchPlatformKnowledge, type PlatformSource } from "./ai-knowledge.server";
 import { searchWeb, type WebSource } from "./ai-web-search.server";
+import { AI_NOT_CONFIGURED_MESSAGE, getAiProvider } from "./ai-provider.server";
 
 /* ------------------------------------------------------------------ */
 /* Config                                                              */
 /* ------------------------------------------------------------------ */
 
-const MODEL = process.env["AI_MODEL"] || "deepseek-ai/DeepSeek-V4-Flash-0731";
-const API_KEY = process.env["INFERENCE_API_KEY"] || "";
-const API_ENDPOINT = "https://inference.dahl.global/v1/chat/completions";
+// Provider (Gemini or legacy Dahl/DeepSeek) is resolved per request from env
+// vars in ai-provider.server.ts — GEMINI_API_KEY wins when set.
 
 const MAX_OUTPUT_TOKENS = 8192;
 const HISTORY_MESSAGES = 20; // prior turns sent as context
@@ -401,7 +401,8 @@ async function streamChatCompletion(
   onDelta: (text: string) => void,
   onRetry?: (seconds: number) => void,
 ): Promise<{ sources: { title: string; uri: string }[]; error: string | null; errorType?: "rate_limit" | "daily_quota" }> {
-  if (!API_KEY) return { sources: [], error: "AI is not configured (missing server key)." };
+  const ai = getAiProvider();
+  if (ai.name === "none") return { sources: [], error: AI_NOT_CONFIGURED_MESSAGE };
 
   // Build OpenAI-compatible messages array.
   const messages: Record<string, unknown>[] = [
@@ -418,7 +419,7 @@ async function streamChatCompletion(
   messages.push({ role: "user", content: userTurn.text });
 
   const body: Record<string, unknown> = {
-    model: MODEL,
+    model: ai.model,
     messages,
     temperature: 0.5,
     top_p: 0.95,
@@ -445,11 +446,11 @@ async function streamChatCompletion(
     }
     let resp: Response;
     try {
-      resp = await fetch(API_ENDPOINT, {
+      resp = await fetch(ai.endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${API_KEY}`,
+          Authorization: `Bearer ${ai.apiKey}`,
         },
         body: JSON.stringify(body),
       });
@@ -563,9 +564,9 @@ export async function handleAiChat(request: Request): Promise<Response> {
 
   // Fail fast with an actionable configuration error instead of sending an
   // unauthenticated request to Dahl and presenting a generic AI failure.
-  if (!API_KEY.trim()) {
+  if (getAiProvider().name === "none") {
     return new Response(
-      JSON.stringify({ error: "The AI service is not configured. Add INFERENCE_API_KEY to the server environment and redeploy." }),
+      JSON.stringify({ error: AI_NOT_CONFIGURED_MESSAGE }),
       { status: 503, headers: { "content-type": "application/json" } },
     );
   }

@@ -178,11 +178,16 @@ export default {
         const { handlePaystackWebhook } = await import("./lib/paystack.server");
         return withSecurityHeaders(await handlePaystackWebhook(request));
       }
-      // AI Study Assistant — streaming chat (DeepSeek V4 Flash via Dahl).
+      // AI Study Assistant — streaming chat (Gemini, or legacy DeepSeek via Dahl).
       // The API key stays server-side; only text deltas reach the browser.
       if (url.pathname === "/api/ai/chat" && request.method === "POST") {
         const { handleAiChat } = await import("./lib/ai-assistant.server");
         return withSecurityHeaders(await handleAiChat(request));
+      }
+      // Staff AI Assistant (Principal / Owner / Teacher) — streaming chat.
+      if (url.pathname === "/api/ai/staff-chat" && request.method === "POST") {
+        const { handleStaffAiChat } = await import("./lib/staff-ai.server");
+        return withSecurityHeaders(await handleStaffAiChat(request));
       }
       // Resend inbound email webhook — receives email.received events.
       if (url.pathname === "/api/webhooks/resend/inbound" && request.method === "POST") {
