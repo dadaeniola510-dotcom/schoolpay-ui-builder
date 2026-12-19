@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   Users,
@@ -20,6 +20,8 @@ import {
   MessageCircle,
   School,
   Sparkles,
+  Network,
+  ArrowLeftRight,
 } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
@@ -68,12 +70,17 @@ function PrincipalLayout() {
   // Fee management items are hidden unless the owner has enabled principal_fee_access
   const feeAccessEnabled = (school as any)?.principal_fee_access ?? false;
   const feeRoutes = ["/principal/fee-structures", "/principal/fee-overrides", "/principal/finance-staff"];
-  const visibleNav = feeAccessEnabled ? nav : nav.filter((item) => !feeRoutes.includes(item.to));
+  const baseNav = feeAccessEnabled ? nav : nav.filter((item) => !feeRoutes.includes(item.to));
+  // A principal with no campus in a multi-campus school is the School Manager.
+  const isManager = (school as any)?.multi_campus_enabled === true && !session?.campusId;
+  const visibleNav = isManager
+    ? [{ label: "Campuses Overview", to: "/principal/campuses-overview", icon: Network }, ...baseNav]
+    : baseNav;
 
   return (
     <RoleGuard allowed={["principal"]} loginPath="/login">
       <DashboardShell
-        roleLabel="Principal"
+        roleLabel={isManager ? "School Manager" : "Principal"}
         nav={visibleNav}
         footer={
           <div className="space-y-3">
@@ -84,6 +91,14 @@ function PrincipalLayout() {
                 <div className="text-[11px] text-navy-foreground/60">{school?.name ?? "School"}</div>
               </div>
             </div>
+            {session?.alsoPrincipal ? (
+              <Link
+                to="/dashboard/owner"
+                className="flex items-center gap-2 rounded-lg border border-sidebar-border/60 px-3 py-2 text-sm font-medium text-navy-foreground hover:bg-sidebar-accent/60"
+              >
+                <ArrowLeftRight className="size-4" /> Switch to Owner view
+              </Link>
+            ) : null}
             <LogoutButton
               redirectPath="/login"
               className="justify-start rounded-lg border border-sidebar-border/60 bg-sidebar-accent/30 px-3 font-medium text-navy-foreground hover:bg-sidebar-accent/60"

@@ -1053,3 +1053,8 @@ WHERE NOT EXISTS (SELECT 1 FROM public.school_applications a WHERE a.school_id =
 
 -- Private bucket for verification documents.
 UPDATE storage.buckets SET public = false WHERE id = 'school-documents';
+
+-- 0035_owner_is_principal.sql
+-- 0035: remember at sign-up that the owner also acts as principal.
+ALTER TABLE public.school_applications
+  ADD COLUMN IF NOT EXISTS owner_is_principal boolean NOT NULL DEFAULT false;

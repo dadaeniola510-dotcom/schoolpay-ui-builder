@@ -44,6 +44,7 @@ type FormState = {
   brandLogo: FileData;
   // Structure
   structure: "single" | "multi";
+  ownerIsPrincipal: boolean;
   campusNames: string[];
   // Verification
   cacNumber: string;
@@ -73,6 +74,7 @@ const initialState: FormState = {
   brandMotto: "",
   brandLogo: null,
   structure: "single",
+  ownerIsPrincipal: false,
   campusNames: ["Main Campus", ""],
   cacNumber: "",
   cacDoc: null,
@@ -377,6 +379,7 @@ export function RegisterWizard() {
         existingWebsiteUrl: form.existingWebsite.trim() || undefined,
         pupilEstimate: Number(form.pupilEstimate) || 0,
         structure: form.structure,
+        ownerIsPrincipal: form.structure === "single" && form.ownerIsPrincipal,
         campusNames: form.structure === "multi" ? campusNames : undefined,
         cacNumber: form.cacNumber.trim(),
         moeNumber: form.moeNumber.trim(),
@@ -603,8 +606,8 @@ export function RegisterWizard() {
             <p className="mt-1 text-sm text-muted-foreground">This decides how your dashboard is organised.</p>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {([
-                ["single", "One school", "One location, one dashboard to manage everything."],
-                ["multi", "Several campuses", "You are the head. Each campus gets its own principal and its own pupils, classes and fees."],
+                ["single", "One school", "One location. You oversee it, a principal runs it day to day, with finance staff and teachers."],
+                ["multi", "Several campuses", "Each campus has its own principal. An optional School Manager can oversee all the principals for you."],
               ] as const).map(([v, t, d]) => (
                 <button
                   key={v}
@@ -619,10 +622,32 @@ export function RegisterWizard() {
                 </button>
               ))}
             </div>
+            {form.structure === "single" && (
+              <div className="mt-6 rounded-xl border border-border bg-background p-4">
+                <label className="flex items-start gap-2.5 text-sm text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={form.ownerIsPrincipal}
+                    onChange={(e) => set("ownerIsPrincipal")(e.target.checked)}
+                    className="mt-0.5 size-4 shrink-0 accent-[var(--brass-gold)]"
+                  />
+                  <span>
+                    <span className="font-medium">I am also the principal.</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">
+                      You will use one login with both owner and principal tools. If someone else is the principal,
+                      leave this off and invite them from your dashboard. They will set their own password.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            )}
             {form.structure === "multi" && (
               <div className="mt-6">
                 <p className="text-sm font-medium text-foreground">Name your campuses</p>
-                <p className="mt-1 text-xs text-muted-foreground">The first one is your main campus. You can add principals to each campus after approval.</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  The first one is your main campus. After approval, add a principal for each campus from your dashboard
+                  (they set their own password). You can also invite a School Manager, or be the manager yourself.
+                </p>
                 <div className="mt-3 space-y-2">
                   {form.campusNames.map((n, i) => (
                     <div key={i} className="flex items-center gap-2">
@@ -680,7 +705,7 @@ export function RegisterWizard() {
               <Row label="Type" value={form.schoolType === "primary" ? "Nursery & Primary" : form.schoolType === "secondary" ? "Secondary" : form.schoolType === "combined" ? "Combined" : ""} />
               <Row label="Address" value={`${form.schoolAddress}, ${form.schoolState}`} />
               <Row label="Pupils" value={`About ${form.pupilEstimate} (${tier.name} size)`} />
-              <Row label="Structure" value={form.structure === "multi" ? `${form.campusNames.filter((n) => n.trim()).length} campuses` : "One school"} />
+              <Row label="Structure" value={form.structure === "multi" ? `${form.campusNames.filter((n) => n.trim()).length} campuses` : form.ownerIsPrincipal ? "One school · you are also the principal" : "One school"} />
               <Row label="Licence" value={`${formatNaira(LICENCE_PRICE)} one-time, paid after approval`} />
               <Row label="CAC / MOE" value={form.cacNumber || form.moeNumber || "—"} />
               {form.existingWebsite ? <Row label="Current website" value={form.existingWebsite} /> : null}

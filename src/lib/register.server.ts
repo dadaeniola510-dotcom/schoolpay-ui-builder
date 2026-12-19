@@ -47,6 +47,8 @@ export type RegisterSchoolInput = {
   ownerPhone: string;
   ownerPassword: string;
   termsAccepted: boolean;
+  /** Single-school owners who will also act as the principal. */
+  ownerIsPrincipal?: boolean;
   // Branding
   brandingPrimaryColor?: string;
   brandingSecondaryColor?: string;
@@ -233,6 +235,14 @@ export const registerSchoolServer = createServerFn({ method: "POST" })
       return { ok: false, error: "Could not finish creating your account. Please try again." };
     }
 
+    // Owner also acts as principal (single school): a second, school-wide role row.
+    if (data.ownerIsPrincipal === true) {
+      const { error: prErr } = await sb
+        .from("user_roles")
+        .insert({ user_id: userId, role: "principal", school_id: school.id, campus_id: null });
+      if (prErr) console.error("[register] owner-as-principal insert failed:", prErr.message);
+    }
+
     // 4. Verification documents (private bucket; we keep paths only)
     const docPrefix = school.id;
     const docType = (t?: string) => (t && DOC_TYPES.includes(t) ? t : "application/octet-stream");
@@ -270,6 +280,7 @@ export const registerSchoolServer = createServerFn({ method: "POST" })
       cac_document_path: cacPath,
       moe_number: data.moeNumber?.trim() || null,
       moe_document_path: moePath,
+      owner_is_principal: data.ownerIsPrincipal === true,
       terms_accepted_at: new Date().toISOString(),
       review_status: "submitted",
     });

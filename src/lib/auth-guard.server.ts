@@ -126,7 +126,13 @@ export async function requireAuth(): Promise<AuthResult> {
     return { ok: false, error: "Failed to fetch user role." };
   }
 
-  const roleRow = (roleRows ?? []).find((r: any) => r.school_id) ?? (roleRows ?? [])[0];
+  // A person can hold more than one role (e.g. an owner who is also the
+  // principal). Resolve deterministically: school-linked rows first, then the
+  // highest-authority role. Owner rows are school-wide, so they win.
+  const rank = (r: any) => ["owner", "super_admin", "admin", "principal", "finance", "teacher"].indexOf(r.role) + 1 || 99;
+  const linked = (roleRows ?? []).filter((r: any) => r.school_id);
+  const pool = linked.length ? linked : (roleRows ?? []);
+  const roleRow = [...pool].sort((a: any, b: any) => rank(a) - rank(b))[0];
 
   if (!roleRow) {
     return { ok: false, error: "No role assigned to this account." };
