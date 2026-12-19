@@ -228,7 +228,7 @@ export function SchoolStructureLeadership() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="rounded-full bg-navy-5 p-2.5">
-              <Network className="size-4 text-navy-foreground/70" />
+              <Network className="size-4 text-muted-foreground" />
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-2">
@@ -391,7 +391,7 @@ function CampusColumn({
     <div className="rounded-xl border border-hairline bg-secondary/20 p-4">
       {/* Campus header */}
       <div className="mb-3 flex items-center gap-2 border-b border-hairline pb-3">
-        <Building2 className="size-4 text-navy-foreground/60" />
+        <Building2 className="size-4 text-muted-foreground" />
         <span className="text-sm font-semibold">{campusName}</span>
       </div>
 
@@ -483,7 +483,7 @@ function RoleCard({
 
   const iconClasses = {
     gold: "bg-brass-gold/15 text-brass-gold-dark",
-    navy: "bg-navy-5 text-navy-foreground/70",
+    navy: "bg-navy-5 text-muted-foreground",
     slate: "bg-secondary text-muted-foreground",
   };
 

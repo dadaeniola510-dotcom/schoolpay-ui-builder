@@ -167,7 +167,7 @@ function OwnerStaff() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search name or email…"
-              className="w-56"
+              className="w-full sm:w-56"
             />
           }
         >
@@ -186,7 +186,21 @@ function OwnerStaff() {
               </button>
             ))}
           </div>
-          <div className="-mx-5 overflow-x-auto">
+          <div className="space-y-2 md:hidden">
+            {filtered.map((s) => (
+              <div key={s.userId} className="rounded-xl border border-hairline bg-background p-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{s.fullName ? titleCaseName(s.fullName) : "—"}</p>
+                    <p className="truncate text-xs text-muted-foreground">{s.email ?? "—"}</p>
+                  </div>
+                  <Pill tone="emerald">{ROLE_LABEL[s.role] ?? s.role}</Pill>
+                </div>
+              </div>
+            ))}
+            {filtered.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">No staff match your search.</p> : null}
+          </div>
+          <div className="-mx-5 hidden overflow-x-auto md:block">
             <Table>
               <TableHeader>
                 <TableRow className="border-hairline">

@@ -49,6 +49,7 @@ import {
   useSchoolSubscription,
 } from "@/lib/supabase-data";
 import { Switch } from "@/components/ui/switch";
+import { SetupChecklist } from "@/components/owner/SetupChecklist";
 import { CampusSwitcher, filterByCampus, type CampusSelection } from "@/components/owner/CampusSwitcher";
 
 export const Route = createFileRoute("/dashboard/owner/")({
@@ -215,6 +216,14 @@ function OwnerIndex() {
         }
       />
 
+      {!loading && staff ? (
+        <SetupChecklist
+          staff={staff}
+          multiCampus={(campuses?.length ?? 0) >= 2}
+          campusesWithoutPrincipal={(campuses ?? []).filter((c) => !staff.some((m) => m.role === "principal" && (m.campusId === c.id || !m.campusId))).length}
+        />
+      ) : null}
+
       {loading ? (
         <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> Loading your school's data…
@@ -365,18 +374,18 @@ function OwnerIndex() {
                     >
                       <div className="flex items-center gap-3">
                         <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy-5">
-                          <Building2 className="size-5 text-navy-foreground/60" />
+                          <Building2 className="size-5 text-muted-foreground" />
                         </div>
                         <div>
-                          <p className="font-medium text-navy-foreground">{cp.campusName}</p>
+                          <p className="font-medium text-foreground">{cp.campusName}</p>
                           {cp.principalName ? (
-                            <p className="flex items-center gap-1.5 text-xs text-navy-foreground/55">
+                            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                               <Mail className="size-3" />
                               {titleCaseName(cp.principalName)} · {cp.principalEmail ?? "—"}
                               {cp.principalPhone ? ` · ${cp.principalPhone}` : ""}
                             </p>
                           ) : (
-                            <p className="text-xs text-navy-foreground/40">No principal assigned</p>
+                            <p className="text-xs text-muted-foreground">No principal assigned</p>
                           )}
                         </div>
                       </div>
@@ -407,7 +416,7 @@ function OwnerIndex() {
               <div className="flex flex-wrap items-center gap-4">
                 <div className="flex items-center gap-3">
                   <span className="rounded-full bg-navy p-2.5">
-                    <Building2 className="size-4 text-navy-foreground" />
+                    <Building2 className="size-4 text-foreground" />
                   </span>
                   <div>
                     <p className="text-sm font-medium">

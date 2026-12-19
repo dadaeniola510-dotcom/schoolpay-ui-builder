@@ -31,7 +31,7 @@ export function CampusSwitcher({
       <select
         value={selected}
         onChange={(e) => onSelect(e.target.value as CampusSelection)}
-        className="appearance-none rounded-lg border border-navy-15 bg-parchment pl-10 pr-9 py-2 text-sm font-medium text-navy-foreground shadow-sm transition hover:border-navy-25 focus:outline-none focus:ring-2 focus:ring-brass-gold/40"
+        className="appearance-none rounded-lg border border-navy-15 bg-parchment pl-10 pr-9 py-2 text-sm font-medium text-foreground shadow-sm transition hover:border-navy-25 focus:outline-none focus:ring-2 focus:ring-brass-gold/40"
       >
         <option value="all">All Campuses</option>
         {campuses.map((c) => (
@@ -40,8 +40,8 @@ export function CampusSwitcher({
           </option>
         ))}
       </select>
-      <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-foreground/50" />
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-navy-foreground/50" />
+      <Building2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
     </div>
   );
 }
