@@ -1,5 +1,5 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { LayoutDashboard, Users, FileBarChart, Building2, School, ClipboardCheck, Palette, Settings } from "lucide-react";
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { LayoutDashboard, Users, FileBarChart, Building2, School, ClipboardCheck, Palette, Settings, Network, ArrowLeftRight } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
@@ -34,11 +34,14 @@ function OwnerLayout() {
   if (mySchool && (mySchool.status === "pending" || mySchool.status === "rejected")) {
     return <Navigate to="/waiting-room" />;
   }
+  const ownerNav = (school as any)?.multi_campus_enabled === true
+    ? [...nav.slice(0, 1), { label: "Campuses Overview", to: "/dashboard/owner/campuses-overview", icon: Network }, ...nav.slice(1)]
+    : nav;
   return (
     <RoleGuard allowed={["owner"]} loginPath="/login">
       <DashboardShell
-        roleLabel="School Owner"
-        nav={nav}
+        roleLabel={session?.alsoPrincipal ? ((school as any)?.multi_campus_enabled ? "Owner & School Manager" : "Owner & Principal") : "School Owner"}
+        nav={ownerNav}
         footer={
           <div className="space-y-3">
             <div className="flex items-center gap-2.5">
@@ -48,6 +51,14 @@ function OwnerLayout() {
                 <p className="truncate text-xs text-navy-foreground/65">{school?.name ?? "School"}</p>
               </div>
             </div>
+            {session?.alsoPrincipal ? (
+              <Link
+                to="/principal"
+                className="flex items-center gap-2 rounded-lg border border-sidebar-border/60 px-3 py-2 text-sm font-medium text-navy-foreground hover:bg-sidebar-accent/60"
+              >
+                <ArrowLeftRight className="size-4" /> Switch to {(school as any)?.multi_campus_enabled ? "School Manager" : "Principal"} view
+              </Link>
+            ) : null}
             <LogoutButton
               redirectPath="/login"
               className="text-navy-foreground/70 hover:bg-sidebar-accent/60 hover:text-navy-foreground"

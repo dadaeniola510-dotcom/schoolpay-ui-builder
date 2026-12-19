@@ -33,6 +33,8 @@ export type AuthSession = {
   schoolId: string | null;
   campusId: string | null;
   userId: string;
+  /** True for an owner who also holds a (school-wide) principal role. */
+  alsoPrincipal?: boolean;
 } | null;
 
 type AuthResult =
@@ -102,7 +104,13 @@ async function resolveSession(
 
   const roleRows = roleRes.data ?? [];
   // Prefer a row with a non-null school_id; fall back to the first row.
-  const roleRow: any = roleRows.find((r: any) => r.school_id) ?? roleRows[0];
+  // Several roles are possible (an owner can also be the principal). Prefer
+  // school-linked rows, then the highest-authority role.
+  const rank = (r: any) => ["owner", "super_admin", "admin", "principal", "finance", "teacher"].indexOf(r.role) + 1 || 99;
+  const linkedRows = roleRows.filter((r: any) => r.school_id);
+  const roleRow: any = [...(linkedRows.length ? linkedRows : roleRows)].sort((a: any, b: any) => rank(a) - rank(b))[0];
+  const alsoPrincipal =
+    roleRow?.role === "owner" && roleRows.some((r: any) => r.role === "principal" && r.school_id === roleRow.school_id);
   const profileRow = profileRes.data?.[0];
 
   // Final fallback: user_metadata.school_id (set during invite). The DB
@@ -117,6 +125,7 @@ async function resolveSession(
     schoolId: roleRow?.school_id ?? profileRow?.school_id ?? metaSchoolId ?? null,
     campusId: roleRow?.campus_id ?? null,
     userId,
+    alsoPrincipal,
   };
 }
 
