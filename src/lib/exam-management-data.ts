@@ -24,6 +24,9 @@ export type ExamRow = {
   subject_id: string | null;
   created_by: string;
   created_at: string;
+  submitted_at?: string | null;
+  approved_at?: string | null;
+  approval_note?: string | null;
 };
 
 export type ExamQuestionWithOptions = {

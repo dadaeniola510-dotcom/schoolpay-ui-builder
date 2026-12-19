@@ -20,6 +20,8 @@ import {
   publishResultsServer,
   assignExamServer,
   setExamStatusServer,
+  submitExamForApprovalServer,
+  reviewExamServer,
   addQuestionServer,
   deleteQuestionServer,
   getExamQuestionsStaffServer,
@@ -36,6 +38,7 @@ export const Route = createFileRoute("/teacher/exams")({
 
 const STATUS_COLORS: Record<string, string> = {
   draft: "bg-slate-100 text-slate-600",
+  pending_approval: "bg-violet-50 text-violet-700",
   scheduled: "bg-blue-50 text-blue-700",
   active: "bg-emerald-50 text-emerald-700",
   closed: "bg-amber-50 text-amber-700",
@@ -56,6 +59,7 @@ export function ExamManagement() {
   const campusList = campuses ?? [];
   const isCampusRestricted = !!session?.campusId;
 
+  const pendingCount = (exams ?? []).filter((e) => e.status === "pending_approval").length;
   const filtered = (exams ?? [])
     .filter((e) => tab === "all" || e.status === tab)
     .filter((e) => {
@@ -82,7 +86,7 @@ export function ExamManagement() {
       {/* Tabs + Campus filter */}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
         <div className="flex gap-1 overflow-x-auto">
-          {["all", "draft", "scheduled", "active", "closed"].map((t) => (
+          {["all", ...(canPublish ? ["pending_approval"] : []), "draft", "scheduled", "active", "closed"].map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -91,7 +95,7 @@ export function ExamManagement() {
                 tab === t ? "border-brass-gold text-brass-gold" : "border-transparent text-slate-400 hover:text-slate-600",
               )}
             >
-              {t}
+              {t === "pending_approval" ? `Needs approval${pendingCount ? ` (${pendingCount})` : ""}` : t}
             </button>
           ))}
         </div>
@@ -131,9 +135,12 @@ export function ExamManagement() {
                   <div className="flex items-center gap-2">
                     <h3 className="font-serif text-lg text-ink-navy">{exam.title}</h3>
                     <span className={cn("rounded-md px-2 py-0.5 text-xs font-medium capitalize", STATUS_COLORS[exam.status] ?? "bg-slate-100")}>
-                      {exam.status}
+                      {exam.status === "pending_approval" ? "Awaiting approval" : exam.status === "draft" && exam.approved_at ? "Approved" : exam.status}
                     </span>
                   </div>
+                  {exam.approval_note && exam.status === "draft" && !exam.approved_at ? (
+                    <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800">Returned: {exam.approval_note}</p>
+                  ) : null}
                   <div className="flex flex-wrap gap-4 text-xs text-slate-500">
                     <span className="flex items-center gap-1"><Clock className="size-3.5" /> {exam.duration_minutes} min</span>
                     <span className="flex items-center gap-1"><FileQuestion className="size-3.5" /> {exam.total_questions} Q</span>
@@ -153,7 +160,57 @@ export function ExamManagement() {
                   >
                     <Eye className="mr-1 inline size-3.5" /> View
                   </button>
-                  {(exam.status === "draft" || exam.status === "scheduled") && (
+                  {exam.status === "draft" && !exam.approved_at && (
+                    <>
+                      {canPublish && (
+                        <button
+                          onClick={async () => {
+                            const res = await reviewExamServer({ data: { examId: exam.id, decision: "approve" } });
+                            if (res.ok) { toast.success("Exam approved"); reload(); } else toast.error(res.error);
+                          }}
+                          className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-violet-700"
+                        >
+                          Approve{exam.created_by === session?.userId ? " my exam" : ""}
+                        </button>
+                      )}
+                      {!canPublish && (
+                        <button
+                          onClick={async () => {
+                            const res = await submitExamForApprovalServer({ data: { examId: exam.id } });
+                            if (res.ok) { toast.success("Sent to the principal for approval"); reload(); } else toast.error(res.error);
+                          }}
+                          className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-violet-700"
+                        >
+                          <Send className="mr-1 inline size-3.5" /> Send for approval
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {exam.status === "pending_approval" && canPublish && (
+                    <>
+                      <button
+                        onClick={async () => {
+                          const res = await reviewExamServer({ data: { examId: exam.id, decision: "approve" } });
+                          if (res.ok) { toast.success("Exam approved"); reload(); } else toast.error(res.error);
+                        }}
+                        className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-violet-700"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        onClick={async () => {
+                          const note = prompt("What should the teacher change?");
+                          if (!note) return;
+                          const res = await reviewExamServer({ data: { examId: exam.id, decision: "return", note } });
+                          if (res.ok) { toast.success("Returned to the teacher"); reload(); } else toast.error(res.error);
+                        }}
+                        className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
+                      >
+                        Return
+                      </button>
+                    </>
+                  )}
+                  {((exam.status === "draft" && exam.approved_at) || exam.status === "scheduled") && (
                     <button
                       onClick={async () => {
                         const res = await setExamStatusServer({ data: { examId: exam.id, status: "active" } });
