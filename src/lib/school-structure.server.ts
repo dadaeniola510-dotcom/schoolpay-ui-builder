@@ -10,6 +10,7 @@
  * of this flag. Toggling it OFF does not delete, merge, move, or reassign
  * campus data.
  */
+import { seedDefaultClasses } from "./classes.server";
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
@@ -118,6 +119,9 @@ export const setSchoolTypeServer = createServerFn({ method: "POST" })
       }
       return { ok: false, error: msg };
     }
+
+    // Add any classes this type needs that are missing. Never removes anything.
+    await seedDefaultClasses(data.schoolId);
 
     return { ok: true };
   });

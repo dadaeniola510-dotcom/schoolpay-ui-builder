@@ -19,7 +19,6 @@ const nav: NavItem[] = [
   { label: "Classes", to: "/dashboard/owner/classes", icon: School },
   { label: "Branding", to: "/dashboard/owner/branding", icon: Palette },
   { label: "Reports", to: "/dashboard/owner/reports", icon: FileBarChart },
-  { label: "Exams", to: "/dashboard/owner/exams", icon: ClipboardCheck },
   { label: "Account Settings", to: "/dashboard/owner/settings", icon: Settings },
 ];
 

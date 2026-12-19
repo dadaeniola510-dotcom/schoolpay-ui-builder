@@ -94,6 +94,24 @@ async function resolvePupil(sb: ReturnType<typeof svcClient>, userId: string) {
 /**
  * Check if the school's subscription is active (not suspended).
  */
+/**
+ * Owners do not manage exams. An owner who is ALSO the principal (a second,
+ * school-wide principal role on the same account) acts as a principal here;
+ * a plain owner keeps the "owner" role and is refused by the role checks.
+ */
+async function examActor(user: AuthUser): Promise<AuthUser> {
+  if (user.role !== "owner" || !user.schoolId) return user;
+  const { data } = await svcClient()
+    .from("user_roles")
+    .select("id")
+    .eq("user_id", user.userId)
+    .eq("school_id", user.schoolId)
+    .eq("role", "principal")
+    .is("campus_id", null)
+    .limit(1);
+  return (data?.length ?? 0) > 0 ? { ...user, role: "principal" } : user;
+}
+
 async function isSchoolActive(sb: ReturnType<typeof svcClient>, schoolId: string): Promise<boolean> {
   const { data } = await sb
     .from("subscriptions")
@@ -114,7 +132,7 @@ export const startExamServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<StartExamResult> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
     if (user.role !== "student") {
       return { ok: false, error: "Only students can start exams." };
@@ -251,7 +269,7 @@ export const saveAnswerServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<SaveAnswerResult> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
     if (user.role !== "student") {
       return { ok: false, error: "Only students can save answers." };
@@ -331,7 +349,7 @@ export const submitExamServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<SubmitExamResult> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
     if (user.role !== "student") {
       return { ok: false, error: "Only students can submit exams." };
@@ -513,7 +531,7 @@ export const getExamForStudentServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true; payload: StudentExamPayload } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
     if (user.role !== "student") {
       return { ok: false, error: "Only students can access this." };
@@ -599,7 +617,7 @@ export const getExamForStudentServer = createServerFn({ method: "POST" })
   });
 
 // ============================================================================
-// PUBLISH RESULTS (owner/principal only)
+// PUBLISH RESULTS (principal only)
 // ============================================================================
 
 export const publishResultsServer = createServerFn({ method: "POST" })
@@ -607,9 +625,9 @@ export const publishResultsServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
-    if (!["owner", "principal", "super_admin", "admin"].includes(user.role)) {
+    if (!["principal", "super_admin", "admin"].includes(user.role)) {
       return { ok: false, error: "Not authorized to publish results." };
     }
 
@@ -666,9 +684,9 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
-    if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+    if (!["principal", "teacher", "super_admin", "admin"].includes(user.role)) {
       return { ok: false, error: "Not authorized to change exam status." };
     }
     if (!["draft", "scheduled", "active", "closed"].includes(data.status)) {
@@ -739,7 +757,7 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
   });
 
 // ============================================================================
-// CREATE EXAM (owner/principal/teacher)
+// CREATE EXAM (principal/teacher)
 // ============================================================================
 
 export const createExamServer = createServerFn({ method: "POST" })
@@ -766,9 +784,9 @@ export const createExamServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true; examId: string } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
-    if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+    if (!["principal", "teacher", "super_admin", "admin"].includes(user.role)) {
       return { ok: false, error: "Not authorized to create exams." };
     }
 
@@ -869,7 +887,7 @@ async function loadManageableExam(
   | { ok: true; exam: { id: string; school_id: string; campus_id: string | null; status: string; created_by: string | null } }
   | { ok: false; error: string }
 > {
-  if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+  if (!["principal", "teacher", "super_admin", "admin"].includes(user.role)) {
     return { ok: false, error: "Not authorized." };
   }
   const { data: exam } = await sb
@@ -1081,9 +1099,9 @@ export const assignExamServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true; count: number } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
-    if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+    if (!["principal", "teacher", "super_admin", "admin"].includes(user.role)) {
       return { ok: false, error: "Not authorized." };
     }
 

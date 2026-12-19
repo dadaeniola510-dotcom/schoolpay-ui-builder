@@ -149,7 +149,10 @@ export function SchoolStructureLeadership() {
         )}
 
         <div className="space-y-3">
-          <Label className="text-sm font-medium">School type</Label>
+          <Label className="text-sm font-medium">What does your school teach?</Label>
+          <p className="text-xs text-muted-foreground">
+            This sets up the right classes for you. Saving adds any classes that are missing and never removes or changes the ones you already have.
+          </p>
           <RadioGroup
             value={schoolType ?? ""}
             onValueChange={(v) => setSchoolType(v as SchoolType)}
@@ -157,18 +160,18 @@ export function SchoolStructureLeadership() {
           >
             <SchoolTypeOption
               value="primary"
-              label="Primary School"
-              description="Owner, optional School Manager, Head Teacher / Headmaster"
+              label="Nursery & Primary"
+              description="Classes: Creche to Primary 6. Led by a Head Teacher."
             />
             <SchoolTypeOption
               value="secondary"
-              label="Secondary School"
-              description="Owner, optional School Manager, Principal"
+              label="Secondary"
+              description="Classes: JSS 1 to SS 3. Led by a Principal."
             />
             <SchoolTypeOption
               value="combined"
-              label="Combined (Primary + Secondary)"
-              description="Owner, optional School Manager, Head Teacher, Principal"
+              label="Nursery, Primary & Secondary"
+              description="Classes: Creche to SS 3. A Head Teacher for the primary section and a Principal for the secondary section."
             />
           </RadioGroup>
 
@@ -210,11 +213,8 @@ export function SchoolStructureLeadership() {
           <div className="flex items-start gap-2.5">
             <Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <p className="text-xs leading-relaxed text-muted-foreground">
-              This diagram represents the <strong>intended operational structure</strong>,
-              not a replacement for authorization rules. The School Manager is optional and
-              does not automatically gain database permissions or override the Owner.
-              Role-based access control (RLS) and server-side authorization enforce the
-              actual security boundaries regardless of this diagram.
+              This shows who is normally in charge of what, so everyone knows where to go.
+              It is a guide only. What each person can see and do is set by their role.
             </p>
           </div>
         </div>

@@ -11,7 +11,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
-import { DEFAULT_CLASSES } from "./default-classes";
+import { requireAuth } from "./auth-guard.server";
+import { defaultClassesFor } from "./default-classes";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -41,7 +42,8 @@ export async function seedDefaultClasses(schoolId: string): Promise<SeedClassesR
   if (fetchError) return { ok: false, error: fetchError.message };
 
   const existingNames = new Set((existing ?? []).map((r: { name: string }) => r.name));
-  const toInsert = DEFAULT_CLASSES.filter((c) => !existingNames.has(c.name));
+  const { data: schoolRow } = await sb.from("schools").select("school_type").eq("id", schoolId).maybeSingle();
+  const toInsert = defaultClassesFor((schoolRow as any)?.school_type).filter((c) => !existingNames.has(c.name));
 
   if (toInsert.length === 0) return { ok: true, inserted: 0 };
 
@@ -74,5 +76,10 @@ export async function seedDefaultClasses(schoolId: string): Promise<SeedClassesR
 export const seedDefaultClassesServer = createServerFn({ method: "POST" })
   .validator((input: { schoolId: string }) => input)
   .handler(async ({ data }): Promise<SeedClassesResult> => {
+    // Only the school's own staff (or a platform admin) may seed its classes.
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const platform = ["super_admin", "admin"].includes(auth.user.role);
+    if (!platform && auth.user.schoolId !== data.schoolId) return { ok: false, error: "You do not have access to this school." };
     return seedDefaultClasses(data.schoolId);
   });
