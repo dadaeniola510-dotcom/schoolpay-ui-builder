@@ -260,6 +260,17 @@ export async function requireTeacher(
   }
 
   if (auth.user.role !== "teacher") {
+    // A principal who also teaches has a second (teacher) role row.
+    if (auth.user.role === "principal" || auth.user.role === "owner") {
+      const { data: tr } = await svcClient()
+        .from("user_roles")
+        .select("id")
+        .eq("user_id", auth.user.userId)
+        .eq("school_id", schoolId)
+        .eq("role", "teacher")
+        .limit(1);
+      if ((tr?.length ?? 0) > 0) return { ok: true, user: { ...auth.user, role: "teacher" } };
+    }
     return { ok: false, error: "Only teachers can perform this action." };
   }
 

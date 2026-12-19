@@ -99,6 +99,14 @@ function PrincipalLayout() {
                 <ArrowLeftRight className="size-4" /> Switch to Owner view
               </Link>
             ) : null}
+            {session?.alsoTeacher ? (
+              <Link
+                to="/teacher"
+                className="flex items-center gap-2 rounded-lg border border-sidebar-border/60 px-3 py-2 text-sm font-medium text-navy-foreground hover:bg-sidebar-accent/60"
+              >
+                <ArrowLeftRight className="size-4" /> Switch to Teacher view
+              </Link>
+            ) : null}
             <LogoutButton
               redirectPath="/login"
               className="justify-start rounded-lg border border-sidebar-border/60 bg-sidebar-accent/30 px-3 font-medium text-navy-foreground hover:bg-sidebar-accent/60"

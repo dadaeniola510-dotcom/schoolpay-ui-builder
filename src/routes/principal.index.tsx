@@ -10,6 +10,7 @@ import {
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { StatCard, SectionCard, Money } from "@/components/dashboard/primitives";
 import { useAuth } from "@/lib/auth-context";
+import { IAlsoTeach } from "@/components/principal/IAlsoTeach";
 import {
   useSchool,
   useSchoolPupils,
@@ -73,6 +74,7 @@ function PrincipalOverview() {
         title={`Welcome back, ${session?.name ?? ""}`}
         description={`${school?.name ?? "School"} — school-wide snapshot for this term.`}
       />
+      <div className="mb-6"><IAlsoTeach /></div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard className="stagger-1" label="Pupils enrolled" value={pupilList.length} />
         <StatCard className="stagger-2" label="Active teachers" value={teacherList.length} />

@@ -94,6 +94,53 @@ export const setOwnerAlsoPrincipalServer = createServerFn({ method: "POST" })
     return { ok: true, enabled: data.enabled };
   });
 
+/* ---------------------- principal also teaches ---------------------- */
+
+async function principalContext() {
+  const auth = await requireAuth();
+  if (!auth.ok) return { ok: false as const, error: auth.error };
+  const u = auth.user;
+  const sb = svcClient();
+  if (!u.schoolId) return { ok: false as const, error: "No school on this account." };
+  let campusId = u.campusId;
+  let isPrincipal = u.role === "principal";
+  if (u.role === "owner") {
+    const { data: pr } = await sb.from("user_roles").select("campus_id").eq("user_id", u.userId).eq("school_id", u.schoolId).eq("role", "principal");
+    isPrincipal = (pr?.length ?? 0) > 0;
+    campusId = pr?.[0]?.campus_id ?? null;
+  }
+  if (!isPrincipal) return { ok: false as const, error: "Only a principal can do this." };
+  return { ok: true as const, user: u, sb, schoolId: u.schoolId, campusId };
+}
+
+export const getPrincipalTeachingServer = createServerFn({ method: "GET" }).handler(
+  async (): Promise<Result<{ enabled: boolean }>> => {
+    const c = await principalContext();
+    if (!c.ok) return c;
+    const { data } = await c.sb.from("user_roles").select("id").eq("user_id", c.user.userId).eq("school_id", c.schoolId).eq("role", "teacher");
+    return { ok: true, enabled: (data?.length ?? 0) > 0 };
+  },
+);
+
+export const setPrincipalAlsoTeachesServer = createServerFn({ method: "POST" })
+  .validator((input: { enabled: boolean }) => input)
+  .handler(async ({ data }): Promise<Result<{ enabled: boolean }>> => {
+    const c = await principalContext();
+    if (!c.ok) return c;
+    const { sb, user, schoolId } = c;
+    const { data: existing } = await sb.from("user_roles").select("id").eq("user_id", user.userId).eq("school_id", schoolId).eq("role", "teacher");
+    if (data.enabled) {
+      if ((existing?.length ?? 0) === 0) {
+        const { error } = await sb.from("user_roles").insert({ user_id: user.userId, role: "teacher", school_id: schoolId, campus_id: c.campusId });
+        if (error) return { ok: false, error: error.message };
+      }
+    } else if ((existing?.length ?? 0) > 0) {
+      await sb.from("classes").update({ teacher_id: null }).eq("teacher_id", user.userId).eq("school_id", schoolId);
+      await sb.from("user_roles").delete().eq("user_id", user.userId).eq("school_id", schoolId).eq("role", "teacher");
+    }
+    return { ok: true, enabled: data.enabled };
+  });
+
 /* --------------------------- campuses overview --------------------------- */
 
 export type CampusOverviewRow = {

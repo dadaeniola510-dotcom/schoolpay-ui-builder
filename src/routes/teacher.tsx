@@ -144,6 +144,14 @@ function TeacherLayout() {
           <div className="border-t border-white/10 pt-4">
             <p className="text-sm text-parchment">{session?.name ?? "—"}</p>
             <p className="font-numeric mt-1 text-[11px] text-parchment/55">{session?.email ?? "—"}</p>
+            {session?.alsoTeacher ? (
+              <Link
+                to={session.role === "owner" ? "/dashboard/owner" : "/principal"}
+                className="mt-3 flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm text-parchment hover:bg-white/10"
+              >
+                Back to {session.role === "owner" ? "Owner" : "Principal"} view
+              </Link>
+            ) : null}
             <LogoutButton
               redirectPath="/login"
               className="mt-3 text-parchment/70 hover:bg-white/10 hover:text-parchment"

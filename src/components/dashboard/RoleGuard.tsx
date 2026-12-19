@@ -34,7 +34,8 @@ export function RoleGuard({
 
   const ok =
     session &&
-    (allowed.includes(session.role) || (session.alsoPrincipal === true && allowed.includes("principal")));
+    (allowed.includes(session.role) || (session.alsoPrincipal === true && allowed.includes("principal")) ||
+      (session.alsoTeacher === true && allowed.includes("teacher")));
   if (!ok) {
     return <Navigate to={loginPath} />;
   }

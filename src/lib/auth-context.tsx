@@ -35,6 +35,8 @@ export type AuthSession = {
   userId: string;
   /** True for an owner who also holds a (school-wide) principal role. */
   alsoPrincipal?: boolean;
+  /** A principal (or owner-principal) who also has a teacher role row. */
+  alsoTeacher?: boolean;
 } | null;
 
 type AuthResult =
@@ -111,6 +113,8 @@ async function resolveSession(
   const roleRow: any = [...(linkedRows.length ? linkedRows : roleRows)].sort((a: any, b: any) => rank(a) - rank(b))[0];
   const alsoPrincipal =
     roleRow?.role === "owner" && roleRows.some((r: any) => r.role === "principal" && r.school_id === roleRow.school_id);
+  const alsoTeacher =
+    roleRow?.role !== "teacher" && roleRows.some((r: any) => r.role === "teacher" && r.school_id === roleRow?.school_id);
   const profileRow = profileRes.data?.[0];
 
   // Final fallback: user_metadata.school_id (set during invite). The DB
@@ -126,6 +130,7 @@ async function resolveSession(
     campusId: roleRow?.campus_id ?? null,
     userId,
     alsoPrincipal,
+    alsoTeacher,
   };
 }
 
