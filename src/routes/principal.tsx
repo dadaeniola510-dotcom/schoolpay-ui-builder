@@ -73,6 +73,7 @@ function PrincipalLayout() {
   const baseNav = feeAccessEnabled ? nav : nav.filter((item) => !feeRoutes.includes(item.to));
   // A principal with no campus in a multi-campus school is the School Manager.
   const isManager = (school as any)?.multi_campus_enabled === true && !session?.campusId;
+  const isCampusHead = (school as any)?.school_type === "combined" && !!session?.campusId;
   const visibleNav = isManager
     ? [{ label: "Campuses Overview", to: "/principal/campuses-overview", icon: Network }, ...baseNav]
     : baseNav;
@@ -80,7 +81,7 @@ function PrincipalLayout() {
   return (
     <RoleGuard allowed={["principal"]} loginPath="/login">
       <DashboardShell
-        roleLabel={isManager ? "School Manager" : "Principal"}
+        roleLabel={isManager && (school as any)?.school_type !== "combined" ? "School Manager" : isCampusHead ? "Head Teacher" : "Principal"}
         nav={visibleNav}
         footer={
           <div className="space-y-3">

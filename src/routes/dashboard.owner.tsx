@@ -39,7 +39,7 @@ function OwnerLayout() {
   return (
     <RoleGuard allowed={["owner"]} loginPath="/login">
       <DashboardShell
-        roleLabel={session?.alsoPrincipal ? ((school as any)?.multi_campus_enabled ? "Owner & School Manager" : "Owner & Principal") : "School Owner"}
+        roleLabel={session?.alsoPrincipal ? (((school as any)?.multi_campus_enabled && (school as any)?.school_type !== "combined") ? "Owner & School Manager" : "Owner & Principal") : "School Owner"}
         nav={ownerNav}
         footer={
           <div className="space-y-3">
@@ -55,7 +55,7 @@ function OwnerLayout() {
                 to="/principal"
                 className="flex items-center gap-2 rounded-lg border border-sidebar-border/60 px-3 py-2 text-sm font-medium text-navy-foreground hover:bg-sidebar-accent/60"
               >
-                <ArrowLeftRight className="size-4" /> Switch to {(school as any)?.multi_campus_enabled ? "School Manager" : "Principal"} view
+                <ArrowLeftRight className="size-4" /> Switch to {((school as any)?.multi_campus_enabled && (school as any)?.school_type !== "combined") ? "School Manager" : "Principal"} view
               </Link>
             ) : null}
             <LogoutButton

@@ -36,7 +36,7 @@ export const getOwnerLeadershipServer = createServerFn({ method: "GET" }).handle
 
     const [{ data: mine }, { data: school }, { data: wide }] = await Promise.all([
       sb.from("user_roles").select("id").eq("user_id", auth.user.userId).eq("school_id", schoolId).eq("role", "principal").is("campus_id", null),
-      sb.from("schools").select("multi_campus_enabled").eq("id", schoolId).maybeSingle(),
+      sb.from("schools").select("multi_campus_enabled,school_type").eq("id", schoolId).maybeSingle(),
       sb.from("user_roles").select("user_id").eq("school_id", schoolId).eq("role", "principal").is("campus_id", null).neq("user_id", auth.user.userId),
     ]);
 
@@ -49,7 +49,8 @@ export const getOwnerLeadershipServer = createServerFn({ method: "GET" }).handle
     return {
       ok: true,
       alsoPrincipal: (mine?.length ?? 0) > 0,
-      multiCampus: school?.multi_campus_enabled === true,
+      // In a combined school the two sections are not "campuses": wording stays Principal.
+      multiCampus: school?.multi_campus_enabled === true && (school as any)?.school_type !== "combined",
       manager,
     };
   },
@@ -148,6 +149,8 @@ export type CampusOverviewRow = {
   name: string;
   isMain: boolean;
   principal: string | null;
+  /** "primary" sections are led by a Head Teacher. */
+  section: "primary" | "secondary" | null;
   pupils: number;
   newPupils30d: number;
   classes: number;
@@ -177,7 +180,7 @@ export const getCampusesOverviewServer = createServerFn({ method: "GET" }).handl
 
     const { data: campuses } = await sb
       .from("campuses")
-      .select("id,name,is_main_campus")
+      .select("id,name,is_main_campus,section")
       .eq("school_id", schoolId)
       .is("archived_at", null)
       .order("is_main_campus", { ascending: false });
@@ -234,6 +237,7 @@ export const getCampusesOverviewServer = createServerFn({ method: "GET" }).handl
         campusId: c.id,
         name: c.name,
         isMain: c.is_main_campus === true,
+        section: c.section ?? null,
         principal: principalRow ? (nameById.get(principalRow.user_id as string) ?? "Principal") : null,
         pupils: cp.length,
         newPupils30d: cp.filter((p: any) => new Date(p.created_at) >= since).length,
