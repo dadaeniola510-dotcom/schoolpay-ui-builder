@@ -50,7 +50,8 @@ const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
 
 function env(name: string): string {
-  return (process.env[name] ?? "").trim();
+  // Trim spaces and stray quotes (people often paste KEY="value" into dashboards).
+  return (process.env[name] ?? "").trim().replace(/^["'`]+|["'`]+$/g, "").trim();
 }
 
 /**
@@ -145,21 +146,41 @@ export async function streamCompletion(
   let last: CompletionResult = { error: AI_NOT_CONFIGURED_MESSAGE, errorType: "error" };
   for (let i = 0; i < chain.length; i++) {
     const more = i < chain.length - 1;
-    last = await streamWithProvider(
-      chain[i]!,
-      messages,
-      (t) => {
-        started = true;
-        onDelta(t);
-      },
-      { ...opts, maxRetries: more ? 1 : 3 },
-    );
+    const run = (p: AiProvider) =>
+      streamWithProvider(
+        p,
+        messages,
+        (t) => {
+          started = true;
+          onDelta(t);
+        },
+        { ...opts, maxRetries: more ? 1 : 3 },
+      );
+    last = await run(chain[i]!);
+    // A 404 almost always means the model name is wrong: try known-good names for that provider.
+    if (last.error && (last as any).notFound && !started) {
+      const alts: Record<string, string[]> = {
+        gemini: ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"],
+        nvidia: ["meta/llama-3.3-70b-instruct", "meta/llama-3.1-70b-instruct"],
+        "openrouter-free": ["meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free"],
+        openrouter: ["openai/gpt-4o-mini"],
+      };
+      for (const m of alts[chain[i]!.name] ?? []) {
+        if (m === chain[i]!.model) continue;
+        const r = await run({ ...chain[i]!, model: m });
+        if (!r.error) {
+          console.warn(`AI provider ${chain[i]!.name}: model ${chain[i]!.model} not found; ${m} worked. Fix the model env var.`);
+          return r;
+        }
+      }
+    }
     if (!last.error || started) return last;
     failures.push(last.error);
     console.warn(`AI provider ${chain[i]!.name} failed (${last.error}); ${more ? "trying next" : "no more providers"}`);
   }
   // Short, plain summary of what each provider said (helps set up keys and model names).
-  return { error: `The AI could not answer. ${failures.join(" | ")}`.slice(0, 600), errorType: last.errorType ?? "error" };
+  const tried = chain.map((p) => p.name).join(", ");
+  return { error: `The AI could not answer. Tried: ${tried}. ${failures.join(" | ")}`.slice(0, 700), errorType: last.errorType ?? "error" };
 }
 
 async function streamWithProvider(
@@ -220,12 +241,13 @@ async function streamWithProvider(
       console.error(`AI provider ${ai.name} error ${resp.status}:`, txt.slice(0, 300));
       let why = "";
       try {
-        const j = JSON.parse(txt);
+        const j0 = JSON.parse(txt);
+        const j = Array.isArray(j0) ? j0[0] : j0; // Gemini sometimes wraps errors in an array
         why = String(j?.error?.message ?? j?.message ?? j?.detail ?? "").slice(0, 140);
       } catch {
         why = txt.replace(/\s+/g, " ").slice(0, 140);
       }
-      return { error: `${ai.name} ${resp.status}${why ? `: ${why}` : ""}`, errorType: "error" };
+      return { error: `${ai.name} (${ai.model}) ${resp.status}${why ? `: ${why}` : ""}`, errorType: "error", notFound: resp.status === 404 } as CompletionResult & { notFound?: boolean };
     }
 
     const reader = resp.body.getReader();
