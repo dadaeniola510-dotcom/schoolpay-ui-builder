@@ -12,7 +12,7 @@ import { Pricing } from "@/components/home/Pricing";
 import { Roles } from "@/components/home/Roles";
 import { Security } from "@/components/home/Security";
 import { PublicShell } from "@/components/layout/PublicShell";
-import { SchoolHomepage } from "@/components/school-home/SchoolHomepage";
+import { SchoolPageView } from "@/components/school-home/SchoolPageView";
 import { getSubdomainSchoolServer, type GetSubdomainSchoolResult } from "@/lib/homepage.server";
 import { buildSchoolSiteData } from "@/lib/school-homepage";
 import { getSchoolPublicUrl, canonicalUrl } from "@/lib/url";
@@ -91,7 +91,7 @@ function Home() {
   // School subdomain — render the school homepage at "/" (no URL change).
   if (loaderData?.subdomain && loaderData.result.ok) {
     const data = buildSchoolSiteData(loaderData.result.school, loaderData.result.settings);
-    return <SchoolHomepage data={data} />;
+    return <SchoolPageView page="home" data={data} />;
   }
 
   // Platform homepage.

@@ -219,7 +219,7 @@ export function CampusLifeSection({ data }: { data: SchoolSiteData }) {
   );
 }
 
-function ApplicationForm({ data }: { data: SchoolSiteData }) {
+export function ApplicationForm({ data }: { data: SchoolSiteData }) {
   const [classes, setClasses] = useState<{ id: string; name: string }[]>([]);
   const [classesLoading, setClassesLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);

@@ -15,7 +15,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
 import { getSchoolHomepageServer, type GetSchoolHomepageResult } from "@/lib/homepage.server";
 import { buildSchoolSiteData } from "@/lib/school-homepage";
-import { SchoolHomepage } from "@/components/school-home/SchoolHomepage";
+import { SchoolPageView } from "@/components/school-home/SchoolPageView";
 import { getSchoolPublicUrl } from "@/lib/url";
 
 export const Route = createFileRoute("/s/$schoolSlug")({
@@ -64,7 +64,7 @@ function SchoolSiteRoute() {
   const result = Route.useLoaderData();
   if (!result?.ok) return null; // loader throws notFound() otherwise — defensive only
   const data = buildSchoolSiteData(result.school, result.settings);
-  return <SchoolHomepage data={data} />;
+  return <SchoolPageView page="home" data={data} base={getSchoolPublicUrl(data.slug)} />;
 }
 
 function SchoolNotFound() {
