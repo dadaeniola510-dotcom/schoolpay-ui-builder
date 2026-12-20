@@ -36,6 +36,14 @@ export type SchoolHomepageSettingsRow = {
   favicon_url: string | null;
   branding_enabled: boolean | null;
   show_powered_by: boolean | null;
+  // Website content added by migration 0042
+  email: string | null;
+  working_hours: string | null;
+  about: string | null;
+  vision: string | null;
+  mission: string | null;
+  core_values: string | null;
+  curriculum: string | null;
 };
 
 /** Fully-resolved homepage data — defaults already applied. */
@@ -60,6 +68,17 @@ export type SchoolSiteData = {
   statYears: string;
   statStudents: string;
   statRatio: string;
+  /** True only when the school typed its own numbers (we never show made-up stats). */
+  hasStats: boolean;
+  email: string;
+  workingHours: string;
+  about: string;
+  vision: string;
+  mission: string;
+  /** One value per line. */
+  coreValues: string[];
+  /** One item per line. */
+  curriculum: string[];
   /** Resolved "Powered by" visibility — plan-gated (free/small always show). */
   showPoweredBy: boolean;
 };
@@ -86,6 +105,11 @@ export const MAX_CAMPUS_PHOTOS = 6;
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+function lines(v: string | null | undefined, fallback: string[]): string[] {
+  const out = (v ?? "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(0, 12);
+  return out.length ? out : fallback;
+}
 
 /** Validates a hex colour; returns null if invalid or empty. */
 function validHex(h: string | null | undefined): string | null {
@@ -144,6 +168,20 @@ export function buildSchoolSiteData(
     statYears: settings?.stat_years?.trim() || DEFAULT_STAT_YEARS,
     statStudents: settings?.stat_students?.trim() || DEFAULT_STAT_STUDENTS,
     statRatio: settings?.stat_ratio?.trim() || DEFAULT_STAT_RATIO,
+    hasStats: !!(settings?.stat_years?.trim() || settings?.stat_students?.trim() || settings?.stat_ratio?.trim()),
+    email: settings?.email?.trim() || "",
+    workingHours: settings?.working_hours?.trim() || "Mon – Fri: 8:00 AM to 4:00 PM",
+    about:
+      settings?.about?.trim() ||
+      `${settings?.display_name?.trim() || school.name} is a school where every child is known by name, challenged to do their best and supported to grow in character as well as in learning.`,
+    vision:
+      settings?.vision?.trim() ||
+      "To develop confident, capable pupils who grow into responsible leaders in their community and beyond.",
+    mission:
+      settings?.mission?.trim() ||
+      "To give every child a safe, caring and well-organised place to learn, discover their gifts and be the best they can be.",
+    coreValues: lines(settings?.core_values, ["Integrity", "Excellence", "Discipline", "Respect", "Teamwork"]),
+    curriculum: lines(settings?.curriculum, []),
     showPoweredBy,
   };
 }

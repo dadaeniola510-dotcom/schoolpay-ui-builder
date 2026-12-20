@@ -16,6 +16,7 @@ import { SectionCard } from "@/components/dashboard/primitives";
 import { getSchoolPublicUrl } from "@/lib/url";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { useSchool, useSchoolHomepageSettings } from "@/lib/supabase-data";
@@ -43,6 +44,13 @@ type Form = {
   statYears: string;
   statStudents: string;
   statRatio: string;
+  email: string;
+  workingHours: string;
+  about: string;
+  vision: string;
+  mission: string;
+  coreValues: string;
+  curriculum: string;
 };
 
 const emptyForm: Form = {
@@ -57,6 +65,13 @@ const emptyForm: Form = {
   statYears: "",
   statStudents: "",
   statRatio: "",
+  email: "",
+  workingHours: "",
+  about: "",
+  vision: "",
+  mission: "",
+  coreValues: "",
+  curriculum: "",
 };
 
 function formFromSettings(
@@ -75,6 +90,13 @@ function formFromSettings(
     statYears: settings?.stat_years ?? "",
     statStudents: settings?.stat_students ?? "",
     statRatio: settings?.stat_ratio ?? "",
+    email: settings?.email ?? "",
+    workingHours: settings?.working_hours ?? "",
+    about: settings?.about ?? "",
+    vision: settings?.vision ?? "",
+    mission: settings?.mission ?? "",
+    coreValues: settings?.core_values ?? "",
+    curriculum: settings?.curriculum ?? "",
   };
 }
 
@@ -180,6 +202,13 @@ export function HomepageSettings() {
           statYears: form.statYears,
           statStudents: form.statStudents,
           statRatio: form.statRatio,
+          email: form.email,
+          workingHours: form.workingHours,
+          about: form.about,
+          vision: form.vision,
+          mission: form.mission,
+          coreValues: form.coreValues,
+          curriculum: form.curriculum,
         },
       });
       if (!res.ok) {
@@ -281,6 +310,41 @@ export function HomepageSettings() {
           </div>
         </SectionCard>
 
+        <SectionCard title="About your school" description="Shown on your About page and homepage. Leave blank to use friendly defaults.">
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="hp-about">About us</Label>
+              <Textarea id="hp-about" rows={4} value={form.about} onChange={(e) => set("about", e.target.value)} maxLength={1200} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="hp-vision">Vision statement</Label>
+                <Textarea id="hp-vision" rows={3} value={form.vision} onChange={(e) => set("vision", e.target.value)} maxLength={500} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="hp-mission">Mission statement</Label>
+                <Textarea id="hp-mission" rows={3} value={form.mission} onChange={(e) => set("mission", e.target.value)} maxLength={500} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="hp-values">Core values (one per line)</Label>
+                <Textarea id="hp-values" rows={4} value={form.coreValues} onChange={(e) => set("coreValues", e.target.value)} placeholder={"Godliness\nIntegrity\nExcellence"} maxLength={400} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="hp-curriculum">Curriculum / exams (one per line)</Label>
+                <Textarea id="hp-curriculum" rows={4} value={form.curriculum} onChange={(e) => set("curriculum", e.target.value)} placeholder={"BECE\nWASSCE\nNECO SSCE"} maxLength={600} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="hp-email">Public email</Label>
+                <Input id="hp-email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="info@yourschool.com" maxLength={120} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="hp-hours">Working hours</Label>
+                <Input id="hp-hours" value={form.workingHours} onChange={(e) => set("workingHours", e.target.value)} placeholder="Mon – Fri: 8AM to 5PM" maxLength={120} />
+              </div>
+            </div>
+          </div>
+        </SectionCard>
+
         <SectionCard title="Stats band" description="The three numbers in the hero stats band.">
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
@@ -297,7 +361,7 @@ export function HomepageSettings() {
             </div>
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
-            Leave blank to use the defaults (25 · 1,200+ · 15:1).
+            Leave all three blank and the stats band is simply hidden. We never show made-up numbers.
           </p>
         </SectionCard>
       </div>

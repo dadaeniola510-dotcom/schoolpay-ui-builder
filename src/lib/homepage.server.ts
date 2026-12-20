@@ -178,6 +178,13 @@ export type SaveHomepageSettingsInput = {
   statYears: string;
   statStudents: string;
   statRatio: string;
+  email?: string;
+  workingHours?: string;
+  about?: string;
+  vision?: string;
+  mission?: string;
+  coreValues?: string;
+  curriculum?: string;
 };
 
 export type SaveHomepageSettingsResult =
@@ -233,6 +240,13 @@ export const saveSchoolHomepageSettingsServer = createServerFn({ method: "POST" 
       stat_years: statYears,
       stat_students: statStudents,
       stat_ratio: statRatio,
+      email: (data.email ?? "").trim().slice(0, 120),
+      working_hours: (data.workingHours ?? "").trim().slice(0, 120),
+      about: (data.about ?? "").trim().slice(0, 1200),
+      vision: (data.vision ?? "").trim().slice(0, 500),
+      mission: (data.mission ?? "").trim().slice(0, 500),
+      core_values: (data.coreValues ?? "").trim().slice(0, 400),
+      curriculum: (data.curriculum ?? "").trim().slice(0, 600),
       updated_at: new Date().toISOString(),
     };
 
