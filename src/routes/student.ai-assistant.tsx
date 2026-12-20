@@ -1,7 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { Navigate, createFileRoute } from "@tanstack/react-router";
 
 import { AiChat } from "@/components/student/ai/AiChat";
 import { PageHeader } from "@/components/student/StudentShell";
+import { useStudent } from "@/components/student/context";
 
 export const Route = createFileRoute("/student/ai-assistant")({
   head: () => ({
@@ -23,6 +24,9 @@ export const Route = createFileRoute("/student/ai-assistant")({
 });
 
 function AssistantPage() {
+  const { isLittle, loading } = useStudent();
+  // Young pupils do not get the open-ended AI chat yet.
+  if (!loading && isLittle) return <Navigate to="/student" />;
   return (
     <>
       <PageHeader
