@@ -12,6 +12,7 @@
  * NOT automatically superior in database permissions and cannot override
  * the Owner. RLS policies enforce data isolation regardless of this UI.
  */
+import { SiteLayoutCard } from "@/components/owner/SiteLayoutCard";
 import { useState, useEffect } from "react";
 import {
   Crown,
@@ -220,64 +221,7 @@ export function SchoolStructureLeadership() {
         </div>
       </SectionCard>
 
-      {/* Multi-campus management switch */}
-      <SectionCard
-        title="Multi-Campus Management"
-        description="Control whether campus management and campus selection are visible in the dashboard."
-      >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="rounded-full bg-navy-5 p-2.5">
-              <Network className="size-4 text-muted-foreground" />
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">Multi-Campus Management</span>
-                <Pill tone={multiCampus ? "emerald" : "slate"}>
-                  {multiCampus ? "ON" : "OFF"}
-                </Pill>
-              </div>
-              <p className="max-w-md text-xs text-muted-foreground">
-                {multiCampus
-                  ? "Campus management and campus selection are enabled. You can create campuses, assign staff, and filter by campus."
-                  : "Off simplifies the interface for single-campus schools. Campus management and campus selection are hidden."}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Turning this <strong>OFF does not delete, merge, move, or reassign</strong> any
-                campus data. All campus records are preserved.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {savingCampus && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-            <Switch
-              checked={multiCampus}
-              onCheckedChange={handleToggleMultiCampus}
-              disabled={savingCampus || !columnsExist}
-            />
-          </div>
-        </div>
-
-        {!columnsExist && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber/30 bg-amber/5 p-3">
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
-            <p className="text-xs text-muted-foreground">
-              This switch requires migration 0030 to be applied. The switch is shown for
-              reference but is not functional until the database columns exist.
-            </p>
-          </div>
-        )}
-
-        <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-hairline bg-secondary/30 p-3">
-          <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-          <p className="text-xs text-muted-foreground">
-            This switch is a <strong>UI/UX convenience</strong>, not an authorization boundary.
-            Only an authenticated, authorized Owner may change this setting. Campus-level
-            RLS policies enforce data isolation regardless of this toggle.
-          </p>
-        </div>
-      </SectionCard>
+      <SiteLayoutCard />
     </div>
   );
 }

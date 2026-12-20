@@ -76,7 +76,7 @@ const quickAccess = [
 
 function StudentHome() {
   const { session } = useAuth();
-  const { pupil, schoolName, className, house, loading } = useStudent();
+  const { pupil, schoolName, className, house, loading, isLittle } = useStudent();
   const schoolId = session?.schoolId ?? null;
 
   const { data: homework } = useHomework(schoolId);
@@ -113,10 +113,12 @@ function StudentHome() {
     });
   }
 
+  if (!loading && isLittle) return <LittleHome firstName={firstName} className={className} nextUp={nextUp} />;
+
   if (loading) {
     return (
       <>
-        <PageHeader title={`Good morning, ${firstName}.`} subtitle={className ?? schoolName ?? ""} />
+        <PageHeader title={`${timeGreeting()}, ${firstName}.`} subtitle={className ?? schoolName ?? ""} />
         <p className="text-sm text-slate">Loading your dashboard…</p>
       </>
     );
@@ -127,7 +129,7 @@ function StudentHome() {
   return (
     <>
       <PageHeader
-        title={`Good morning, ${firstName}.`}
+        title={`${timeGreeting()}, ${firstName}.`}
         subtitle={`${className ?? "—"} · ${schoolName ?? "Your school"}`}
       />
 
@@ -307,4 +309,78 @@ function StudentHome() {
       )}
     </>
   );
+}
+
+/* A simple, friendly home for young pupils using a parent's phone. */
+function LittleHome({
+  firstName,
+  className,
+  nextUp,
+}: {
+  firstName: string;
+  className: string | null;
+  nextUp: { id: string; title?: string | null; due_on: string | null }[];
+}) {
+  const h = new Date().getHours();
+  const hello = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  return (
+    <div className="mx-auto max-w-xl">
+      <div className="rounded-3xl bg-ink-navy px-6 py-8 text-parchment">
+        <p className="text-sm text-parchment/70">{className ?? "Your class"}</p>
+        <h1 className="mt-1 font-display text-3xl font-semibold">
+          {hello}, {firstName}! 👋
+        </h1>
+        <p className="mt-2 text-sm text-parchment/70">What would you like to do today?</p>
+      </div>
+
+      <div className="mt-5 grid gap-4">
+        <Link
+          to="/student/assignments"
+          className="flex items-center gap-4 rounded-3xl border border-hairline bg-pure-white p-6 shadow-sm transition active:scale-[0.99]"
+        >
+          <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-brass-gold/15 text-3xl">📚</span>
+          <span>
+            <span className="block text-xl font-semibold text-ink-navy">My Homework</span>
+            <span className="block text-sm text-slate">{nextUp.length ? `${nextUp.length} to do` : "Nothing to do right now"}</span>
+          </span>
+        </Link>
+        <Link
+          to="/student/exams"
+          className="flex items-center gap-4 rounded-3xl border border-hairline bg-pure-white p-6 shadow-sm transition active:scale-[0.99]"
+        >
+          <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-deep-emerald/10 text-3xl">✏️</span>
+          <span>
+            <span className="block text-xl font-semibold text-ink-navy">My Tests</span>
+            <span className="block text-sm text-slate">Take a test your teacher set</span>
+          </span>
+        </Link>
+        <div className="flex items-center gap-4 rounded-3xl border border-dashed border-hairline bg-parchment/60 p-6 opacity-70">
+          <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-ink-navy/10 text-3xl">🤖</span>
+          <span>
+            <span className="block text-xl font-semibold text-ink-navy">Learning Helper</span>
+            <span className="block text-sm text-slate">Coming soon</span>
+          </span>
+        </div>
+      </div>
+
+      {nextUp.length > 0 ? (
+        <div className="mt-6">
+          <p className="mb-2 text-sm font-medium text-ink-navy">Coming up</p>
+          <ul className="space-y-2">
+            {nextUp.map((a) => (
+              <li key={a.id} className="rounded-2xl border border-hairline bg-pure-white px-4 py-3 text-sm text-ink-navy">
+                {a.title ?? "Homework"}
+                {a.due_on ? <span className="text-slate"> · due {new Date(a.due_on).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function timeGreeting(): string {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }

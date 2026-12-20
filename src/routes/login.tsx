@@ -125,12 +125,21 @@ function LoginPage() {
           />
 
           <div className="mt-2 flex justify-end">
-            <Link
-              to="/forgot-password"
-              className="text-xs font-medium text-muted-foreground underline hover:text-foreground"
-            >
-              Forgot password?
-            </Link>
+            {/^SPL\//i.test(identifier.trim()) ? (
+              <Link
+                to="/student-reset"
+                className="text-xs font-medium text-muted-foreground underline hover:text-foreground"
+              >
+                Lost your password? Ask your teacher
+              </Link>
+            ) : (
+              <Link
+                to="/forgot-password"
+                className="text-xs font-medium text-muted-foreground underline hover:text-foreground"
+              >
+                Forgot password? Pupils: type your Student ID above first
+              </Link>
+            )}
           </div>
 
           {error ? <p className="mt-3 text-xs text-destructive">{error}</p> : null}

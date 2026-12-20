@@ -23,7 +23,7 @@ export function SectionsCard() {
   useEffect(() => { void load(); }, []);
 
   if (!state) return null;
-  if (!state.combined) return null;
+  if (!state.combined || state.sections.length === 0) return null;
 
   async function setup() {
     setBusy(true);

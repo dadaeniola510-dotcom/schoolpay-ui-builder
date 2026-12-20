@@ -186,6 +186,31 @@
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  /* App-like touch behaviour: no 300ms delay or accidental double-tap zoom on controls. */
+  button, a, [role="button"], input, select, textarea, label {
+    touch-action: manipulation;
+  }
+
+  /* Clear, consistent keyboard focus ring. */
+  :focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--color-foreground) 55%, transparent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Inputs stay at 16px on phones so iOS does not zoom when they are focused. */
+  @media (max-width: 640px) {
+    input, select, textarea { font-size: 16px; }
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-foreground) 18%, transparent);
   }
 
   h1, h2, h3 {

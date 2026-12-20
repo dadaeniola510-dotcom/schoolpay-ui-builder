@@ -1,23 +1,60 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Loader2, RotateCcw, Send, Sparkles, Square, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import {
+  ArrowUp,
+  BarChart3,
+  CalendarDays,
+  Check,
+  ClipboardList,
+  Copy,
+  FileText,
+  GraduationCap,
+  Mail,
+  RotateCcw,
+  Sparkles,
+  Square,
+  SquarePen,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
+import { cn } from "@/lib/utils";
 
 import { MarkdownRenderer } from "@/components/student/ai/MarkdownRenderer";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
-const PRINCIPAL_PROMPTS = [
-  "Summarise how the school is doing this term",
-  "Which classes have the lowest attendance, and what can we do?",
-  "Draft a parent letter about the upcoming term events",
-  "Write a staff meeting agenda for this week",
-];
-const TEACHER_PROMPTS = [
-  "Which of my pupils need extra help?",
-  "Write a lesson plan for my next class",
-  "Draft a message to parents about attendance",
-  "Create 10 test questions with a marking scheme",
-];
+type Suggestion = { icon: LucideIcon; label: string; prompt: string };
+
+/** Each role gets its own welcome, tone and starting points. */
+const ROLE_CONFIG: Record<"principal" | "teacher", { title: string; intro: string; placeholder: string; suggestions: Suggestion[] }> = {
+  principal: {
+    title: "Your school assistant",
+    intro: "I can read a live summary of your school and help you lead it: spot problems, write to parents and staff, and plan the term.",
+    placeholder: "Ask about your school, or ask me to draft something…",
+    suggestions: [
+      { icon: BarChart3, label: "How is the school doing?", prompt: "Summarise how the school is doing this term: pupils, attendance, fees and anything I should act on." },
+      { icon: Users, label: "Attendance concerns", prompt: "Which classes have the lowest attendance, and what can we do about it?" },
+      { icon: Mail, label: "Letter to parents", prompt: "Draft a short, polite letter to parents about the upcoming term events. Leave blanks for dates." },
+      { icon: ClipboardList, label: "Staff meeting agenda", prompt: "Write a staff meeting agenda for this week with timings." },
+    ],
+  },
+  teacher: {
+    title: "Your teaching assistant",
+    intro: "I can see your classes and help you plan lessons, write tests and mark schemes, and follow up pupils who need support.",
+    placeholder: "Ask for a lesson plan, test questions, a parent message…",
+    suggestions: [
+      { icon: GraduationCap, label: "Pupils who need help", prompt: "Which of my pupils need extra help, based on their attendance and scores?" },
+      { icon: FileText, label: "Lesson plan", prompt: "Write a 40-minute lesson plan for my next class. Ask me the topic first if you need it." },
+      { icon: ClipboardList, label: "Test with marking scheme", prompt: "Create 10 test questions with a marking scheme. Ask me for the class and topic first." },
+      { icon: CalendarDays, label: "Message to parents", prompt: "Draft a polite message to parents about attendance." },
+    ],
+  },
+};
+
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
 
 async function streamStaffChat(
   messages: Msg[],
@@ -76,17 +113,28 @@ async function streamStaffChat(
 }
 
 export function StaffAiChat({ role }: { role: "principal" | "teacher" }) {
+  const { session } = useAuth();
+  const cfg = ROLE_CONFIG[role];
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const prompts = role === "teacher" ? TEACHER_PROMPTS : PRINCIPAL_PROMPTS;
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const firstName = (session?.name ?? "").split(" ")[0] || "";
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
+
+  useEffect(() => {
+    const el = taRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [input]);
 
   async function run(history: Msg[]) {
     setError(null);
@@ -122,131 +170,181 @@ export function StaffAiChat({ role }: { role: "principal" | "teacher" }) {
     if (hist.length && hist[hist.length - 1]!.role === "user") void run(hist);
   }
 
+  function regenerate() {
+    const hist = [...messages];
+    while (hist.length && hist[hist.length - 1]!.role === "assistant") hist.pop();
+    if (hist.length) void run(hist);
+  }
+
+  function newChat() {
+    abortRef.current?.abort();
+    setMessages([]);
+    setError(null);
+    setBusy(false);
+  }
+
+  const empty = messages.length === 0;
+
   return (
-    <div className="flex h-[calc(100vh-14rem)] min-h-[420px] flex-col rounded-2xl border border-border bg-card">
-      <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
-        {messages.length === 0 && (
-          <div className="mx-auto max-w-xl py-8 text-center">
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <Sparkles className="h-6 w-6" />
-            </div>
-            <h2 className="font-display text-xl font-semibold">How can I help today?</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              I can see a live summary of your school data and help you write, plan and analyse. I never change anything in the app.
-            </p>
-            <div className="mt-6 grid gap-2 sm:grid-cols-2">
-              {prompts.map((p) => (
+    <div className="mx-auto flex min-h-[calc(100dvh-12rem)] w-full max-w-3xl flex-col">
+      {!empty && (
+        <div className="mb-2 flex justify-end">
+          <button
+            onClick={newChat}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          >
+            <SquarePen className="size-3.5" /> New chat
+          </button>
+        </div>
+      )}
+
+      <div className="flex-1">
+        {empty ? (
+          <div className="flex flex-col items-center px-2 pb-6 pt-10 text-center sm:pt-16">
+            <span className="mb-5 grid size-12 place-items-center rounded-2xl bg-foreground text-background">
+              <Sparkles className="size-6" />
+            </span>
+            <h2 className="font-display text-3xl font-semibold tracking-tight">
+              {greeting()}
+              {firstName ? `, ${firstName}` : ""}
+            </h2>
+            <p className="mt-1 text-sm font-medium text-foreground/80">{cfg.title}</p>
+            <p className="mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">{cfg.intro}</p>
+            <div className="mt-8 flex w-full flex-wrap justify-center gap-2">
+              {cfg.suggestions.map((s) => (
                 <button
-                  key={p}
-                  onClick={() => send(p)}
-                  className="rounded-xl border border-border bg-background px-3 py-2.5 text-left text-sm transition hover:border-primary hover:bg-primary/5"
+                  key={s.label}
+                  onClick={() => send(s.prompt)}
+                  className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-sm text-foreground shadow-sm transition hover:border-foreground/30 hover:bg-muted"
                 >
-                  {p}
+                  <s.icon className="size-4 text-muted-foreground" />
+                  {s.label}
                 </button>
               ))}
             </div>
           </div>
-        )}
-        {messages.map((m, i) => (
-          <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-            <div
-              className={
-                m.role === "user"
-                  ? "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground"
-                  : "max-w-[92%] rounded-2xl rounded-bl-sm bg-muted/60 px-4 py-3 text-sm"
-              }
-            >
-              {m.role === "assistant" ? (
-                m.content ? (
-                  <>
-                    <MarkdownRenderer content={m.content} />
-                    {!busy && (
-                      <button
-                        onClick={() => {
-                          void navigator.clipboard.writeText(m.content);
-                          toast.success("Copied");
-                        }}
-                        className="mt-2 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        <Copy className="h-3 w-3" /> Copy
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                )
-              ) : (
-                m.content
-              )}
-            </div>
-          </div>
-        ))}
-        {error && (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-            {error}{" "}
-            <button onClick={retry} className="ml-1 inline-flex items-center gap-1 font-medium underline">
-              <RotateCcw className="h-3 w-3" /> Try again
-            </button>
-          </div>
-        )}
-        <div ref={endRef} />
-      </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(input);
-        }}
-        className="flex items-end gap-2 border-t border-border p-3"
-      >
-        {messages.length > 0 && (
-          <button
-            type="button"
-            title="New chat"
-            onClick={() => {
-              abortRef.current?.abort();
-              setMessages([]);
-              setError(null);
-              setBusy(false);
-            }}
-            className="rounded-lg p-2.5 text-muted-foreground hover:bg-muted"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
-        )}
-        <textarea
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              send(input);
-            }
-          }}
-          rows={1}
-          maxLength={4000}
-          placeholder="Ask anything about your school or work…"
-          className="max-h-32 min-h-[42px] flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary"
-        />
-        {busy ? (
-          <button
-            type="button"
-            onClick={() => abortRef.current?.abort()}
-            className="rounded-xl bg-muted p-2.5 text-foreground"
-            title="Stop"
-          >
-            <Square className="h-4 w-4" />
-          </button>
         ) : (
-          <button
-            type="submit"
-            disabled={!input.trim()}
-            className="rounded-xl bg-primary p-2.5 text-primary-foreground disabled:opacity-40"
-            title="Send"
-          >
-            <Send className="h-4 w-4" />
-          </button>
+          <div className="space-y-7 pb-6 pt-2">
+            {messages.map((m, i) =>
+              m.role === "user" ? (
+                <div key={i} className="flex justify-end">
+                  <div className="max-w-[85%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-muted px-4 py-2.5 text-[15px] leading-relaxed">
+                    {m.content}
+                  </div>
+                </div>
+              ) : (
+                <div key={i} className="flex gap-3">
+                  <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-foreground text-background">
+                    <Sparkles className="size-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    {m.content ? (
+                      <MarkdownRenderer content={m.content} />
+                    ) : (
+                      <div className="flex items-center gap-1 py-2" aria-label="Thinking">
+                        {[0, 1, 2].map((d) => (
+                          <span
+                            key={d}
+                            className="size-1.5 animate-bounce rounded-full bg-muted-foreground/60"
+                            style={{ animationDelay: `${d * 150}ms` }}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {m.content && !(busy && i === messages.length - 1) && (
+                      <div className="mt-2 flex items-center gap-1 text-muted-foreground">
+                        <button
+                          onClick={() => {
+                            void navigator.clipboard.writeText(m.content);
+                            setCopied(i);
+                            setTimeout(() => setCopied(null), 1500);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition hover:bg-muted hover:text-foreground"
+                        >
+                          {copied === i ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                          {copied === i ? "Copied" : "Copy"}
+                        </button>
+                        {i === messages.length - 1 && (
+                          <button
+                            onClick={regenerate}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs transition hover:bg-muted hover:text-foreground"
+                          >
+                            <RotateCcw className="size-3.5" /> Regenerate
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ),
+            )}
+            {error && (
+              <div className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                {error}{" "}
+                <button onClick={retry} className="ml-1 inline-flex items-center gap-1 font-medium underline">
+                  <RotateCcw className="size-3" /> Try again
+                </button>
+              </div>
+            )}
+            <div ref={endRef} />
+          </div>
         )}
-      </form>
+      </div>
+
+      <div
+        className={cn(
+          "sticky z-10 -mx-1 bg-gradient-to-t from-background via-background to-transparent px-1 pb-2 pt-4",
+          role === "principal" ? "bottom-[4.5rem] lg:bottom-0" : "bottom-0",
+        )}
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(input);
+          }}
+          className="flex items-end gap-2 rounded-3xl border border-border bg-card p-2 pl-4 shadow-lg shadow-black/5 transition focus-within:border-foreground/30"
+        >
+          <textarea
+            ref={taRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send(input);
+              }
+            }}
+            rows={1}
+            maxLength={4000}
+            placeholder={cfg.placeholder}
+            className="max-h-44 min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[15px] outline-none placeholder:text-muted-foreground"
+          />
+          {busy ? (
+            <button
+              type="button"
+              onClick={() => abortRef.current?.abort()}
+              className="grid size-10 shrink-0 place-items-center rounded-full bg-foreground text-background"
+              title="Stop"
+              aria-label="Stop generating"
+            >
+              <Square className="size-3.5 fill-current" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!input.trim()}
+              className="grid size-10 shrink-0 place-items-center rounded-full bg-foreground text-background transition disabled:opacity-30"
+              title="Send"
+              aria-label="Send message"
+            >
+              <ArrowUp className="size-5" />
+            </button>
+          )}
+        </form>
+        <p className="mt-2 text-center text-[11px] text-muted-foreground">
+          AI can make mistakes. Check important information. It reads your school data but never changes anything.
+        </p>
+      </div>
     </div>
   );
 }

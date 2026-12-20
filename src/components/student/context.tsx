@@ -20,6 +20,8 @@ type StudentContextValue = {
   schoolName: string | null;
   className: string | null;
   house: HouseRow | null;
+  /** Creche, nursery and primary pupils get a simpler, child-friendly portal. */
+  isLittle: boolean;
   loading: boolean;
 };
 
@@ -34,6 +36,8 @@ export function StudentProvider({ children }: { children: ReactNode }) {
 
   const className =
     classes?.find((c) => c.id === pupil?.class_id)?.name ?? null;
+  const level = String((classes?.find((c) => c.id === pupil?.class_id) as any)?.level ?? "").toLowerCase();
+  const isLittle = ["creche", "nursery", "primary"].includes(level);
   const house = houses?.find((h) => h.id === pupil?.house_id) ?? null;
 
   return (
@@ -44,6 +48,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         schoolName: school?.name ?? null,
         className,
         house,
+        isLittle,
         loading,
       }}
     >

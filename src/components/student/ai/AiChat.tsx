@@ -19,6 +19,7 @@ import {
   ListChecks,
   Loader2,
   type LucideIcon,
+  ArrowUp,
   MessageSquarePlus,
   Mic,
   MicOff,
@@ -516,24 +517,24 @@ export function AiChat() {
         <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5">
           {messages.length === 0 ? (
             <div className="mx-auto flex max-w-xl flex-col items-center px-4 py-10 text-center">
-              <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-ink-navy text-brass-gold">
+              <span className="mb-5 grid size-12 place-items-center rounded-2xl bg-ink-navy text-brass-gold">
                 <Sparkles className="size-7" />
               </span>
-              <p className="font-display text-2xl text-ink-navy">Hi {pupil?.first_name ?? "there"} 👋</p>
+              <p className="font-display text-3xl font-semibold tracking-tight text-ink-navy">Hi {pupil?.first_name ?? "there"} 👋</p>
               <p className="mt-2 text-sm text-slate">
                 I'm your personal AI tutor. Ask me anything, work through homework, research a topic, or quiz yourself.
               </p>
-              <div className="mt-7 grid w-full gap-2.5 sm:grid-cols-2">
+              <div className="mt-8 flex w-full flex-wrap justify-center gap-2">
                 {QUICK_PROMPTS.map((q) => (
                   <button
                     key={q.label}
                     onClick={() =>
                       send({ text: q.prompt, presetMode: q.mode ?? mode, presetResearch: q.research ?? webResearch })
                     }
-                    className="flex items-start gap-2.5 rounded-xl border border-hairline bg-pure-white p-3 text-left transition-colors hover:border-brass-gold/40 hover:bg-parchment"
+                    className="inline-flex items-center gap-2 rounded-full border border-hairline bg-pure-white px-4 py-2 text-left shadow-sm transition-colors hover:border-ink-navy/30 hover:bg-parchment"
                   >
-                    <q.icon className="mt-0.5 size-4 shrink-0 text-brass-gold" />
-                    <span className="text-sm font-medium text-ink-navy">{q.label}</span>
+                    <q.icon className="size-4 shrink-0 text-slate" />
+                    <span className="text-sm text-ink-navy">{q.label}</span>
                   </button>
                 ))}
               </div>
@@ -572,7 +573,7 @@ export function AiChat() {
         )}
 
         {/* Composer */}
-        <div className="border-t border-hairline bg-parchment/60 px-4 py-3">
+        <div className="bg-gradient-to-t from-background via-background to-transparent px-4 pb-3 pt-2">
           {image && (
             <div className="mb-2 inline-flex items-center gap-2 rounded-lg border border-hairline bg-pure-white px-2.5 py-1.5 text-xs text-ink-navy">
               <span className="truncate max-w-[200px]">📎 {image.name}</span>
@@ -586,7 +587,7 @@ export function AiChat() {
               e.preventDefault();
               if (!streaming) send();
             }}
-            className="flex items-end gap-2 rounded-2xl border border-hairline bg-pure-white p-2"
+            className="mx-auto flex max-w-3xl items-end gap-2 rounded-3xl border border-hairline bg-pure-white p-2 shadow-lg shadow-black/5 transition focus-within:border-ink-navy/30"
           >
             <input
               ref={fileRef}
@@ -619,16 +620,16 @@ export function AiChat() {
                 }
               }}
               rows={1}
-              placeholder="Ask anything — e.g. Explain photosynthesis, or solve 2x + 7 = 19"
+              placeholder="Ask me anything, like “Explain photosynthesis”"
               className="max-h-40 flex-1 resize-none bg-transparent px-2 py-2 text-sm text-ink-navy outline-none placeholder:text-slate"
             />
             {streaming ? (
-              <button type="button" onClick={stop} className="grid size-9 shrink-0 place-items-center rounded-lg bg-ink-navy text-parchment hover:opacity-90" aria-label="Stop generating">
+              <button type="button" onClick={stop} className="grid size-10 shrink-0 place-items-center rounded-full bg-ink-navy text-parchment hover:opacity-90" aria-label="Stop generating">
                 <StopCircle className="size-4.5" />
               </button>
             ) : (
-              <button type="submit" disabled={!draft.trim() && !image} className="grid size-9 shrink-0 place-items-center rounded-lg bg-brass-gold text-ink-navy transition-opacity hover:opacity-90 disabled:opacity-40" aria-label="Send message">
-                <Send className="size-4.5" />
+              <button type="submit" disabled={!draft.trim() && !image} className="grid size-10 shrink-0 place-items-center rounded-full bg-ink-navy text-parchment transition-opacity hover:opacity-90 disabled:opacity-30" aria-label="Send message">
+                <ArrowUp className="size-5" />
               </button>
             )}
           </form>
@@ -679,7 +680,7 @@ function MessageBubble({
   if (isUser) {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-md bg-ink-navy px-4 py-3 text-sm text-parchment whitespace-pre-wrap">
+        <div className="max-w-[85%] rounded-3xl rounded-br-lg bg-parchment px-4 py-2.5 text-[15px] leading-relaxed text-ink-navy whitespace-pre-wrap">
           {message.content}
         </div>
       </div>
@@ -690,24 +691,28 @@ function MessageBubble({
 
   return (
     <div className="flex gap-3">
-      <span className="mt-1 grid size-8 shrink-0 place-items-center rounded-lg bg-ink-navy text-brass-gold">
-        <Bot className="size-4.5" />
+      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-ink-navy text-brass-gold">
+        <Sparkles className="size-3.5" />
       </span>
       <div className="min-w-0 flex-1">
         {message.pending && !message.content ? (
           <div className="flex items-center gap-2 py-2 text-slate">
-            <Loader2 className="size-4 animate-spin" />
+            {retrySeconds ? <Loader2 className="size-4 animate-spin" /> : null}
             {retrySeconds ? (
               <span>
                 <span className="font-medium text-ink-navy">The AI is very busy right now.</span>{" "}
                 Automatically retrying in {retrySeconds}s — please wait, no need to resend.
               </span>
             ) : (
-              <span>Thinking…</span>
+              <span className="flex items-center gap-1" aria-label="Thinking">
+                {[0, 1, 2].map((d) => (
+                  <span key={d} className="size-1.5 animate-bounce rounded-full bg-slate/60" style={{ animationDelay: `${d * 150}ms` }} />
+                ))}
+              </span>
             )}
           </div>
         ) : (
-          <div className="rounded-2xl rounded-tl-md border border-hairline bg-pure-white px-4 py-3">
+          <div className="py-0.5">
             {message.error ? (
               <div className="space-y-2">
                 <p className={cn("text-sm", isDailyQuota ? "text-ink-navy" : "text-red-600")}>

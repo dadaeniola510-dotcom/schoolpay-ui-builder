@@ -22,24 +22,45 @@ import { useSchoolBranding } from "@/lib/branding-hooks";
 import { useStudent } from "@/components/student/context";
 import { cn } from "@/lib/utils";
 
-const nav = [
+type NavEntry = { to: string; label: string; icon: typeof Bot; soon?: boolean };
+
+// Launch with the essentials; the rest are marked "Soon" and are added after launch.
+const nav: NavEntry[] = [
   { to: "/student", label: "Dashboard", icon: LayoutDashboard },
   { to: "/student/assignments", label: "Assignments", icon: ClipboardList },
   { to: "/student/notes", label: "Notes", icon: BookOpen },
-  { to: "/student/past-questions", label: "Past Questions", icon: FileQuestion },
   { to: "/student/exams", label: "Exams", icon: ClipboardList },
-  { to: "/student/calculator", label: "Calculator", icon: Calculator },
   { to: "/student/ai-assistant", label: "AI Study Assistant", icon: Bot },
+  { to: "/student/past-questions", label: "Past Questions", icon: FileQuestion, soon: true },
+  { to: "/student/calculator", label: "Calculator", icon: Calculator, soon: true },
   { to: "/student/settings", label: "Settings", icon: Settings },
-] as const;
+];
+
+// Young pupils (often on a parent's phone) see only a few big, simple things.
+const littleNav: NavEntry[] = [
+  { to: "/student", label: "Home", icon: LayoutDashboard },
+  { to: "/student/assignments", label: "My Homework", icon: ClipboardList },
+  { to: "/student/exams", label: "My Tests", icon: ClipboardList },
+  { to: "/student/ai-assistant", label: "Learning Helper", icon: Bot, soon: true },
+];
 
 function NavList({ onNavigate }: { onNavigate?: (() => void) | undefined }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { isLittle } = useStudent();
 
   return (
     <nav className="flex flex-col gap-1">
-      {nav.map(({ to, label, icon: Icon }) => {
+      {(isLittle ? littleNav : nav).map(({ to, label, icon: Icon, soon }) => {
         const active = to === "/student" ? pathname === "/student" : pathname.startsWith(to);
+        if (soon) {
+          return (
+            <div key={to} className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-parchment/35" aria-disabled="true">
+              <Icon className="size-4 shrink-0" strokeWidth={1.8} />
+              <span className="truncate">{label}</span>
+              <span className="ml-auto rounded-full bg-parchment/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide">Soon</span>
+            </div>
+          );
+        }
         return (
           <Link
             key={to}

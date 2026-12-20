@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Copy, KeyRound, Link as LinkIcon } from "lucide-react";
+import { Link as LinkIcon } from "lucide-react";
 
 import { EmptyState, Mono, Notice, PageHeader, Panel } from "@/components/teacher/Shell";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,13 @@ import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync, useClasses, useCampuses, useTeacherFlags, useMySchool } from "@/lib/supabase-data";
 import { getSupabase } from "@/lib/supabase";
-import { createStudentAccountServer, resetStudentPasswordServer } from "@/lib/student.server";
+import {
+  createStudentAccountServer,
+  decideResetRequestServer,
+  listResetRequestsServer,
+  setPupilEmailServer,
+  type ResetRequestRow,
+} from "@/lib/student.server";
 import { generateAdmissionNumber } from "@/lib/campus-utils";
 import { canonicalUrl } from "@/lib/url";
 
@@ -82,11 +88,20 @@ function PupilsPage() {
   const [newFirst, setNewFirst] = useState("");
   const [newLast, setNewLast] = useState("");
   const [created, setCreated] = useState<PupilView | null>(null);
-  const [credentials, setCredentials] = useState<{ id: string; password: string } | null>(null);
+  const [newEmail, setNewEmail] = useState("");
+  const [accountNote, setAccountNote] = useState<{ email: string; emailSent: boolean } | null>(null);
   const [creating, setCreating] = useState(false);
   const [planLimitBlocked, setPlanLimitBlocked] = useState(false);
-  const [resetResult, setResetResult] = useState<{ pupilName: string; admissionNo: string; password: string } | null>(null);
-  const [resetting, setResetting] = useState(false);
+  const [requests, setRequests] = useState<ResetRequestRow[]>([]);
+  const [deciding, setDeciding] = useState<string | null>(null);
+
+  async function loadRequests() {
+    const r = await listResetRequestsServer();
+    if (r.ok) setRequests(r.requests);
+  }
+  useEffect(() => {
+    void loadRequests();
+  }, [schoolId, assignedClassId]);
 
   const parentSignupLink = canonicalUrl("/parent-signup");
 
@@ -100,29 +115,40 @@ function PupilsPage() {
     [pupils, query],
   );
 
-  async function resetPassword(pupil: PupilView) {
-    if (!schoolId) return;
-    setResetResult(null);
-    setResetting(true);
-    const r = await resetStudentPasswordServer({
-      data: { pupilId: pupil.id, schoolId },
-    });
-    setResetting(false);
-    if (r.ok) {
-      setResetResult({
-        pupilName: `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim(),
+  async function decide(id: string, approve: boolean) {
+    setDeciding(id);
+    const r = await decideResetRequestServer({ data: { requestId: id, approve } });
+    setDeciding(null);
+    if (!r.ok) return toast.error(r.error);
+    toast.success(approve ? "Reset link sent to the pupil's email" : "Request declined");
+    void loadRequests();
+  }
+
+  async function createLogin(pupil: PupilView) {
+    const email = window.prompt(`Email address for ${pupil.first_name ?? "this pupil"} (Gmail is fine):`);
+    if (!email || !schoolId) return;
+    const r = await createStudentAccountServer({
+      data: {
+        pupilId: pupil.id,
         admissionNo: pupil.admission_no ?? "",
-        password: r.password,
-      });
-      toast.success("Password reset", { description: "New password generated — share it with the student." });
-    } else {
-      toast.error("Password reset failed", { description: r.error });
-    }
+        firstName: pupil.first_name ?? "",
+        lastName: pupil.last_name ?? "",
+        schoolId,
+        studentEmail: email,
+      },
+    });
+    if (!r.ok) return toast.error(r.error);
+    toast.success(r.emailSent ? `Password link sent to ${r.email}` : "Login created, but the email could not be sent");
+    reload();
   }
 
   async function addPupil() {
     if (!newFirst.trim()) {
       toast.error("Enter the pupil's first name.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail.trim())) {
+      toast.error("Enter the pupil's email address. Ask them to create a Gmail if they do not have one.");
       return;
     }
     if (!assignedClassId) {
@@ -134,7 +160,7 @@ function PupilsPage() {
       toast.error("Database not configured.");
       return;
     }
-    setCredentials(null);
+    setAccountNote(null);
     setCreated(null);
 
     // Plan limit check — block if school has reached its pupil cap
@@ -168,6 +194,7 @@ function PupilsPage() {
         admission_no: admissionNo,
         class_id: assignedClassId,
         campus_id: classCampusId,
+        student_email: newEmail.trim().toLowerCase(),
         active: true,
       })
       .select("id, admission_no, first_name, last_name, parent_id")
@@ -189,6 +216,7 @@ function PupilsPage() {
     setCreated(pupil);
     setNewFirst("");
     setNewLast("");
+    setNewEmail("");
     toast.success("Pupil added", { description: `${pupil.first_name} · ${pupil.admission_no}` });
 
     setCreating(true);
@@ -199,14 +227,15 @@ function PupilsPage() {
         firstName: data.first_name ?? "",
         lastName: data.last_name ?? "",
         schoolId,
+        studentEmail: newEmail,
       },
     });
     setCreating(false);
 
     if (acct.ok) {
-      setCredentials({ id: admissionNo, password: acct.password });
+      setAccountNote({ email: acct.email, emailSent: acct.emailSent });
       toast.success("Pupil account created", {
-        description: "Login credentials generated — share them with the student.",
+        description: acct.emailSent ? `Password link sent to ${acct.email}` : "Account ready, but the email could not be sent.",
       });
     } else {
       toast.error("Pupil account creation failed", { description: acct.error });
@@ -260,7 +289,7 @@ function PupilsPage() {
             </a>
           </div>
         )}
-        <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.3fr_auto] lg:items-end">
           <div>
             <Label htmlFor="pupil-first" className="text-xs text-slate-muted">
               First name
@@ -285,6 +314,19 @@ function PupilsPage() {
               className="mt-2 bg-parchment/60"
             />
           </div>
+          <div>
+            <Label htmlFor="pupil-email" className="text-xs text-slate-muted">
+              Pupil's email (Gmail)
+            </Label>
+            <Input
+              id="pupil-email"
+              type="email"
+              value={newEmail}
+              onChange={(e) => setNewEmail(e.target.value)}
+              placeholder="e.g. chinaza@gmail.com"
+              className="mt-2 bg-parchment/60"
+            />
+          </div>
           <Button onClick={addPupil} className="bg-ink-navy hover:bg-ink-navy-soft">
             Add pupil
           </Button>
@@ -299,32 +341,16 @@ function PupilsPage() {
               <p className="text-xs text-slate-muted">Student ID (login username & parent linking code)</p>
               <Mono className="text-base text-ink-navy">{created.admission_no}</Mono>
             </div>
-            {credentials ? (
+            {accountNote ? (
               <div className="mt-4 rounded-lg border border-brass/30 bg-parchment/60 p-4">
-                <p className="text-xs font-medium text-ink-navy">Pupil login credentials</p>
+                <p className="text-xs font-medium text-ink-navy">
+                  {accountNote.emailSent ? "Password link sent" : "Account created"}
+                </p>
                 <p className="mt-2 text-xs text-slate-muted">
-                  Username: <Mono className="text-ink-navy">{credentials.id}</Mono>
+                  {accountNote.emailSent
+                    ? `The pupil chooses their own password from the email sent to ${accountNote.email}. They sign in with the Student ID above.`
+                    : `We could not email ${accountNote.email}. Check the address, then use "Forgot password" on the sign-in page so the pupil can ask for a new link.`}
                 </p>
-                <p className="mt-1 text-xs text-slate-muted">
-                  Password: <Mono className="text-ink-navy">{credentials.password}</Mono>
-                </p>
-                <p className="mt-3 text-xs text-slate-muted">
-                  The student logs in at the sign-in page using this Student ID and password.
-                  Copy these now — the password won't be shown again.
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-3"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(
-                      `Student ID: ${credentials.id}\nPassword: ${credentials.password}`,
-                    ).catch(() => {});
-                    toast.success("Credentials copied");
-                  }}
-                >
-                  <Copy className="size-3.5" /> Copy credentials
-                </Button>
               </div>
             ) : creating ? (
               <p className="mt-3 text-xs text-slate-muted">Creating student login account…</p>
@@ -336,35 +362,29 @@ function PupilsPage() {
         ) : null}
       </Panel>
 
-      {resetResult ? (
-        <Panel title="Reset password" className="mb-6">
-          <div className="rounded-lg border border-brass/30 bg-parchment/60 p-4">
-            <p className="text-xs font-medium text-ink-navy">
-              New password for {resetResult.pupilName}
-            </p>
-            <p className="mt-2 text-xs text-slate-muted">
-              Student ID: <Mono className="text-ink-navy">{resetResult.admissionNo}</Mono>
-            </p>
-            <p className="mt-1 text-xs text-slate-muted">
-              New password: <Mono className="text-ink-navy">{resetResult.password}</Mono>
-            </p>
-            <p className="mt-3 text-xs text-slate-muted">
-              Share this with the student. The old password no longer works.
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="mt-3"
-              onClick={() => {
-                navigator.clipboard?.writeText(
-                  `Student ID: ${resetResult.admissionNo}\nPassword: ${resetResult.password}`,
-                ).catch(() => {});
-                toast.success("Credentials copied");
-              }}
-            >
-              <Copy className="size-3.5" /> Copy credentials
-            </Button>
-          </div>
+      {requests.length > 0 ? (
+        <Panel title="Password reset requests" hint="Pupils who say they lost their password. Approve only after you have checked with them." className="mb-6">
+          <ul className="divide-y divide-hairline">
+            {requests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="text-sm font-medium text-ink-navy">{r.name}</p>
+                  <p className="text-xs text-slate-muted">
+                    <Mono>{r.admissionNo}</Mono> · asked {new Date(r.createdAt).toLocaleDateString("en-NG")}
+                    {!r.hasEmail ? " · no email on file" : ""}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button size="sm" disabled={deciding === r.id} onClick={() => void decide(r.id, true)}>
+                    Approve and email link
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={deciding === r.id} onClick={() => void decide(r.id, false)}>
+                    Decline
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
         </Panel>
       ) : null}
 
@@ -444,17 +464,11 @@ function PupilsPage() {
                     </td>
                     <td className="py-3 pr-4">
                       {p.student_user_id ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-7 gap-1.5 text-xs"
-                          onClick={() => resetPassword(p)}
-                          disabled={resetting}
-                        >
-                          <KeyRound className="size-3" /> Reset password
-                        </Button>
+                        <span className="text-xs text-slate-muted">Account active</span>
                       ) : (
-                        <span className="text-xs text-slate-muted">No account</span>
+                        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => void createLogin(p)}>
+                          Create login
+                        </Button>
                       )}
                     </td>
                   </tr>
