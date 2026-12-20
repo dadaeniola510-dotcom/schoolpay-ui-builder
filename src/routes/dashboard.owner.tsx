@@ -1,5 +1,5 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
-import { LayoutDashboard, Users, FileBarChart, Building2, School, ClipboardCheck, Palette, Settings, Network, ArrowLeftRight } from "lucide-react";
+import { LayoutDashboard, Users, FileBarChart, Building2, School, ClipboardCheck, Palette, Globe, Settings, Network, ArrowLeftRight } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
@@ -18,6 +18,7 @@ const nav: NavItem[] = [
   { label: "Campuses", to: "/dashboard/owner/campuses", icon: Building2 },
   { label: "Classes", to: "/dashboard/owner/classes", icon: School },
   { label: "Branding", to: "/dashboard/owner/branding", icon: Palette },
+  { label: "Website Address", to: "/dashboard/owner/website-address", icon: Globe },
   { label: "Reports", to: "/dashboard/owner/reports", icon: FileBarChart },
   { label: "Account Settings", to: "/dashboard/owner/settings", icon: Settings },
 ];

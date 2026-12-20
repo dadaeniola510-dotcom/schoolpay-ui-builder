@@ -51,7 +51,7 @@ const nav: NavItem[] = [
   { label: "Reminder Settings", to: "/principal/reminders", icon: BellRing },
   { label: "WhatsApp Integration", to: "/principal/whatsapp", icon: MessageCircle },
   { label: "Communication Settings", to: "/principal/communication-settings", icon: MessageSquare },
-  { label: "Custom Domain", to: "/principal/custom-domain", icon: Globe, locked: true },
+  { label: "Website Address", to: "/principal/custom-domain", icon: Globe },
   { label: "Report Card Settings", to: "/principal/report-card-settings", icon: FileSpreadsheet },
   { label: "House System", to: "/principal/house-system", icon: Flag },
   { label: "School Calendar", to: "/principal/calendar", icon: CalendarDays },
