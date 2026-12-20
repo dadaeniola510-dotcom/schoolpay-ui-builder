@@ -86,8 +86,8 @@ export function Pricing() {
                 Annual management fee
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                From year 2, by school size. Covers hosting, updates, support and the AI, SMS and
-                WhatsApp services.
+                From year 2, by school size. Pays for hosting, daily backups and security, support,
+                updates and the AI assistant on free models. Premium AI is an optional extra.
               </p>
               <dl className="mt-5 divide-y divide-border/70 text-sm">
                 {PRICING_TIERS.map((t) => (

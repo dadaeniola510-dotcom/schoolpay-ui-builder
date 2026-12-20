@@ -19,7 +19,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import {
   AI_NOT_CONFIGURED_MESSAGE,
-  getAiProvider,
+  resolveAiProviders,
   streamCompletion,
   type CompletionMessage,
 } from "./ai-provider.server";
@@ -512,7 +512,7 @@ export async function handleStaffAiChat(request: Request): Promise<Response> {
   const sb = svcClient();
   const staff = await getStaffFromRequest(request, sb);
   if (!staff) return json({ error: "Authentication required." }, 401);
-  if (getAiProvider().name === "none") return json({ error: AI_NOT_CONFIGURED_MESSAGE }, 503);
+  if ((await resolveAiProviders(staff.schoolId)).length === 0) return json({ error: AI_NOT_CONFIGURED_MESSAGE }, 503);
   if (rateLimited(staff.userId)) {
     return json({ error: "You're sending messages too quickly. Please wait a moment." }, 429);
   }
@@ -557,6 +557,7 @@ export async function handleStaffAiChat(request: Request): Promise<Response> {
       const send = (obj: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
       try {
         const result = await streamCompletion(completionMessages, (d) => send({ d }), {
+          schoolId: staff.schoolId,
           onRetry: (seconds) => send({ retry: seconds }),
         });
         if (result.error) send({ error: result.error, errorType: result.errorType ?? "error" });

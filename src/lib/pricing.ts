@@ -141,3 +141,40 @@ export function managementFee(name: PricingTier): number {
 export function formatNaira(value: number): string {
   return `₦${Math.round(value).toLocaleString("en-NG")}`;
 }
+
+/* ------------------------------------------------------------------ */
+/* Itemised management fee: what the school is actually paying for     */
+/* ------------------------------------------------------------------ */
+
+/** Each line of the annual management fee, with its share of the total. */
+export const MANAGEMENT_FEE_LINES: { key: string; label: string; detail: string; share: number }[] = [
+  { key: "hosting", label: "Hosting and database", detail: "The servers and database that keep your school's portal online, fast and available 24/7.", share: 0.3 },
+  { key: "backup", label: "Daily backups and security", detail: "Automatic daily backups of every record, encrypted storage and protection of pupil data.", share: 0.2 },
+  { key: "support", label: "Technical support", detail: "Help from our team by phone, WhatsApp or email when something does not work.", share: 0.25 },
+  { key: "updates", label: "Updates and improvements", detail: "New features and fixes as they are released, at no extra cost.", share: 0.15 },
+  { key: "ai", label: "AI assistant (free models)", detail: "The study and teaching assistant for pupils and staff, running on free AI models.", share: 0.1 },
+];
+
+/** Optional yearly add-on: the AI assistant on faster, higher-quality paid models. */
+export const AI_PREMIUM_FEE: Record<string, number> = {
+  Starter: 10000,
+  Small: 15000,
+  Medium: 25000,
+  Large: 40000,
+};
+
+export type FeeLine = { key: string; label: string; detail: string; amount: number };
+
+/** Splits a tier's management fee into its lines; amounts add up exactly to the fee. */
+export function feeBreakdown(tierName: string): { total: number; lines: FeeLine[]; aiPremium: number } {
+  const info = tierInfo(tierName) ?? PRICING_TIERS[0]!;
+  const total = info.managementFee;
+  let used = 0;
+  const lines = MANAGEMENT_FEE_LINES.map((l, i) => {
+    const amount =
+      i === MANAGEMENT_FEE_LINES.length - 1 ? total - used : Math.round((total * l.share) / 500) * 500;
+    used += amount;
+    return { key: l.key, label: l.label, detail: l.detail, amount };
+  });
+  return { total, lines, aiPremium: AI_PREMIUM_FEE[info.name] ?? 0 };
+}

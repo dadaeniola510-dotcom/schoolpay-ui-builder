@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useSchool } from "@/lib/supabase-data";
 import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
 import { LeadershipControls } from "@/components/owner/LeadershipControls";
+import { AiPlanCard } from "@/components/owner/AiPlanCard";
 import { SectionsCard } from "@/components/owner/SectionsCard";
 import { SchoolStructureLeadership } from "@/components/owner/SchoolStructureLeadership";
 
@@ -49,6 +50,7 @@ function OwnerSettings() {
 
       <LeadershipControls />
       <SectionsCard />
+      <div className="mt-6"><AiPlanCard /></div>
 
       <div className="mt-6" />
       <SchoolStructureLeadership />
