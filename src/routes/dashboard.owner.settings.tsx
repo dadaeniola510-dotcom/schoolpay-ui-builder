@@ -13,6 +13,8 @@ import { useAuth } from "@/lib/auth-context";
 import { useSchool } from "@/lib/supabase-data";
 import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
 import { LeadershipControls } from "@/components/owner/LeadershipControls";
+import { AiPlanCard } from "@/components/owner/AiPlanCard";
+import { SectionsCard } from "@/components/owner/SectionsCard";
 import { SchoolStructureLeadership } from "@/components/owner/SchoolStructureLeadership";
 
 export const Route = createFileRoute("/dashboard/owner/settings")({
@@ -47,6 +49,8 @@ function OwnerSettings() {
       <PageHeader title="Account Settings" description="Manage your login, profile and account security." />
 
       <LeadershipControls />
+      <SectionsCard />
+      <div className="mt-6"><AiPlanCard /></div>
 
       <div className="mt-6" />
       <SchoolStructureLeadership />

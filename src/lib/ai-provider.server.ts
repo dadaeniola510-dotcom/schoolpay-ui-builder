@@ -13,7 +13,7 @@
  */
 
 export type AiProvider = {
-  name: "gemini" | "dahl" | "none";
+  name: "openrouter-free" | "openrouter" | "nvidia" | "gemini" | "dahl" | "none";
   apiKey: string;
   endpoint: string;
   model: string;
@@ -46,8 +46,78 @@ export function getAiProvider(): AiProvider {
   return { name: "none", apiKey: "", endpoint: "", model: "" };
 }
 
+const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+const NVIDIA_ENDPOINT = "https://integrate.api.nvidia.com/v1/chat/completions";
+
+function env(name: string): string {
+  return (process.env[name] ?? "").trim();
+}
+
+/**
+ * Providers for one school, best first.
+ *
+ *  Free plan:    OpenRouter free model -> NVIDIA free model -> (last resort) legacy.
+ *  Premium plan: OpenRouter paid model (or Gemini if the school chose it) -> others.
+ *
+ * Env (all server-side): OPENROUTER_API_KEY, OPENROUTER_FREE_MODEL,
+ * OPENROUTER_PAID_MODEL, NVIDIA_API_KEY, NVIDIA_MODEL, GEMINI_API_KEY, GEMINI_MODEL.
+ */
+export function buildProviderChain(plan: "free" | "premium", choice: "auto" | "gemini"): AiProvider[] {
+  const chain: AiProvider[] = [];
+  const orKey = env("OPENROUTER_API_KEY");
+  const orFree: AiProvider | null = orKey
+    ? { name: "openrouter-free", apiKey: orKey, endpoint: OPENROUTER_ENDPOINT, model: env("OPENROUTER_FREE_MODEL") || "meta-llama/llama-3.3-70b-instruct:free" }
+    : null;
+  const orPaid: AiProvider | null = orKey
+    ? { name: "openrouter", apiKey: orKey, endpoint: OPENROUTER_ENDPOINT, model: env("OPENROUTER_PAID_MODEL") || "openai/gpt-4o-mini" }
+    : null;
+  const nvKey = env("NVIDIA_API_KEY");
+  const nvidia: AiProvider | null = nvKey
+    ? { name: "nvidia", apiKey: nvKey, endpoint: NVIDIA_ENDPOINT, model: env("NVIDIA_MODEL") || "meta/llama-3.3-70b-instruct" }
+    : null;
+  const gemini = env("GEMINI_API_KEY");
+  const geminiP: AiProvider | null = gemini
+    ? { name: "gemini", apiKey: gemini, endpoint: GEMINI_ENDPOINT, model: env("GEMINI_MODEL") || "gemini-2.5-flash" }
+    : null;
+
+  if (plan === "premium") {
+    if (choice === "gemini") chain.push(geminiP as AiProvider, orPaid as AiProvider);
+    else chain.push(orPaid as AiProvider, geminiP as AiProvider);
+    chain.push(orFree as AiProvider, nvidia as AiProvider);
+  } else {
+    chain.push(orFree as AiProvider, nvidia as AiProvider, geminiP as AiProvider);
+  }
+  const legacy = getAiProvider();
+  const out = chain.filter(Boolean);
+  if (legacy.name === "dahl") out.push(legacy);
+  // De-duplicate by provider name + model.
+  const seen = new Set<string>();
+  return out.filter((p) => (seen.has(p.name + p.model) ? false : (seen.add(p.name + p.model), true)));
+}
+
+/** Providers for a school, from its saved AI plan. */
+export async function resolveAiProviders(schoolId: string | null | undefined): Promise<AiProvider[]> {
+  let plan: "free" | "premium" = "free";
+  let choice: "auto" | "gemini" = "auto";
+  if (schoolId) {
+    try {
+      const { createClient } = await import("@supabase/supabase-js");
+      const url = env("SUPABASE_URL");
+      const m = url.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/);
+      const sb = createClient(m ? `https://${m[1]}.supabase.co` : url, env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+      const { data } = await sb.from("schools").select("ai_plan,ai_choice,ai_premium_until").eq("id", schoolId).maybeSingle();
+      const until = (data as any)?.ai_premium_until ? new Date((data as any).ai_premium_until) : null;
+      if ((data as any)?.ai_plan === "premium" && (!until || until > new Date())) plan = "premium";
+      if ((data as any)?.ai_choice === "gemini") choice = "gemini";
+    } catch {
+      /* fall back to the free plan */
+    }
+  }
+  return buildProviderChain(plan, choice);
+}
+
 export const AI_NOT_CONFIGURED_MESSAGE =
-  "The AI service is not configured. Add GEMINI_API_KEY to the server environment and redeploy.";
+  "The AI service is not configured. Add OPENROUTER_API_KEY (or NVIDIA_API_KEY or GEMINI_API_KEY) to the server environment and redeploy.";
 
 export type CompletionMessage = { role: "system" | "user" | "assistant"; content: string };
 
@@ -60,13 +130,41 @@ export type CompletionResult = {
  * Stream a chat completion, forwarding text deltas to `onDelta`.
  * Retries 429/503 a few times with backoff.
  */
+type StreamOpts = { temperature?: number; maxTokens?: number; onRetry?: (seconds: number) => void; maxRetries?: number };
+
+/** Stream from the school's providers, falling back to the next one on failure. */
 export async function streamCompletion(
   messages: CompletionMessage[],
   onDelta: (text: string) => void,
-  opts: { temperature?: number; maxTokens?: number; onRetry?: (seconds: number) => void } = {},
+  opts: StreamOpts & { schoolId?: string | null } = {},
 ): Promise<CompletionResult> {
-  const ai = getAiProvider();
-  if (ai.name === "none") return { error: AI_NOT_CONFIGURED_MESSAGE, errorType: "error" };
+  const chain = await resolveAiProviders(opts.schoolId);
+  if (chain.length === 0) return { error: AI_NOT_CONFIGURED_MESSAGE, errorType: "error" };
+  let started = false;
+  let last: CompletionResult = { error: AI_NOT_CONFIGURED_MESSAGE, errorType: "error" };
+  for (let i = 0; i < chain.length; i++) {
+    const more = i < chain.length - 1;
+    last = await streamWithProvider(
+      chain[i]!,
+      messages,
+      (t) => {
+        started = true;
+        onDelta(t);
+      },
+      { ...opts, maxRetries: more ? 1 : 3 },
+    );
+    if (!last.error || started) return last;
+    console.warn(`AI provider ${chain[i]!.name} failed (${last.error}); ${more ? "trying next" : "no more providers"}`);
+  }
+  return last;
+}
+
+async function streamWithProvider(
+  ai: AiProvider,
+  messages: CompletionMessage[],
+  onDelta: (text: string) => void,
+  opts: StreamOpts = {},
+): Promise<CompletionResult> {
 
   const body = JSON.stringify({
     model: ai.model,
@@ -76,7 +174,7 @@ export async function streamCompletion(
     stream: true,
   });
 
-  const MAX_RETRIES = 3;
+  const MAX_RETRIES = opts.maxRetries ?? 3;
   let lastStatus = 0;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     if (attempt > 0) {
@@ -110,7 +208,7 @@ export async function streamCompletion(
     }
     if (resp.status === 401 || resp.status === 403) {
       return {
-        error: `The AI key was rejected by ${ai.name === "gemini" ? "Google" : "the provider"} (${resp.status}). Check the API key in the server environment.`,
+        error: `The AI key was rejected by ${ai.name === "gemini" ? "Google" : ai.name.startsWith("openrouter") ? "OpenRouter" : ai.name === "nvidia" ? "NVIDIA" : "the provider"} (${resp.status}). Check the API key in the server environment.`,
         errorType: "error",
       };
     }

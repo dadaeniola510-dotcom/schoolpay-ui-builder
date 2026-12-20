@@ -36,7 +36,7 @@ export const getOwnerLeadershipServer = createServerFn({ method: "GET" }).handle
 
     const [{ data: mine }, { data: school }, { data: wide }] = await Promise.all([
       sb.from("user_roles").select("id").eq("user_id", auth.user.userId).eq("school_id", schoolId).eq("role", "principal").is("campus_id", null),
-      sb.from("schools").select("multi_campus_enabled").eq("id", schoolId).maybeSingle(),
+      sb.from("schools").select("multi_campus_enabled,school_type").eq("id", schoolId).maybeSingle(),
       sb.from("user_roles").select("user_id").eq("school_id", schoolId).eq("role", "principal").is("campus_id", null).neq("user_id", auth.user.userId),
     ]);
 
@@ -49,7 +49,8 @@ export const getOwnerLeadershipServer = createServerFn({ method: "GET" }).handle
     return {
       ok: true,
       alsoPrincipal: (mine?.length ?? 0) > 0,
-      multiCampus: school?.multi_campus_enabled === true,
+      // In a combined school the two sections are not "campuses": wording stays Principal.
+      multiCampus: school?.multi_campus_enabled === true && (school as any)?.school_type !== "combined",
       manager,
     };
   },
@@ -94,6 +95,53 @@ export const setOwnerAlsoPrincipalServer = createServerFn({ method: "POST" })
     return { ok: true, enabled: data.enabled };
   });
 
+/* ---------------------- principal also teaches ---------------------- */
+
+async function principalContext() {
+  const auth = await requireAuth();
+  if (!auth.ok) return { ok: false as const, error: auth.error };
+  const u = auth.user;
+  const sb = svcClient();
+  if (!u.schoolId) return { ok: false as const, error: "No school on this account." };
+  let campusId = u.campusId;
+  let isPrincipal = u.role === "principal";
+  if (u.role === "owner") {
+    const { data: pr } = await sb.from("user_roles").select("campus_id").eq("user_id", u.userId).eq("school_id", u.schoolId).eq("role", "principal");
+    isPrincipal = (pr?.length ?? 0) > 0;
+    campusId = pr?.[0]?.campus_id ?? null;
+  }
+  if (!isPrincipal) return { ok: false as const, error: "Only a principal can do this." };
+  return { ok: true as const, user: u, sb, schoolId: u.schoolId, campusId };
+}
+
+export const getPrincipalTeachingServer = createServerFn({ method: "GET" }).handler(
+  async (): Promise<Result<{ enabled: boolean }>> => {
+    const c = await principalContext();
+    if (!c.ok) return c;
+    const { data } = await c.sb.from("user_roles").select("id").eq("user_id", c.user.userId).eq("school_id", c.schoolId).eq("role", "teacher");
+    return { ok: true, enabled: (data?.length ?? 0) > 0 };
+  },
+);
+
+export const setPrincipalAlsoTeachesServer = createServerFn({ method: "POST" })
+  .validator((input: { enabled: boolean }) => input)
+  .handler(async ({ data }): Promise<Result<{ enabled: boolean }>> => {
+    const c = await principalContext();
+    if (!c.ok) return c;
+    const { sb, user, schoolId } = c;
+    const { data: existing } = await sb.from("user_roles").select("id").eq("user_id", user.userId).eq("school_id", schoolId).eq("role", "teacher");
+    if (data.enabled) {
+      if ((existing?.length ?? 0) === 0) {
+        const { error } = await sb.from("user_roles").insert({ user_id: user.userId, role: "teacher", school_id: schoolId, campus_id: c.campusId });
+        if (error) return { ok: false, error: error.message };
+      }
+    } else if ((existing?.length ?? 0) > 0) {
+      await sb.from("classes").update({ teacher_id: null }).eq("teacher_id", user.userId).eq("school_id", schoolId);
+      await sb.from("user_roles").delete().eq("user_id", user.userId).eq("school_id", schoolId).eq("role", "teacher");
+    }
+    return { ok: true, enabled: data.enabled };
+  });
+
 /* --------------------------- campuses overview --------------------------- */
 
 export type CampusOverviewRow = {
@@ -101,6 +149,8 @@ export type CampusOverviewRow = {
   name: string;
   isMain: boolean;
   principal: string | null;
+  /** "primary" sections are led by a Head Teacher. */
+  section: "primary" | "secondary" | null;
   pupils: number;
   newPupils30d: number;
   classes: number;
@@ -130,7 +180,7 @@ export const getCampusesOverviewServer = createServerFn({ method: "GET" }).handl
 
     const { data: campuses } = await sb
       .from("campuses")
-      .select("id,name,is_main_campus")
+      .select("id,name,is_main_campus,section")
       .eq("school_id", schoolId)
       .is("archived_at", null)
       .order("is_main_campus", { ascending: false });
@@ -187,6 +237,7 @@ export const getCampusesOverviewServer = createServerFn({ method: "GET" }).handl
         campusId: c.id,
         name: c.name,
         isMain: c.is_main_campus === true,
+        section: c.section ?? null,
         principal: principalRow ? (nameById.get(principalRow.user_id as string) ?? "Principal") : null,
         pupils: cp.length,
         newPupils30d: cp.filter((p: any) => new Date(p.created_at) >= since).length,

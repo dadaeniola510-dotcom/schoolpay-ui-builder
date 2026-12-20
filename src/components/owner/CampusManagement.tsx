@@ -142,7 +142,7 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
 
       <SectionCard>
         <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-navy-foreground">
+          <h3 className="text-sm font-semibold text-foreground">
             Active Campuses ({campuses?.length ?? 0})
           </h3>
           <Dialog open={addOpen} onOpenChange={setAddOpen}>
@@ -232,7 +232,7 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
         </div>
 
         {loading ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-navy-foreground/50">
+          <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             Loading campuses…
           </div>
@@ -250,18 +250,18 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
                 >
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy-5">
-                      <Building2 className="h-5 w-5 text-navy-foreground/60" />
+                      <Building2 className="h-5 w-5 text-muted-foreground" />
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <p className="font-medium text-navy-foreground">{c.name}</p>
+                        <p className="font-medium text-foreground">{c.name}</p>
                         {c.is_main_campus && (
                           <span className="rounded-full bg-brass-gold/15 px-2 py-0.5 text-xs font-medium text-brass-gold-dark">
                             Main Campus
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-3 text-xs text-navy-foreground/55">
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
                         <span className="font-mono">{c.campus_code}</span>
                         {c.address && (
                           <span className="flex items-center gap-1">
@@ -305,7 +305,7 @@ export function CampusManagement({ schoolId }: { schoolId: string }) {
             })}
           </div>
         ) : (
-          <div className="py-8 text-center text-sm text-navy-foreground/50">
+          <div className="py-8 text-center text-sm text-muted-foreground">
             No campuses found. Every school should have a Main Campus.
           </div>
         )}

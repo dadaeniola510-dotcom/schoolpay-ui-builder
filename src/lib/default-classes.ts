@@ -31,3 +31,31 @@ export const DEFAULT_CLASSES: DefaultClass[] = [
   { name: "SS 2", level: "senior" },
   { name: "SS 3", level: "senior" },
 ];
+
+export type SchoolType = "primary" | "secondary" | "combined";
+
+/** Plain-language description of each school type, shared by sign-up and settings. */
+export const SCHOOL_TYPE_INFO: Record<SchoolType, { label: string; classes: string; leaders: string }> = {
+  primary: {
+    label: "Nursery & Primary",
+    classes: "Classes: Creche to Primary 6",
+    leaders: "Led by a Head Teacher",
+  },
+  secondary: {
+    label: "Secondary",
+    classes: "Classes: JSS 1 to SS 3",
+    leaders: "Led by a Principal",
+  },
+  combined: {
+    label: "Nursery, Primary & Secondary",
+    classes: "Classes: Creche to SS 3",
+    leaders: "A Head Teacher for the primary section and a Principal for the secondary section",
+  },
+};
+
+/** The default classes for a school type. Unknown or missing type gets everything. */
+export function defaultClassesFor(type: string | null | undefined): DefaultClass[] {
+  if (type === "primary") return DEFAULT_CLASSES.filter((c) => ["creche", "nursery", "primary"].includes(c.level));
+  if (type === "secondary") return DEFAULT_CLASSES.filter((c) => ["junior", "senior"].includes(c.level));
+  return DEFAULT_CLASSES;
+}

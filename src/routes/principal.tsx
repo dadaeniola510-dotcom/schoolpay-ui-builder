@@ -73,6 +73,7 @@ function PrincipalLayout() {
   const baseNav = feeAccessEnabled ? nav : nav.filter((item) => !feeRoutes.includes(item.to));
   // A principal with no campus in a multi-campus school is the School Manager.
   const isManager = (school as any)?.multi_campus_enabled === true && !session?.campusId;
+  const isCampusHead = (school as any)?.school_type === "combined" && !!session?.campusId;
   const visibleNav = isManager
     ? [{ label: "Campuses Overview", to: "/principal/campuses-overview", icon: Network }, ...baseNav]
     : baseNav;
@@ -80,7 +81,7 @@ function PrincipalLayout() {
   return (
     <RoleGuard allowed={["principal"]} loginPath="/login">
       <DashboardShell
-        roleLabel={isManager ? "School Manager" : "Principal"}
+        roleLabel={isManager && (school as any)?.school_type !== "combined" ? "School Manager" : isCampusHead ? "Head Teacher" : "Principal"}
         nav={visibleNav}
         footer={
           <div className="space-y-3">
@@ -97,6 +98,14 @@ function PrincipalLayout() {
                 className="flex items-center gap-2 rounded-lg border border-sidebar-border/60 px-3 py-2 text-sm font-medium text-navy-foreground hover:bg-sidebar-accent/60"
               >
                 <ArrowLeftRight className="size-4" /> Switch to Owner view
+              </Link>
+            ) : null}
+            {session?.alsoTeacher ? (
+              <Link
+                to="/teacher"
+                className="flex items-center gap-2 rounded-lg border border-sidebar-border/60 px-3 py-2 text-sm font-medium text-navy-foreground hover:bg-sidebar-accent/60"
+              >
+                <ArrowLeftRight className="size-4" /> Switch to Teacher view
               </Link>
             ) : null}
             <LogoutButton

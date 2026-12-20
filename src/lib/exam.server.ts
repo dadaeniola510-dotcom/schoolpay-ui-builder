@@ -94,6 +94,24 @@ async function resolvePupil(sb: ReturnType<typeof svcClient>, userId: string) {
 /**
  * Check if the school's subscription is active (not suspended).
  */
+/**
+ * Owners do not manage exams. An owner who is ALSO the principal (a second,
+ * school-wide principal role on the same account) acts as a principal here;
+ * a plain owner keeps the "owner" role and is refused by the role checks.
+ */
+async function examActor(user: AuthUser): Promise<AuthUser> {
+  if (user.role !== "owner" || !user.schoolId) return user;
+  const { data } = await svcClient()
+    .from("user_roles")
+    .select("id")
+    .eq("user_id", user.userId)
+    .eq("school_id", user.schoolId)
+    .eq("role", "principal")
+    .is("campus_id", null)
+    .limit(1);
+  return (data?.length ?? 0) > 0 ? { ...user, role: "principal" } : user;
+}
+
 async function isSchoolActive(sb: ReturnType<typeof svcClient>, schoolId: string): Promise<boolean> {
   const { data } = await sb
     .from("subscriptions")
@@ -114,7 +132,7 @@ export const startExamServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<StartExamResult> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
     if (user.role !== "student") {
       return { ok: false, error: "Only students can start exams." };
@@ -251,7 +269,7 @@ export const saveAnswerServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<SaveAnswerResult> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
     if (user.role !== "student") {
       return { ok: false, error: "Only students can save answers." };
@@ -331,7 +349,7 @@ export const submitExamServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<SubmitExamResult> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
     if (user.role !== "student") {
       return { ok: false, error: "Only students can submit exams." };
@@ -513,7 +531,7 @@ export const getExamForStudentServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true; payload: StudentExamPayload } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
     if (user.role !== "student") {
       return { ok: false, error: "Only students can access this." };
@@ -599,7 +617,7 @@ export const getExamForStudentServer = createServerFn({ method: "POST" })
   });
 
 // ============================================================================
-// PUBLISH RESULTS (owner/principal only)
+// PUBLISH RESULTS (principal only)
 // ============================================================================
 
 export const publishResultsServer = createServerFn({ method: "POST" })
@@ -607,9 +625,9 @@ export const publishResultsServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
-    if (!["owner", "principal", "super_admin", "admin"].includes(user.role)) {
+    if (!["principal", "super_admin", "admin"].includes(user.role)) {
       return { ok: false, error: "Not authorized to publish results." };
     }
 
@@ -666,9 +684,9 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
-    if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+    if (!["principal", "teacher", "super_admin", "admin"].includes(user.role)) {
       return { ok: false, error: "Not authorized to change exam status." };
     }
     if (!["draft", "scheduled", "active", "closed"].includes(data.status)) {
@@ -678,7 +696,7 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
     const sb = svcClient();
     const { data: exam } = await sb
       .from("exams")
-      .select("id, school_id, campus_id, status, created_by, results_published, scheduled_start, scheduled_end")
+      .select("id, school_id, campus_id, status, created_by, results_published, scheduled_start, scheduled_end, approved_at")
       .eq("id", data.examId)
       .limit(1)
       .maybeSingle();
@@ -699,6 +717,9 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
     }
 
     if (data.status === "scheduled" || data.status === "active") {
+      if (!exam.approved_at) {
+        return { ok: false, error: "The principal must approve this exam before it can go live." };
+      }
       const active = await isSchoolActive(sb, exam.school_id);
       if (!active) return { ok: false, error: "School subscription is suspended." };
 
@@ -727,7 +748,10 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
       if (attempts) return { ok: false, error: "Pupils have already started this exam, so it cannot go back to draft." };
     }
 
-    const { error } = await sb.from("exams").update({ status: data.status }).eq("id", exam.id);
+    // Going back to draft withdraws the approval: edits need a fresh review.
+    const patch: Record<string, unknown> = { status: data.status };
+    if (data.status === "draft") Object.assign(patch, { approved_at: null, approved_by: null, submitted_at: null, approval_note: null });
+    const { error } = await sb.from("exams").update(patch).eq("id", exam.id);
     if (error) return { ok: false, error: "Could not change the exam status. Please try again." };
 
     await sb.from("exam_events").insert({
@@ -739,7 +763,7 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
   });
 
 // ============================================================================
-// CREATE EXAM (owner/principal/teacher)
+// CREATE EXAM (principal/teacher)
 // ============================================================================
 
 export const createExamServer = createServerFn({ method: "POST" })
@@ -766,9 +790,9 @@ export const createExamServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true; examId: string } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
-    if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+    if (!["principal", "teacher", "super_admin", "admin"].includes(user.role)) {
       return { ok: false, error: "Not authorized to create exams." };
     }
 
@@ -869,7 +893,7 @@ async function loadManageableExam(
   | { ok: true; exam: { id: string; school_id: string; campus_id: string | null; status: string; created_by: string | null } }
   | { ok: false; error: string }
 > {
-  if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+  if (!["principal", "teacher", "super_admin", "admin"].includes(user.role)) {
     return { ok: false, error: "Not authorized." };
   }
   const { data: exam } = await sb
@@ -893,7 +917,8 @@ async function loadManageableExam(
 async function recalcExamTotals(sb: ReturnType<typeof svcClient>, examId: string) {
   const { data: questions } = await sb.from("exam_questions").select("marks").eq("exam_id", examId);
   const totalMarks = (questions ?? []).reduce((sum, q) => sum + (q.marks ?? 0), 0);
-  await sb.from("exams").update({ total_questions: questions?.length ?? 0, total_marks: totalMarks }).eq("id", examId);
+  // Changing questions withdraws any earlier approval.
+  await sb.from("exams").update({ total_questions: questions?.length ?? 0, total_marks: totalMarks, approved_at: null, approved_by: null }).eq("id", examId);
 }
 
 // ============================================================================
@@ -1081,9 +1106,9 @@ export const assignExamServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true; count: number } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
+    const user = await examActor(auth.user);
 
-    if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+    if (!["principal", "teacher", "super_admin", "admin"].includes(user.role)) {
       return { ok: false, error: "Not authorized." };
     }
 
@@ -1186,4 +1211,68 @@ export const assignExamServer = createServerFn({ method: "POST" })
     }
 
     return { ok: true, count: pupilIds.length };
+  });
+
+
+// ============================================================================
+// APPROVAL WORKFLOW: teacher submits -> principal approves or returns
+// ============================================================================
+
+export const submitExamForApprovalServer = createServerFn({ method: "POST" })
+  .validator((input: { examId: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const user = await examActor(auth.user);
+    const sb = svcClient();
+    const check = await loadManageableExam(sb, user, data.examId);
+    if (!check.ok) return check;
+    if (check.exam.status !== "draft") return { ok: false, error: "Only a draft can be sent for approval." };
+    const { count } = await sb.from("exam_questions").select("id", { count: "exact", head: true }).eq("exam_id", check.exam.id);
+    if (!count) return { ok: false, error: "Add at least one question before sending for approval." };
+    const { error } = await sb
+      .from("exams")
+      .update({ status: "pending_approval", submitted_at: new Date().toISOString(), approval_note: null })
+      .eq("id", check.exam.id);
+    if (error) return { ok: false, error: "Could not send the exam for approval." };
+    await sb.from("exam_events").insert({ exam_id: check.exam.id, event_type: "submitted_for_approval", metadata: { by: user.userId } });
+    return { ok: true };
+  });
+
+export const reviewExamServer = createServerFn({ method: "POST" })
+  .validator((input: { examId: string; decision: "approve" | "return"; note?: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const user = await examActor(auth.user);
+    if (!["principal", "super_admin", "admin"].includes(user.role)) {
+      return { ok: false, error: "Only the principal can approve exams." };
+    }
+    const sb = svcClient();
+    const check = await loadManageableExam(sb, user, data.examId);
+    if (!check.ok) return check;
+    // A principal may approve their own exam straight from draft.
+    if (!["pending_approval", "draft"].includes(check.exam.status)) {
+      return { ok: false, error: "This exam is not waiting for review." };
+    }
+    const note = (data.note ?? "").trim().slice(0, 500) || null;
+    if (data.decision === "return") {
+      if (!note) return { ok: false, error: "Tell the teacher what to change." };
+      const { error } = await sb.from("exams").update({ status: "draft", approval_note: note, approved_at: null, approved_by: null }).eq("id", check.exam.id);
+      if (error) return { ok: false, error: "Could not return the exam." };
+    } else {
+      const { count } = await sb.from("exam_questions").select("id", { count: "exact", head: true }).eq("exam_id", check.exam.id);
+      if (!count) return { ok: false, error: "This exam has no questions yet." };
+      const { error } = await sb
+        .from("exams")
+        .update({ status: "draft", approved_at: new Date().toISOString(), approved_by: user.userId, approval_note: note })
+        .eq("id", check.exam.id);
+      if (error) return { ok: false, error: "Could not approve the exam." };
+    }
+    await sb.from("exam_events").insert({
+      exam_id: check.exam.id,
+      event_type: data.decision === "approve" ? "approved" : "returned",
+      metadata: { by: user.userId, self: check.exam.created_by === user.userId },
+    });
+    return { ok: true };
   });

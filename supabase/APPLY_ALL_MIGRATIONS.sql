@@ -1058,3 +1058,24 @@ UPDATE storage.buckets SET public = false WHERE id = 'school-documents';
 -- 0035: remember at sign-up that the owner also acts as principal.
 ALTER TABLE public.school_applications
   ADD COLUMN IF NOT EXISTS owner_is_principal boolean NOT NULL DEFAULT false;
+-- Exam approval: teachers submit, the principal reviews and approves.
+ALTER TABLE public.exams
+  ADD COLUMN IF NOT EXISTS submitted_at timestamptz,
+  ADD COLUMN IF NOT EXISTS approved_by uuid,
+  ADD COLUMN IF NOT EXISTS approved_at timestamptz,
+  ADD COLUMN IF NOT EXISTS approval_note text;
+-- Exams that already went live before this rule count as approved.
+UPDATE public.exams SET approved_at = coalesce(approved_at, now())
+  WHERE status IN ('scheduled','active','closed') AND approved_at IS NULL;
+-- Sections: a combined school splits into a Primary and a Secondary section.
+-- A section is a campus, so the existing campus isolation (RLS) applies.
+-- The Primary section is led by a Head Teacher (a campus-scoped principal row).
+ALTER TABLE public.campuses ADD COLUMN IF NOT EXISTS section text
+  CHECK (section IS NULL OR section IN ('primary','secondary'));
+-- AI tiers: every school gets the free-model assistant; schools that pay the
+-- optional AI add-on switch to the paid model. 'ai_choice' lets a premium
+-- school prefer Google Gemini instead.
+ALTER TABLE public.schools
+  ADD COLUMN IF NOT EXISTS ai_plan text NOT NULL DEFAULT 'free' CHECK (ai_plan IN ('free','premium')),
+  ADD COLUMN IF NOT EXISTS ai_choice text NOT NULL DEFAULT 'auto' CHECK (ai_choice IN ('auto','gemini')),
+  ADD COLUMN IF NOT EXISTS ai_premium_until timestamptz;

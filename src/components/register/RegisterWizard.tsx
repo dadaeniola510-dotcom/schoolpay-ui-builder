@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { LICENCE_PRICE, formatNaira, tierForPupilCount } from "@/lib/pricing";
+import { SCHOOL_TYPE_INFO } from "@/lib/default-classes";
 import { extractLogoPalette } from "@/lib/logo-colors";
 import { useAuth } from "@/lib/auth-context";
 import { registerSchoolServer, type RegisterSchoolInput } from "@/lib/register.server";
@@ -488,25 +489,23 @@ export function RegisterWizard() {
               <Field id="schoolName" label="School name" value={form.schoolName} onChange={set("schoolName")} error={errors.schoolName} placeholder="e.g. Bright Horizon Academy" />
             </div>
             <div className="sm:col-span-2">
-              <p className="block text-sm font-medium text-foreground">School type</p>
+              <p className="block text-sm font-medium text-foreground">What does your school teach?</p>
               <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                {([
-                  ["primary", "Nursery & Primary"],
-                  ["secondary", "Secondary"],
-                  ["combined", "Combined"],
-                ] as const).map(([v, l]) => (
+                {(["primary", "secondary", "combined"] as const).map((v) => (
                   <button
                     key={v}
                     type="button"
                     onClick={() => set("schoolType")(v)}
-                    className={`rounded-xl border px-3 py-2.5 text-sm transition-colors ${
+                    className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
                       form.schoolType === v ? "border-brass bg-brass-soft/50 ring-1 ring-brass/40" : "border-border bg-background hover:border-brass/40"
                     }`}
                   >
-                    {l}
+                    <span className="block text-sm font-medium">{SCHOOL_TYPE_INFO[v].label}</span>
+                    <span className="mt-0.5 block text-xs text-muted-foreground">{SCHOOL_TYPE_INFO[v].classes}</span>
                   </button>
                 ))}
               </div>
+              <p className="mt-1.5 text-xs text-muted-foreground">We set up your classes to match. You can rename, add or remove classes later.</p>
               {errors.schoolType ? <p className="mt-1.5 text-xs text-destructive">{errors.schoolType}</p> : null}
             </div>
             <div className="sm:col-span-2">
@@ -702,7 +701,7 @@ export function RegisterWizard() {
             <div className="mt-5">
               <Row label="Owner" value={`${form.ownerName} · ${form.ownerEmail}`} />
               <Row label="School" value={form.schoolName} />
-              <Row label="Type" value={form.schoolType === "primary" ? "Nursery & Primary" : form.schoolType === "secondary" ? "Secondary" : form.schoolType === "combined" ? "Combined" : ""} />
+              <Row label="Teaches" value={form.schoolType ? `${SCHOOL_TYPE_INFO[form.schoolType].label} (${SCHOOL_TYPE_INFO[form.schoolType].classes.replace("Classes: ", "")})` : ""} />
               <Row label="Address" value={`${form.schoolAddress}, ${form.schoolState}`} />
               <Row label="Pupils" value={`About ${form.pupilEstimate} (${tier.name} size)`} />
               <Row label="Structure" value={form.structure === "multi" ? `${form.campusNames.filter((n) => n.trim()).length} campuses` : form.ownerIsPrincipal ? "One school · you are also the principal" : "One school"} />

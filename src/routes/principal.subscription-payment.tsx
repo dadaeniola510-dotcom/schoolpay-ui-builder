@@ -6,6 +6,7 @@ import { CreditCard, Loader2, CheckCircle2 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, Pill, Money } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
+import { FeeBreakdown } from "@/components/FeeBreakdown";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync, useSchoolSubscription } from "@/lib/supabase-data";
 import { FOUNDING_LICENCE_PRICE, INCLUDED_SUPPORT_MONTHS, LICENCE_PRICE, formatNaira } from "@/lib/pricing";
@@ -105,7 +106,7 @@ export function SubscriptionPaymentPage() {
     <div>
       <PageHeader
         title="Licence & Payment"
-        description="One-time licence with the first year of hosting and support included. Free schools don't need to pay."
+        description="One-time licence with the first year of hosting and support included."
       />
 
       {verifying ? (
@@ -238,6 +239,12 @@ export function SubscriptionPaymentPage() {
           </SectionCard>
         </div>
       )}
+
+      <div className="mt-6">
+        <SectionCard title="What your management fee pays for" description="From year 2, every line below is what keeps your school running.">
+          <FeeBreakdown tier={billedTier ?? "Starter"} />
+        </SectionCard>
+      </div>
     </div>
   );
 }

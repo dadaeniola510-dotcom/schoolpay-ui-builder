@@ -21,7 +21,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { searchPlatformKnowledge, type PlatformSource } from "./ai-knowledge.server";
 import { searchWeb, type WebSource } from "./ai-web-search.server";
-import { AI_NOT_CONFIGURED_MESSAGE, getAiProvider } from "./ai-provider.server";
+import { AI_NOT_CONFIGURED_MESSAGE, resolveAiProviders } from "./ai-provider.server";
 
 /* ------------------------------------------------------------------ */
 /* Config                                                              */
@@ -400,9 +400,10 @@ async function streamChatCompletion(
   webResearch: boolean,
   onDelta: (text: string) => void,
   onRetry?: (seconds: number) => void,
+  schoolId?: string | null,
 ): Promise<{ sources: { title: string; uri: string }[]; error: string | null; errorType?: "rate_limit" | "daily_quota" }> {
-  const ai = getAiProvider();
-  if (ai.name === "none") return { sources: [], error: AI_NOT_CONFIGURED_MESSAGE };
+  const ai = (await resolveAiProviders(schoolId))[0];
+  if (!ai) return { sources: [], error: AI_NOT_CONFIGURED_MESSAGE };
 
   // Build OpenAI-compatible messages array.
   const messages: Record<string, unknown>[] = [
@@ -564,7 +565,7 @@ export async function handleAiChat(request: Request): Promise<Response> {
 
   // Fail fast with an actionable configuration error instead of sending an
   // unauthenticated request to Dahl and presenting a generic AI failure.
-  if (getAiProvider().name === "none") {
+  if ((await resolveAiProviders(user.schoolId)).length === 0) {
     return new Response(
       JSON.stringify({ error: AI_NOT_CONFIGURED_MESSAGE }),
       { status: 503, headers: { "content-type": "application/json" } },
@@ -695,6 +696,7 @@ export async function handleAiChat(request: Request): Promise<Response> {
             // doesn't go idle and time out during the backoff wait.
             send({ retry: seconds });
           },
+          user.schoolId,
         );
       } catch (error) {
         console.error("AI chat stream failed:", error);

@@ -40,7 +40,7 @@ export function CampusesOverviewPanel() {
           <thead>
             <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
               <th className="px-4 py-3">Campus</th>
-              <th className="px-4 py-3">Principal</th>
+              <th className="px-4 py-3">Led by</th>
               <th className="px-4 py-3 text-right">Pupils</th>
               <th className="px-4 py-3 text-right">New (30d)</th>
               <th className="px-4 py-3 text-right">Attendance (30d)</th>
@@ -51,7 +51,14 @@ export function CampusesOverviewPanel() {
             {data.rows.map((r) => (
               <tr key={r.campusId} className="border-b border-border/60 last:border-0">
                 <td className="px-4 py-3 font-medium">{r.name}{r.isMain ? <span className="ml-2 text-xs text-muted-foreground">main</span> : null}</td>
-                <td className="px-4 py-3">{r.principal ?? <span className="text-amber-700">No principal yet</span>}</td>
+                <td className="px-4 py-3">{r.principal ? (
+                    <>
+                      {r.principal}
+                      {r.section === "primary" ? <span className="ml-2 text-xs text-muted-foreground">Head Teacher, runs this section</span> : null}
+                    </>
+                  ) : (
+                    <span className="text-amber-700">{r.section === "primary" ? "No Head Teacher: you look after this section" : "No principal yet"}</span>
+                  )}</td>
                 <td className="px-4 py-3 text-right">{r.pupils}</td>
                 <td className="px-4 py-3 text-right">{r.newPupils30d}</td>
                 <td className="px-4 py-3 text-right">{pct(r.attendanceRate)}</td>

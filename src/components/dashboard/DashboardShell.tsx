@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Menu, X } from "lucide-react";
+import { Menu, MoreHorizontal, X } from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 
 import {
@@ -100,8 +100,45 @@ export function DashboardShell({
           </button>
           <SchoolBrandMark branding={branding} subtitle={roleLabel} />
         </header>
-        <main className="mx-auto w-full max-w-[1180px] px-4 py-7 sm:px-7 sm:py-9">{children}</main>
+        <main className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-7 sm:px-7 sm:py-9 lg:pb-9">{children}</main>
       </div>
+
+      {/* App-style bottom tab bar on phones */}
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-hairline bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      >
+        <ul className="mx-auto flex max-w-md items-stretch justify-around">
+          {nav.filter((n) => !n.locked).slice(0, 4).map((item) => {
+            const active = pathname === item.to;
+            const Icon = item.icon;
+            return (
+              <li key={item.to} className="flex-1">
+                <Link
+                  to={item.to}
+                  className={cn(
+                    "flex flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-medium",
+                    active ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  <Icon className={cn("size-5", active && "text-gold")} />
+                  <span className="max-w-full truncate">{item.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+          <li className="flex-1">
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              className="flex w-full flex-col items-center gap-0.5 px-1 py-2 text-[11px] font-medium text-muted-foreground"
+            >
+              <MoreHorizontal className="size-5" />
+              <span>More</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
     </BrandingScope>
   );
 }
