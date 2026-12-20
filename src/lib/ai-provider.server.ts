@@ -141,6 +141,7 @@ export async function streamCompletion(
   const chain = await resolveAiProviders(opts.schoolId);
   if (chain.length === 0) return { error: AI_NOT_CONFIGURED_MESSAGE, errorType: "error" };
   let started = false;
+  const failures: string[] = [];
   let last: CompletionResult = { error: AI_NOT_CONFIGURED_MESSAGE, errorType: "error" };
   for (let i = 0; i < chain.length; i++) {
     const more = i < chain.length - 1;
@@ -154,9 +155,11 @@ export async function streamCompletion(
       { ...opts, maxRetries: more ? 1 : 3 },
     );
     if (!last.error || started) return last;
+    failures.push(last.error);
     console.warn(`AI provider ${chain[i]!.name} failed (${last.error}); ${more ? "trying next" : "no more providers"}`);
   }
-  return last;
+  // Short, plain summary of what each provider said (helps set up keys and model names).
+  return { error: `The AI could not answer. ${failures.join(" | ")}`.slice(0, 600), errorType: last.errorType ?? "error" };
 }
 
 async function streamWithProvider(
@@ -215,7 +218,14 @@ async function streamWithProvider(
     if (!resp.ok || !resp.body) {
       const txt = await resp.text().catch(() => "");
       console.error(`AI provider ${ai.name} error ${resp.status}:`, txt.slice(0, 300));
-      return { error: `The AI service returned an error (${resp.status}).`, errorType: "error" };
+      let why = "";
+      try {
+        const j = JSON.parse(txt);
+        why = String(j?.error?.message ?? j?.message ?? j?.detail ?? "").slice(0, 140);
+      } catch {
+        why = txt.replace(/\s+/g, " ").slice(0, 140);
+      }
+      return { error: `${ai.name} ${resp.status}${why ? `: ${why}` : ""}`, errorType: "error" };
     }
 
     const reader = resp.body.getReader();
