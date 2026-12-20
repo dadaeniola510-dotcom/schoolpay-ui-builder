@@ -71,7 +71,7 @@ export const getSchoolHomepageServer = createServerFn({ method: "GET" })
       school: {
         id: school.id,
         name: school.name,
-        slug: school.slug ?? slug,
+        slug: school.slug ?? slug ?? "",
         address: school.address,
         phone: school.phone,
         plan: school.plan ?? null,
@@ -101,14 +101,22 @@ export const getSubdomainSchoolServer = createServerFn({ method: "GET" })
     const request = getRequest() as Request | null;
     const host = request?.headers.get("host") ?? "";
     const slug = extractSchoolSubdomain(host);
-    if (!slug) return { subdomain: false };
-
     const sb = svcClient();
-    const { data: school, error } = await sb
-      .from("schools")
-      .select("id, name, slug, address, phone, plan")
-      .eq("slug", slug)
-      .maybeSingle();
+    let schoolQuery = sb.from("schools").select("id, name, slug, address, phone, plan");
+    if (slug) {
+      schoolQuery = schoolQuery.eq("slug", slug);
+    } else {
+      // A school's own domain (e.g. kingdavidschools.com.ng): resolve the school
+      // from the host name and show its homepage directly, no redirect.
+      const h = (host.split(":")[0] ?? "").toLowerCase();
+      const app = (process.env["APP_URL"] ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase().replace(/^www\./, "");
+      const isOurs = !h || h === "localhost" || h.endsWith(".vercel.app") || (app && (h === app || h === `www.${app}` || h.endsWith(`.${app}`)));
+      if (isOurs) return { subdomain: false };
+      const bare = h.replace(/^www\./, "");
+      schoolQuery = schoolQuery.in("custom_domain", [bare, `www.${bare}`]).limit(1);
+    }
+    const { data: school, error } = await schoolQuery.maybeSingle();
+    if (!slug && !school) return { subdomain: false };
 
     if (error) return { subdomain: true, result: { ok: false, error: error.message } };
     if (!school) return { subdomain: true, result: { ok: false, error: "School not found." } };
