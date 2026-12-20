@@ -10,7 +10,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { SubscriptionBanner } from "@/components/dashboard/SubscriptionBanner";
 import { LogoutButton } from "@/components/dashboard/LogoutButton";
 import { useAuth } from "@/lib/auth-context";
-import { useSchool } from "@/lib/supabase-data";
+import { useCampuses, useSchool } from "@/lib/supabase-data";
 
 const nav: NavItem[] = [
   { label: "Overview", to: "/dashboard/owner", icon: LayoutDashboard },
@@ -30,12 +30,20 @@ function OwnerLayout() {
   const { data: mySchool } = useMySchool();
   const { session } = useAuth();
   const { data: school } = useSchool(session?.schoolId ?? null);
+  const { data: campusRows } = useCampuses(session?.schoolId ?? null);
   if (mySchool && (mySchool.status === "pending" || mySchool.status === "rejected")) {
     return <Navigate to="/waiting-room" />;
   }
-  const ownerNav = (school as any)?.multi_campus_enabled === true
-    ? [...nav.slice(0, 1), { label: "Campuses Overview", to: "/dashboard/owner/campuses-overview", icon: Network }, ...nav.slice(1)]
-    : nav;
+  const multi = (school as any)?.multi_campus_enabled === true;
+  const combined = (campusRows ?? []).some((c: any) => c.section);
+  // Sections (combined school, one site) are not "campuses": hide the Campuses page for them.
+  const ownerNav = multi
+    ? [
+        ...nav.slice(0, 1),
+        { label: combined ? "Sections Overview" : "Campuses Overview", to: "/dashboard/owner/campuses-overview", icon: Network },
+        ...nav.slice(1).filter((n) => !(combined && n.to === "/dashboard/owner/campuses")),
+      ]
+    : nav.filter((n) => n.to !== "/dashboard/owner/campuses");
   return (
     <RoleGuard allowed={["owner"]} loginPath="/login">
       <DashboardShell
