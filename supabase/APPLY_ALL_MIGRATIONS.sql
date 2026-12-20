@@ -1097,3 +1097,14 @@ CREATE INDEX IF NOT EXISTS password_reset_requests_pupil_idx ON public.password_
 -- Service role only: no policies, so no browser access.
 ALTER TABLE public.password_reset_requests ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.password_reset_requests FROM anon, authenticated;
+-- Class notes get their own bucket (the private school-documents bucket holds
+-- verification papers). Size and type limits are enforced by storage itself.
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'school-notes', 'school-notes', true, 5242880,
+  ARRAY['application/pdf','image/png','image/jpeg','image/webp','text/plain',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation']
+)
+ON CONFLICT (id) DO UPDATE SET file_size_limit = EXCLUDED.file_size_limit, allowed_mime_types = EXCLUDED.allowed_mime_types;

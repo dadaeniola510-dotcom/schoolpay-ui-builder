@@ -29,7 +29,7 @@ export type SharedLibraryUploadResult =
   | { ok: true; fileUrl: string }
   | { ok: false; error: string };
 
-const MAX_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export const uploadSharedLibraryFileServer = createServerFn({ method: "POST" })
   .validator((input: SharedLibraryUploadInput) => input)
@@ -46,7 +46,7 @@ export const uploadSharedLibraryFileServer = createServerFn({ method: "POST" })
       return { ok: false, error: "Could not read the file." };
     }
     if (buffer.length === 0) return { ok: false, error: "The file is empty." };
-    if (buffer.length > MAX_BYTES) return { ok: false, error: "File is larger than 25 MB." };
+    if (buffer.length > MAX_BYTES) return { ok: false, error: "File is larger than 10 MB." };
 
     // Safe path: timestamp + sanitized filename
     const safeName = data.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);

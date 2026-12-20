@@ -563,6 +563,21 @@ export async function handleAiChat(request: Request): Promise<Response> {
     });
   }
 
+  // Young pupils (creche, nursery, primary) do not get the open-ended AI chat yet.
+  {
+    const sbLevel = svcClient();
+    const { data: pupilRow } = await sbLevel.from("pupils").select("class_id").eq("student_user_id", user.userId).maybeSingle();
+    if (pupilRow?.class_id) {
+      const { data: cls } = await sbLevel.from("classes").select("level").eq("id", pupilRow.class_id).maybeSingle();
+      if (["creche", "nursery", "primary"].includes(String(cls?.level ?? "").toLowerCase())) {
+        return new Response(JSON.stringify({ error: "The learning helper is coming soon for your class." }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        });
+      }
+    }
+  }
+
   // Fail fast with an actionable configuration error instead of sending an
   // unauthenticated request to Dahl and presenting a generic AI failure.
   if ((await resolveAiProviders(user.schoolId)).length === 0) {
