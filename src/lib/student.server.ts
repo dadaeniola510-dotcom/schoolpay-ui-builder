@@ -13,7 +13,9 @@ import {
   generatePassword,
 } from "./student-utils";
 import { evaluateSubscriptionState } from "./subscription-lifecycle.server";
-import { requireVerifiedAuthUser } from "./auth-guard.server";
+import { requireAuth, requireVerifiedAuthUser } from "./auth-guard.server";
+import { passwordEmail, sendSimpleEmail } from "./simple-email.server";
+import { canonicalUrl } from "./url";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -33,71 +35,106 @@ export type CreateStudentAccountInput = {
   firstName: string;
   lastName: string;
   schoolId: string;
+  /** The pupil's own email (usually Gmail). Their password link goes here. */
+  studentEmail: string;
 };
 
 export type CreateStudentAccountResult =
-  | { ok: true; userId: string; password: string; email: string }
+  | { ok: true; userId: string; email: string; emailSent: boolean }
   | { ok: false; error: string };
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+type StaffCtx = { userId: string; role: string; schoolId: string; campusId: string | null };
+
+/** Teachers, principals and owners of THIS school only. */
+async function requireSchoolStaff(schoolId: string): Promise<{ ok: true; user: StaffCtx } | { ok: false; error: string }> {
+  const auth = await requireAuth();
+  if (!auth.ok) return { ok: false, error: auth.error };
+  const u = auth.user;
+  if (!u.schoolId || u.schoolId !== schoolId) return { ok: false, error: "You do not have access to this school." };
+  if (!["teacher", "principal", "owner"].includes(u.role)) return { ok: false, error: "Not allowed." };
+  return { ok: true, user: { userId: u.userId, role: u.role, schoolId: u.schoolId, campusId: u.campusId } };
+}
+
+/** Can this staff member manage this pupil? Teachers: only their own class. Principals: their campus. */
+async function canManagePupil(sb: ReturnType<typeof svcClient>, user: StaffCtx, pupilId: string) {
+  const { data: pupil } = await sb
+    .from("pupils")
+    .select("id, school_id, class_id, campus_id, first_name, last_name, admission_no, student_user_id, student_email")
+    .eq("id", pupilId)
+    .maybeSingle();
+  if (!pupil || pupil.school_id !== user.schoolId) return null;
+  if (user.role === "teacher") {
+    const { data: cls } = await sb.from("classes").select("teacher_id").eq("id", pupil.class_id).maybeSingle();
+    if (cls?.teacher_id !== user.userId) return null;
+  } else if (user.role === "principal" && user.campusId && pupil.campus_id !== user.campusId) {
+    return null;
+  }
+  return pupil;
+}
+
+async function sendPasswordLink(
+  sb: ReturnType<typeof svcClient>,
+  pupil: { first_name: string | null; admission_no: string | null; student_email: string | null },
+  schoolId: string,
+  kind: "welcome" | "reset",
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!pupil.student_email || !pupil.admission_no) return { ok: false, error: "This pupil has no email on file." };
+  const { data: link, error } = await sb.auth.admin.generateLink({
+    type: "recovery",
+    email: syntheticEmailFor(pupil.admission_no),
+    options: { redirectTo: canonicalUrl("/reset-password") },
+  });
+  const actionLink = (link as any)?.properties?.action_link as string | undefined;
+  if (error || !actionLink) return { ok: false, error: "Could not create the password link." };
+  const { data: school } = await sb.from("schools").select("name").eq("id", schoolId).maybeSingle();
+  const mail = passwordEmail({ name: pupil.first_name ?? "there", schoolName: school?.name ?? "your school", link: actionLink, kind });
+  return sendSimpleEmail({ to: pupil.student_email, ...mail });
+}
+
 /**
- * Creates a Supabase auth account for a student using a synthetic email
- * derived from their Student ID. Sets an auto-generated password (shown
- * once to the teacher). Populates pupils.student_user_id and assigns the
- * student role in user_roles with the correct school_id.
+ * Creates the pupil's login. The pupil signs in with their Student ID; the
+ * password is chosen by the pupil from a link sent to their own email. No
+ * password is ever shown to, or set by, a teacher.
  */
 export const createStudentAccountServer = createServerFn({ method: "POST" })
   .validator((input: CreateStudentAccountInput) => input)
   .handler(async ({ data }): Promise<CreateStudentAccountResult> => {
-    const sb = svcClient();
+    const staff = await requireSchoolStaff(data.schoolId);
+    if (!staff.ok) return staff;
+    const email = data.studentEmail.trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return { ok: false, error: "Enter the pupil's email address (for example their Gmail)." };
 
-    // Block student account creation if the school's subscription is suspended
+    const sb = svcClient();
+    const pupil = await canManagePupil(sb, staff.user, data.pupilId);
+    if (!pupil) return { ok: false, error: "You can only add accounts for pupils in your own class." };
+
     const subState = await evaluateSubscriptionState(data.schoolId);
     if (subState.ok && !subState.canUseApp) {
       return { ok: false, error: "Cannot create student accounts — subscription is suspended. Pay to restore access." };
     }
 
-    const email = syntheticEmailFor(data.admissionNo);
-    const password = generatePassword();
-    const fullName = `${data.firstName} ${data.lastName}`.trim();
+    const loginEmail = syntheticEmailFor(pupil.admission_no ?? data.admissionNo);
+    const fullName = `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim();
 
-    // 1. Create auth user (auto-confirmed, no email sent)
+    // Random password nobody knows; the pupil sets their own from the emailed link.
     const { data: userData, error: createError } = await sb.auth.admin.createUser({
-      email,
-      password,
+      email: loginEmail,
+      password: crypto.randomUUID() + crypto.randomUUID(),
       email_confirm: true,
-      user_metadata: {
-        full_name: fullName,
-        role: "student",
-        school_id: data.schoolId,
-        admission_no: data.admissionNo,
-      },
+      user_metadata: { full_name: fullName, role: "student", school_id: data.schoolId, admission_no: pupil.admission_no },
     });
     const user = userData?.user;
-
     if (createError || !user) {
-      if (createError) {
-        if (
-          createError.message.includes("already been registered") ||
-          createError.message.includes("already exists") ||
-          createError.message.includes("User already registered")
-        ) {
-          return {
-            ok: false,
-            error: "A student account already exists for this Student ID.",
-          };
-        }
-        return { ok: false, error: createError.message };
+      if (createError && /already|registered|exists/i.test(createError.message)) {
+        return { ok: false, error: "A student account already exists for this Student ID." };
       }
-      return { ok: false, error: "Failed to create student account." };
+      return { ok: false, error: createError?.message ?? "Failed to create student account." };
     }
 
-    // 2. Link the pupil record to the auth user
-    await sb
-      .from("pupils")
-      .update({ student_user_id: user.id })
-      .eq("id", data.pupilId);
+    await sb.from("pupils").update({ student_user_id: user.id, student_email: email }).eq("id", pupil.id);
 
-    // 3. Assign student role (UPDATE trigger-created rows, then INSERT if none)
     const { data: updated } = await sb
       .from("user_roles")
       .update({ school_id: data.schoolId })
@@ -105,77 +142,123 @@ export const createStudentAccountServer = createServerFn({ method: "POST" })
       .eq("role", "student")
       .select();
     if (!updated || updated.length === 0) {
-      await sb.from("user_roles").insert({
-        user_id: user.id,
-        role: "student",
-        school_id: data.schoolId,
-      });
+      await sb.from("user_roles").insert({ user_id: user.id, role: "student", school_id: data.schoolId });
     }
 
-    // 4. Upsert profile
     const { error: profileError } = await sb
       .from("profiles")
-      .upsert(
-        { id: user.id, full_name: fullName, email, school_id: data.schoolId },
-        { onConflict: "id" },
-      );
+      .upsert({ id: user.id, full_name: fullName, email: loginEmail, school_id: data.schoolId }, { onConflict: "id" });
     if (profileError) {
-      await sb
-        .from("profiles")
-        .update({ full_name: fullName, school_id: data.schoolId })
-        .eq("id", user.id);
+      await sb.from("profiles").update({ full_name: fullName, school_id: data.schoolId }).eq("id", user.id);
     }
 
-    return { ok: true, userId: user.id, password, email };
+    const sent = await sendPasswordLink(sb, { first_name: pupil.first_name, admission_no: pupil.admission_no, student_email: email }, data.schoolId, "welcome");
+    return { ok: true, userId: user.id, email, emailSent: sent.ok };
+  });
+
+/** Adds or corrects the email of a pupil who was created without one. */
+export const setPupilEmailServer = createServerFn({ method: "POST" })
+  .validator((input: { pupilId: string; schoolId: string; email: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const staff = await requireSchoolStaff(data.schoolId);
+    if (!staff.ok) return staff;
+    const email = data.email.trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return { ok: false, error: "Enter a valid email address." };
+    const sb = svcClient();
+    const pupil = await canManagePupil(sb, staff.user, data.pupilId);
+    if (!pupil) return { ok: false, error: "Pupil not found in your class." };
+    const { error } = await sb.from("pupils").update({ student_email: email }).eq("id", pupil.id);
+    return error ? { ok: false, error: error.message } : { ok: true };
   });
 
 /* ------------------------------------------------------------------ */
-/* Reset student password                                             */
+/* Password reset: pupil asks, teacher approves, link goes to the pupil */
 /* ------------------------------------------------------------------ */
 
-export type ResetStudentPasswordInput = {
-  pupilId: string;
-  schoolId: string;
-};
-
-export type ResetStudentPasswordResult =
-  | { ok: true; password: string }
-  | { ok: false; error: string };
-
-/**
- * Resets a student's login password by looking up the pupil's
- * student_user_id, generating a new password (same pattern as initial
- * creation), and updating the auth user. The new password is returned
- * once for the teacher to relay to the student.
- */
-export const resetStudentPasswordServer = createServerFn({ method: "POST" })
-  .validator((input: ResetStudentPasswordInput) => input)
-  .handler(async ({ data }): Promise<ResetStudentPasswordResult> => {
+/** Public: a pupil who lost their password reports it. Always answers the same way. */
+export const requestStudentResetServer = createServerFn({ method: "POST" })
+  .validator((input: { studentId: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true }> => {
+    const id = data.studentId.trim().toUpperCase();
+    if (id.length < 5 || id.length > 40) return { ok: true };
     const sb = svcClient();
-
-    // Look up the pupil to get their student_user_id
-    const { data: pupil, error: pupilError } = await sb
-      .from("pupils")
-      .select("id, student_user_id, first_name, last_name")
-      .eq("id", data.pupilId)
-      .maybeSingle();
-
-    if (pupilError) return { ok: false, error: pupilError.message };
-    if (!pupil) return { ok: false, error: "Pupil not found." };
-    if (!pupil.student_user_id) {
-      return { ok: false, error: "This pupil doesn't have a student account yet. Add them first to create one." };
+    const { data: pupil } = await sb.from("pupils").select("id, school_id, student_user_id").eq("admission_no", id).maybeSingle();
+    if (pupil?.student_user_id) {
+      const { data: pending } = await sb
+        .from("password_reset_requests")
+        .select("id")
+        .eq("pupil_id", pupil.id)
+        .eq("status", "pending")
+        .limit(1);
+      if (!pending?.length) {
+        await sb.from("password_reset_requests").insert({ school_id: pupil.school_id, pupil_id: pupil.id });
+      }
     }
+    return { ok: true };
+  });
 
-    const password = generatePassword();
+export type ResetRequestRow = { id: string; pupilId: string; name: string; admissionNo: string; createdAt: string; hasEmail: boolean };
 
-    const { error: updateError } = await sb.auth.admin.updateUserById(
-      pupil.student_user_id,
-      { password },
-    );
+export const listResetRequestsServer = createServerFn({ method: "GET" }).handler(
+  async (): Promise<{ ok: true; requests: ResetRequestRow[] } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const u = auth.user;
+    if (!u.schoolId || !["teacher", "principal", "owner"].includes(u.role)) return { ok: false, error: "Not allowed." };
+    const sb = svcClient();
+    const staff: StaffCtx = { userId: u.userId, role: u.role, schoolId: u.schoolId, campusId: u.campusId };
+    const { data: reqs } = await sb
+      .from("password_reset_requests")
+      .select("id, pupil_id, created_at")
+      .eq("school_id", u.schoolId)
+      .eq("status", "pending")
+      .order("created_at", { ascending: true })
+      .limit(100);
+    const out: ResetRequestRow[] = [];
+    for (const r of reqs ?? []) {
+      const pupil = await canManagePupil(sb, staff, r.pupil_id);
+      if (!pupil) continue;
+      out.push({
+        id: r.id,
+        pupilId: pupil.id,
+        name: `${pupil.first_name ?? ""} ${pupil.last_name ?? ""}`.trim(),
+        admissionNo: pupil.admission_no ?? "",
+        createdAt: r.created_at,
+        hasEmail: !!pupil.student_email,
+      });
+    }
+    return { ok: true, requests: out };
+  },
+);
 
-    if (updateError) return { ok: false, error: updateError.message };
+export const decideResetRequestServer = createServerFn({ method: "POST" })
+  .validator((input: { requestId: string; approve: boolean }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const u = auth.user;
+    if (!u.schoolId || !["teacher", "principal", "owner"].includes(u.role)) return { ok: false, error: "Not allowed." };
+    const sb = svcClient();
+    const staff: StaffCtx = { userId: u.userId, role: u.role, schoolId: u.schoolId, campusId: u.campusId };
+    const { data: req } = await sb
+      .from("password_reset_requests")
+      .select("id, pupil_id, school_id, status")
+      .eq("id", data.requestId)
+      .maybeSingle();
+    if (!req || req.school_id !== u.schoolId || req.status !== "pending") return { ok: false, error: "Request not found." };
+    const pupil = await canManagePupil(sb, staff, req.pupil_id);
+    if (!pupil) return { ok: false, error: "This pupil is not in your class." };
 
-    return { ok: true, password };
+    if (data.approve) {
+      if (!pupil.student_email) return { ok: false, error: "Add this pupil's email first, then approve." };
+      const sent = await sendPasswordLink(sb, pupil, u.schoolId, "reset");
+      if (!sent.ok) return sent;
+    }
+    await sb
+      .from("password_reset_requests")
+      .update({ status: data.approve ? "approved" : "declined", decided_by: u.userId, decided_at: new Date().toISOString() })
+      .eq("id", req.id);
+    return { ok: true };
   });
 
 /* ------------------------------------------------------------------ */
