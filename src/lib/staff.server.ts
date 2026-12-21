@@ -3,6 +3,7 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
+import { requireAuth } from "./auth-guard.server";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -30,6 +31,18 @@ export type CreateFinanceStaffResult =
 export const createFinanceStaffServer = createServerFn({ method: "POST" })
   .validator((input: CreateFinanceStaffInput) => input)
   .handler(async ({ data }): Promise<CreateFinanceStaffResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (
+      !auth.user.schoolId ||
+      auth.user.schoolId !== data.schoolId ||
+      !["owner", "admin", "super_admin"].includes(auth.user.role)
+    ) {
+      return { ok: false, error: "Only the school owner can add staff." };
+    }
+    if (!data.fullName?.trim() || (data.password ?? "").length < 8) {
+      return { ok: false, error: "Enter a name and a password of at least 8 characters." };
+    }
     const sb = svcClient();
 
     // 1. Create auth user (auto-confirmed, no email sent)

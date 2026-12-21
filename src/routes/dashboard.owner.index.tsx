@@ -220,6 +220,7 @@ function OwnerIndex() {
         <SetupChecklist
           staff={staff}
           multiCampus={(campuses?.length ?? 0) >= 2}
+          paymentConnected={!!(school as any)?.paystack_subaccount_code}
           campusesWithoutPrincipal={(campuses ?? []).filter((c) => !staff.some((m) => m.role === "principal" && (m.campusId === c.id || !m.campusId))).length}
         />
       ) : null}
@@ -249,27 +250,6 @@ function OwnerIndex() {
               tone="gold"
             />
           </div>
-
-          <SectionCard title="Today at a glance" description="A live snapshot from your school's records.">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="rounded-lg border border-hairline bg-secondary/40 p-4">
-                <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                  <GraduationCap className="size-3.5" /> Pupils
-                </div>
-                <div className="numeric mt-2 text-2xl font-semibold text-emerald">
-                  {campusPupils.length}
-                </div>
-              </div>
-              <div className="rounded-lg border border-hairline bg-secondary/40 p-4">
-                <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-                  <Users className="size-3.5" /> Staff
-                </div>
-                <div className="numeric mt-2 text-2xl font-semibold">
-                  {campusStaff.length}
-                </div>
-              </div>
-            </div>
-          </SectionCard>
 
           {/* ── Phase 6: Per-campus Principal display ───────────────── */}
           {campuses && campuses.length >= 2 ? (
@@ -525,7 +505,7 @@ function OwnerIndex() {
             </div>
           </SectionCard>
 
-          <PaymentAccountSection schoolId={schoolId ?? ""} businessName={school?.name ?? null} />
+          <div id="payment-account" className="scroll-mt-24"><PaymentAccountSection schoolId={schoolId ?? ""} businessName={school?.name ?? null} /></div>
           <PaymentMethodsSection schoolId={schoolId ?? ""} />
         </div>
       )}

@@ -12,6 +12,7 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
+import { requireAuth } from "./auth-guard.server";
 
 export type SendPrincipalInviteInput = {
   principalName: string;
@@ -38,6 +39,11 @@ function svcClient() {
 export const sendPrincipalInviteServer = createServerFn({ method: "POST" })
   .validator((input: SendPrincipalInviteInput) => input)
   .handler(async ({ data }): Promise<SendPrincipalInviteResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (auth.user.schoolId !== data.schoolId || !["owner", "admin", "super_admin"].includes(auth.user.role)) {
+      return { ok: false, error: "Only the school owner can invite a principal." };
+    }
     const sb = svcClient();
 
     const { error } = await sb.auth.admin.inviteUserByEmail(
