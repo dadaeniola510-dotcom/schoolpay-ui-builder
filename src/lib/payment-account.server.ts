@@ -115,7 +115,7 @@ export const getSchoolPaymentAccountServer = createServerFn({ method: "POST" })
     return {
       ok: true,
       status: {
-        connected: !!school.paystack_subaccount_code,
+        connected: !!school.paystack_subaccount_code && school.paystack_connected !== false,
         subaccountCode: school.paystack_subaccount_code ?? null,
         businessName: school.name ?? null,
         accountName: school.account_name ?? null,
@@ -124,6 +124,37 @@ export const getSchoolPaymentAccountServer = createServerFn({ method: "POST" })
         paystackVerified: school.paystack_connected ?? null,
       },
     };
+  });
+
+/** Ask the bank (through Paystack) whose account this is. Returns null when it cannot be checked. */
+async function resolveAccountName(k: string, bankCode: string, accountNumber: string): Promise<{ name: string | null; error: string | null }> {
+  try {
+    const res = await fetch(
+      `${PAYSTACK_BASE}/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
+      { headers: { Authorization: `Bearer ${k}` } },
+    );
+    const json: any = await res.json();
+    if (json?.status && json?.data?.account_name) return { name: String(json.data.account_name), error: null };
+    return { name: null, error: json?.message ?? "Could not verify the account." };
+  } catch {
+    return { name: null, error: "Could not reach Paystack to verify the account." };
+  }
+}
+
+/** Owner-only: show the real account name before connecting, so typos are caught. */
+export const resolveBankAccountServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string; bankCode: string; accountNumber: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true; accountName: string | null; note?: string } | { ok: false; error: string }> => {
+    const auth = await requireOwner(data.schoolId);
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (!data.bankCode || !/^\d{10}$/.test(data.accountNumber ?? "")) return { ok: false, error: "Enter the bank and a 10-digit account number." };
+    const k = secret();
+    if (!k) return { ok: false, error: "Paystack is not configured." };
+    // Test keys cannot look up real accounts, so skip the check there.
+    if (k.startsWith("sk_test_")) return { ok: true, accountName: null, note: "Test mode: account name check skipped." };
+    const r = await resolveAccountName(k, data.bankCode, data.accountNumber);
+    if (r.name) return { ok: true, accountName: r.name };
+    return { ok: false, error: r.error ?? "Could not verify the account." };
   });
 
 export type ConnectAccountInput = {
@@ -149,6 +180,14 @@ export const connectSchoolPaymentAccountServer = createServerFn({ method: "POST"
 
     const sb = svcClient();
 
+    // 0. Check the account really exists and belongs to the name we will store.
+    let accountName = data.businessName.trim();
+    if (!k.startsWith("sk_test_")) {
+      const r = await resolveAccountName(k, data.bankCode, data.accountNumber);
+      if (!r.name) return { ok: false, error: `We could not verify that account. ${r.error ?? ""} Check the bank and account number.`.trim() };
+      accountName = r.name;
+    }
+
     // 1. Reuse an existing subaccount if one already exists for this school.
     const { data: school } = await sb
       .from("schools")
@@ -160,15 +199,23 @@ export const connectSchoolPaymentAccountServer = createServerFn({ method: "POST"
 
     if (subaccountCode) {
       // Update the existing subaccount's bank details rather than create a new one.
-      await fetch(`${PAYSTACK_BASE}/subaccount/${subaccountCode}`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          business_name: data.businessName.trim(),
-          settlement_bank: data.bankCode,
-          account_number: data.accountNumber,
-        }),
-      }).catch(() => undefined);
+      let upd: any = null;
+      try {
+        const r = await fetch(`${PAYSTACK_BASE}/subaccount/${encodeURIComponent(subaccountCode)}`, {
+          method: "PUT",
+          headers: { Authorization: `Bearer ${k}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            business_name: data.businessName.trim(),
+            settlement_bank: data.bankCode,
+            account_number: data.accountNumber,
+          }),
+        });
+        upd = await r.json();
+      } catch {
+        return { ok: false, error: "Could not reach Paystack. Nothing was changed. Please try again." };
+      }
+      // Never report success if Paystack refused the change.
+      if (!upd?.status) return { ok: false, error: upd?.message ?? "Paystack did not accept the new bank details." };
     } else {
       // 2. Create a new subaccount.
       const res = await fetch(`${PAYSTACK_BASE}/subaccount`, {
@@ -195,7 +242,7 @@ export const connectSchoolPaymentAccountServer = createServerFn({ method: "POST"
         paystack_subaccount_code: subaccountCode,
         settlement_bank: data.bankName,
         account_number: data.accountNumber,
-        account_name: data.businessName.trim(),
+        account_name: accountName,
         paystack_connected: true,
       })
       .eq("id", data.schoolId);
@@ -241,7 +288,7 @@ export const testPaystackSubaccountServer = createServerFn({ method: "POST" })
     return { ok: true, verified: !!json.data?.subaccount_code };
   });
 
-/** Owner-only: disconnect the school's Paystack subaccount (clears the code). */
+/** Owner-only: disconnect the school's payment account. Fee payments stop until a new one is connected. */
 export const disconnectSchoolPaymentAccountServer = createServerFn({ method: "POST" })
   .validator((input: { schoolId: string }) => input)
   .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
@@ -250,7 +297,13 @@ export const disconnectSchoolPaymentAccountServer = createServerFn({ method: "PO
     const sb = svcClient();
     const { error } = await sb
       .from("schools")
-      .update({ paystack_connected: false })
+      .update({
+        paystack_connected: false,
+        paystack_subaccount_code: null,
+        settlement_bank: null,
+        account_number: null,
+        account_name: null,
+      })
       .eq("id", data.schoolId);
     if (error) return { ok: false, error: error.message };
     return { ok: true };
