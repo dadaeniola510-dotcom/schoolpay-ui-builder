@@ -8,7 +8,6 @@
  * on selection (with preview); Save persists all values.
  */
 import { useEffect, useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Copy, ExternalLink, ImagePlus, Loader2, Trash2, Upload } from "lucide-react";
 
@@ -226,12 +225,13 @@ export function HomepageSettings() {
   const liveUrl = school?.slug ? getSchoolPublicUrl(school.slug) : null;
 
   return (
+    <div className="space-y-4">
     <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
       {/* ------------------------------ Branding ------------------------------ */}
       <div className="space-y-4">
         <SectionCard
           title="Branding"
-          description="Shown in the nav, hero and footer of your public homepage."
+          description="Your name, tagline and colour appear on every page of your website."
         >
           <div className="space-y-4">
             <div className="space-y-1.5">
@@ -240,7 +240,7 @@ export function HomepageSettings() {
                 id="hp-display-name"
                 value={form.displayName}
                 onChange={(e) => set("displayName", e.target.value)}
-                placeholder="e.g. Aurelia Academy"
+                placeholder="e.g. King David Group of Schools"
                 maxLength={80}
               />
             </div>
@@ -251,7 +251,7 @@ export function HomepageSettings() {
                 id="hp-tagline"
                 value={form.tagline}
                 onChange={(e) => set("tagline", e.target.value)}
-                placeholder="Learn Beyond Limits"
+                placeholder="e.g. Excellence is a language"
                 maxLength={120}
               />
             </div>
@@ -279,13 +279,13 @@ export function HomepageSettings() {
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                Drives buttons, accents and highlights across the homepage.
+                Used for buttons, cards, the menu and the footer on every page.
               </p>
             </div>
           </div>
         </SectionCard>
 
-        <SectionCard title="Contact details" description="Displayed in the homepage Contact section.">
+        <SectionCard title="Contact details" description="Shown on the Contact page, the top bar and the footer.">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="hp-address">Address</Label>
@@ -345,7 +345,7 @@ export function HomepageSettings() {
           </div>
         </SectionCard>
 
-        <SectionCard title="Stats band" description="The three numbers in the hero stats band.">
+        <SectionCard title="Numbers on the home page (optional)" description="Three numbers shown under the banner.">
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label htmlFor="hp-stat-years">Years of excellence</Label>
@@ -368,16 +368,32 @@ export function HomepageSettings() {
 
       {/* ------------------------------ Photos ------------------------------ */}
       <div className="space-y-4">
+        {/* Live preview of the banner, updates as you type */}
+        <div className="overflow-hidden rounded-2xl border border-border shadow-sm">
+          <div className="flex items-center gap-2 bg-white px-3 py-2">
+            {form.logoUrl ? <img src={form.logoUrl} alt="" className="size-7 rounded object-contain" /> : <span className="size-7 rounded" style={{ background: form.primaryColor }} />}
+            <span className="truncate text-xs font-bold text-foreground">{form.displayName || "Your school name"}</span>
+          </div>
+          <div className="relative px-4 py-8 text-white" style={{ background: form.primaryColor || DEFAULT_PRIMARY_COLOR }}>
+            {form.heroImageUrl ? <img src={form.heroImageUrl} alt="" className="absolute inset-0 size-full object-cover opacity-40" /> : null}
+            <div className="relative">
+              <p className="text-[10px] font-semibold uppercase tracking-widest opacity-80">Admissions open</p>
+              <p className="mt-1 font-display text-xl font-bold leading-tight">{form.tagline || "Your tagline appears here"}</p>
+            </div>
+          </div>
+          <p className="bg-card px-3 py-2 text-[11px] text-muted-foreground">Preview of your home page banner</p>
+        </div>
+
         <SectionCard
-          title="Live homepage"
-          description="Your school's public page uses these settings."
+          title="Your website"
+          description="This is the address parents and pupils visit."
           actions={
             liveUrl ? (
               <Button variant="outline" size="sm" asChild>
-                <Link to="/s/$schoolSlug" params={{ schoolSlug: school!.slug! }}>
+                <a href={liveUrl} target="_blank" rel="noreferrer">
                   <ExternalLink className="size-3.5" />
                   View live
-                </Link>
+                </a>
               </Button>
             ) : null
           }
@@ -385,7 +401,7 @@ export function HomepageSettings() {
           {liveUrl ? (
             <div className="flex items-center gap-2">
               <p className="flex-1 truncate text-sm text-muted-foreground">
-                Your homepage lives at <span className="font-medium text-foreground">{liveUrl}</span>
+                Your website is at <span className="font-medium text-foreground">{liveUrl}</span>
               </p>
               <Button
                 variant="outline"
@@ -402,12 +418,6 @@ export function HomepageSettings() {
           ) : (
             <p className="text-sm text-muted-foreground">Your school doesn't have a public slug yet.</p>
           )}
-          <div className="mt-3 flex items-center justify-end">
-            <Button onClick={save} disabled={saving || loadingSettings}>
-              {saving ? <Loader2 className="size-4 animate-spin" /> : null}
-              {saving ? "Saving…" : "Save changes"}
-            </Button>
-          </div>
         </SectionCard>
 
         {/* Logo */}
@@ -437,7 +447,7 @@ export function HomepageSettings() {
         </SectionCard>
 
         {/* Hero image */}
-        <SectionCard title="Hero image" description="The main photo in the homepage hero.">
+        <SectionCard title="Home page banner photo" description="The big photo at the top of your home page.">
           <input ref={heroInput} type="file" accept={IMAGE_TYPES.join(",")} className="hidden" onChange={(e) => onPick(e, "hero")} />
           <div className="space-y-3">
             <div className="overflow-hidden rounded-xl border border-border bg-secondary/40">
@@ -445,7 +455,7 @@ export function HomepageSettings() {
                 <img src={form.heroImageUrl} alt="Hero preview" className="aspect-[4/3] w-full object-cover" />
               ) : (
                 <div className="grid aspect-[4/3] place-items-center text-sm text-muted-foreground">
-                  Default stock photo will be used
+                  No photo yet. The banner will use your school colour.
                 </div>
               )}
             </div>
@@ -457,7 +467,7 @@ export function HomepageSettings() {
               {form.heroImageUrl ? (
                 <Button variant="ghost" size="sm" onClick={() => set("heroImageUrl", null)}>
                   <Trash2 className="size-3.5" />
-                  Remove (use default)
+                  Remove
                 </Button>
               ) : null}
             </div>
@@ -466,8 +476,8 @@ export function HomepageSettings() {
 
         {/* Campus photos */}
         <SectionCard
-          title="Campus life photos"
-          description={`Up to ${MAX_CAMPUS_PHOTOS} photos of your students, campus, events and facilities. Shown in the Campus Life grid; default stock photos are used until you upload.`}
+          title="Photo gallery"
+          description={`Up to ${MAX_CAMPUS_PHOTOS} photos of your students, campus, events and facilities. Shown on your home page. Until you add photos, no gallery is shown.`}
         >
           <input ref={campusInput} type="file" accept={IMAGE_TYPES.join(",")} className="hidden" onChange={(e) => onPick(e, "campus")} />
           <div className="grid grid-cols-3 gap-2">
@@ -508,6 +518,27 @@ export function HomepageSettings() {
           </p>
         </SectionCard>
       </div>
+    </div>
+
+    {/* Save bar: always in reach, also on phones */}
+    <div className="sticky bottom-[4.5rem] z-20 lg:bottom-3">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card/95 px-4 py-3 shadow-lg backdrop-blur">
+        <p className="hidden text-sm text-muted-foreground sm:block">Photos upload straight away. Press Save to publish your changes.</p>
+        <div className="ml-auto flex items-center gap-2">
+          {liveUrl ? (
+            <Button variant="outline" asChild>
+              <a href={liveUrl} target="_blank" rel="noreferrer">
+                <ExternalLink className="size-4" /> View website
+              </a>
+            </Button>
+          ) : null}
+          <Button onClick={save} disabled={saving || loadingSettings}>
+            {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        </div>
+      </div>
+    </div>
     </div>
   );
 }

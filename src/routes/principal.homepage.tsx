@@ -25,8 +25,8 @@ function PrincipalHomepagePage() {
   return (
     <div>
       <PageHeader
-        title="Homepage"
-        description="Your school's public page — branding, photos and contact details. Changes appear at /s/your-school-slug."
+        title="School website"
+        description="Fill this in once and your public website (home, about, admission, contact and portal pages) updates for everyone."
       />
       <HomepageSettings />
     </div>

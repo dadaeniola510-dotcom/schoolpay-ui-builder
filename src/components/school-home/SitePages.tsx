@@ -73,10 +73,10 @@ export function HomePage({ data, base }: P) {
     <>
       {/* Hero */}
       <section className="relative isolate overflow-hidden text-white">
-        <img src={data.heroImageUrl} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+        {data.heroImageUrl ? <img src={data.heroImageUrl} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" /> : <div className="absolute inset-0 -z-20" style={{ background: "var(--school-primary)" }} />}
         <div
           className="absolute inset-0 -z-10"
-          style={{ background: "linear-gradient(100deg, color-mix(in srgb, var(--school-primary) 55%, black) 8%, rgba(0,0,0,0.35) 70%)", opacity: 0.92 }}
+          style={{ background: "linear-gradient(100deg, color-mix(in srgb, var(--school-primary) 55%, black) 8%, rgba(0,0,0,0.35) 70%)", opacity: data.heroImageUrl ? 0.92 : 1 }}
         />
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28 lg:py-36">
           <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 text-xs font-semibold backdrop-blur">

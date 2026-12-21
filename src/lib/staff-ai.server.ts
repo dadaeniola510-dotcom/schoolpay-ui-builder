@@ -506,6 +506,18 @@ function rateLimited(userId: string): boolean {
 
 type InMsg = { role: "user" | "assistant"; content: string };
 
+/** Run work so it keeps going after the browser disconnects (Vercel waitUntil, when present). */
+function keepAlive(job: Promise<unknown>) {
+  try {
+    const ctx = (globalThis as any)[Symbol.for("@vercel/request-context")]?.get?.();
+    ctx?.waitUntil?.(job);
+  } catch {
+    /* not on Vercel */
+  }
+}
+
+const STALE_PENDING_MS = 150_000;
+
 export async function handleStaffAiChat(request: Request): Promise<Response> {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -517,26 +529,78 @@ export async function handleStaffAiChat(request: Request): Promise<Response> {
     return json({ error: "You're sending messages too quickly. Please wait a moment." }, 429);
   }
 
-  let body: { messages?: unknown };
+  let body: { chatId?: unknown; message?: unknown; regenerate?: unknown };
   try {
-    body = (await request.json()) as { messages?: unknown };
+    body = (await request.json()) as typeof body;
   } catch {
     return json({ error: "Invalid request body." }, 400);
   }
-  const raw = Array.isArray(body.messages) ? body.messages : [];
-  const messages: InMsg[] = raw
-    .filter(
-      (m): m is InMsg =>
-        !!m &&
-        typeof m === "object" &&
-        ((m as InMsg).role === "user" || (m as InMsg).role === "assistant") &&
-        typeof (m as InMsg).content === "string",
-    )
-    .map((m) => ({ role: m.role, content: m.content.slice(0, 6000) }))
-    .slice(-12);
-  if (messages.length === 0 || messages[messages.length - 1]!.role !== "user") {
-    return json({ error: "Empty message." }, 400);
+  let text = typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "";
+  const regenerate = body.regenerate === true;
+  let chatId = typeof body.chatId === "string" ? body.chatId : "";
+
+  // --- the chat (saved so it survives reloads) ---
+  if (chatId) {
+    const { data: chat } = await sb.from("staff_ai_chats").select("id,user_id").eq("id", chatId).maybeSingle();
+    if (!chat || chat.user_id !== staff.userId) return json({ error: "Chat not found." }, 404);
+    const { data: pend } = await sb
+      .from("staff_ai_messages")
+      .select("id,updated_at")
+      .eq("chat_id", chatId)
+      .eq("status", "pending")
+      .limit(1);
+    if (pend?.length && Date.now() - new Date(pend[0]!.updated_at as string).getTime() < STALE_PENDING_MS) {
+      return json({ error: "The AI is still answering your last message." }, 409);
+    }
+    if (pend?.length) {
+      await sb.from("staff_ai_messages").update({ status: "error", error: "The answer was interrupted." }).eq("chat_id", chatId).eq("status", "pending");
+    }
   }
+  if (regenerate && chatId) {
+    // Drop the last answer and re-ask the last question.
+    const { data: msgs } = await sb.from("staff_ai_messages").select("id,role,content").eq("chat_id", chatId).order("created_at", { ascending: false }).limit(6);
+    const drop: string[] = [];
+    for (const m of msgs ?? []) {
+      if (m.role === "assistant") drop.push(m.id as string);
+      else {
+        text = (m.content as string) || "";
+        break;
+      }
+    }
+    if (drop.length) await sb.from("staff_ai_messages").delete().in("id", drop);
+  }
+  if (!text) return json({ error: "Empty message." }, 400);
+
+  if (!chatId) {
+    const { data: created, error: cErr } = await sb
+      .from("staff_ai_chats")
+      .insert({ school_id: staff.schoolId, user_id: staff.userId, title: text.replace(/\s+/g, " ").slice(0, 60) })
+      .select("id")
+      .single();
+    if (cErr || !created) return json({ error: "Could not save this chat. Please try again." }, 500);
+    chatId = created.id as string;
+  }
+  if (!regenerate) await sb.from("staff_ai_messages").insert({ chat_id: chatId, role: "user", content: text });
+  const { data: asst, error: aErr } = await sb
+    .from("staff_ai_messages")
+    .insert({ chat_id: chatId, role: "assistant", content: "", status: "pending" })
+    .select("id")
+    .single();
+  if (aErr || !asst) return json({ error: "Could not save this chat. Please try again." }, 500);
+  const asstId = asst.id as string;
+
+  // --- conversation so far (the model sees the last 12 finished messages) ---
+  const { data: hist } = await sb
+    .from("staff_ai_messages")
+    .select("role,content,status")
+    .eq("chat_id", chatId)
+    .neq("id", asstId)
+    .order("created_at", { ascending: false })
+    .limit(12);
+  const messages: InMsg[] = (hist ?? [])
+    .reverse()
+    .filter((m) => (m.role === "user" || m.status === "done") && (m.content as string))
+    .map((m) => ({ role: m.role as "user" | "assistant", content: (m.content as string).slice(0, 6000) }));
 
   let snapshot: string;
   try {
@@ -552,21 +616,60 @@ export async function handleStaffAiChat(request: Request): Promise<Response> {
   ];
 
   const encoder = new TextEncoder();
+  let clientGone = false;
+  let full = "";
+  let lastSave = 0;
+  const save = async (patch: Record<string, unknown>) => {
+    await sb.from("staff_ai_messages").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", asstId);
+  };
+
   const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      const send = (obj: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
-      try {
-        const result = await streamCompletion(completionMessages, (d) => send({ d }), {
-          schoolId: staff.schoolId,
-          onRetry: (seconds) => send({ retry: seconds }),
-        });
-        if (result.error) send({ error: result.error, errorType: result.errorType ?? "error" });
-        else send({ done: true });
-      } catch (e) {
-        console.error("staff-ai: stream failed:", e);
-        send({ error: "The AI connection was interrupted. Please try again.", errorType: "error" });
-      }
-      controller.close();
+    start(controller) {
+      const send = (obj: unknown) => {
+        if (clientGone) return;
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+        } catch {
+          clientGone = true;
+        }
+      };
+      send({ chat: chatId, msg: asstId });
+      // The job keeps running and saving even if the browser leaves.
+      const job = (async () => {
+        try {
+          const result = await streamCompletion(
+            completionMessages,
+            (d) => {
+              full += d;
+              send({ d });
+              if (Date.now() - lastSave > 1200) {
+                lastSave = Date.now();
+                void save({ content: full });
+              }
+            },
+            { schoolId: staff.schoolId, onRetry: (seconds) => send({ retry: seconds }) },
+          );
+          if (result.error) {
+            await save({ content: full, status: "error", error: result.error });
+            send({ error: result.error, errorType: result.errorType ?? "error" });
+          } else {
+            await save({ content: full, status: "done", error: null });
+            await sb.from("staff_ai_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId);
+            send({ done: true });
+          }
+        } catch (e) {
+          console.error("staff-ai: stream failed:", e);
+          await save({ content: full, status: "error", error: "The AI connection was interrupted. Please try again." });
+          send({ error: "The AI connection was interrupted. Please try again.", errorType: "error" });
+        }
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
+      })();
+      keepAlive(job);
+      return job;
     },
   });
 
