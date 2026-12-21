@@ -40,7 +40,7 @@ export const Route = createFileRoute("/principal")({
 const nav: NavItem[] = [
   { label: "Overview", to: "/principal", icon: LayoutDashboard },
   { label: "AI Assistant", to: "/principal/ai-assistant", icon: Sparkles },
-  { label: "Homepage", to: "/principal/homepage", icon: Palette },
+  { label: "School Website", to: "/principal/homepage", icon: Palette },
   { label: "Branding", to: "/principal/branding", icon: Palette },
   { label: "Teachers", to: "/principal/teachers", icon: Users },
   { label: "Subjects", to: "/principal/subjects", icon: BookOpen },

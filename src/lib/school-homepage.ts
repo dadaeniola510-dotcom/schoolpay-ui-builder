@@ -131,10 +131,8 @@ export function buildSchoolSiteData(
   school: Pick<SchoolRow, "id" | "name" | "slug" | "address" | "phone" | "plan">,
   settings: SchoolHomepageSettingsRow | null,
 ): SchoolSiteData {
-  const campusPhotos =
-    Array.isArray(settings?.campus_photos) && settings.campus_photos.length > 0
-      ? settings.campus_photos.slice(0, MAX_CAMPUS_PHOTOS)
-      : DEFAULT_CAMPUS_PHOTOS;
+  // Only the school's own photos are shown. No stock pictures.
+  const campusPhotos = Array.isArray(settings?.campus_photos) ? settings.campus_photos.slice(0, MAX_CAMPUS_PHOTOS) : [];
 
   // Resolve "Powered by" attribution: lower tiers (free/small) always show it;
   // Medium/Large/Custom may hide it if show_powered_by=false in settings.
@@ -163,7 +161,7 @@ export function buildSchoolSiteData(
       "Visit our campus — address available on request.",
     phone: settings?.phone?.trim() || school.phone || "",
     logoUrl: settings?.logo_url || null,
-    heroImageUrl: settings?.hero_image_url || DEFAULT_HERO_IMAGE,
+    heroImageUrl: settings?.hero_image_url || "",
     campusPhotos,
     statYears: settings?.stat_years?.trim() || DEFAULT_STAT_YEARS,
     statStudents: settings?.stat_students?.trim() || DEFAULT_STAT_STUDENTS,
