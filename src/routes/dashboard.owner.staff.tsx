@@ -27,9 +27,9 @@ export const Route = createFileRoute("/dashboard/owner/staff")({
   head: () => ({
     meta: [
       { title: "Staff — SchoolPay Lite Owner" },
-      { name: "description", content: "View-only list of your school's staff on SchoolPay Lite." },
+      { name: "description", content: "Your school's staff on SchoolPay Lite." },
       { property: "og:title", content: "Staff — SchoolPay Lite Owner" },
-      { property: "og:description", content: "View-only list of your school's staff on SchoolPay Lite." },
+      { property: "og:description", content: "Your school's staff on SchoolPay Lite." },
     ],
   }),
 });
@@ -89,8 +89,7 @@ function OwnerStaff() {
     if (!r.ok) { toast.error(r.error); return; }
     toast.success("Finance staff account created", { description: `${finName.trim()} can now sign in.` });
     setFinName(""); setFinEmail(""); setFinPassword(""); setShowForm(false);
-    // Refresh staff list
-    window.location.reload();
+    reloadStaff();
   }
 
   const filtered = useMemo(() => {

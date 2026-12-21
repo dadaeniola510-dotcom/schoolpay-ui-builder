@@ -19,6 +19,7 @@ import {
   listPaystackBanksServer,
   getSchoolPaymentAccountServer,
   connectSchoolPaymentAccountServer,
+  resolveBankAccountServer,
   testPaystackSubaccountServer,
   disconnectSchoolPaymentAccountServer,
   type PaymentAccountStatus,
@@ -35,6 +36,8 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
   const [accountNumber, setAccountNumber] = useState("");
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [resolved, setResolved] = useState<{ name: string | null; note?: string; error?: string } | null>(null);
+  const [resolving, setResolving] = useState(false);
 
   async function reload() {
     setLoading(true);
@@ -49,6 +52,20 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
   }
 
   useEffect(() => { reload(); /* eslint-disable-next-line */ }, [schoolId]);
+
+  // Show the real name on the bank account as soon as bank and number are filled in.
+  useEffect(() => {
+    setResolved(null);
+    if (!bankCode || !/^\d{10}$/.test(accountNumber)) return;
+    let alive = true;
+    setResolving(true);
+    resolveBankAccountServer({ data: { schoolId, bankCode, accountNumber } }).then((r) => {
+      if (!alive) return;
+      setResolving(false);
+      setResolved(r.ok ? { name: r.accountName, note: r.note } : { name: null, error: r.error });
+    });
+    return () => { alive = false; };
+  }, [bankCode, accountNumber, schoolId]);
 
   async function connect() {
     if (!bizName.trim()) return void toast.error("Business name is required.");
@@ -107,7 +124,7 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label>Business / School name</Label>
-              <Input value={bizName} onChange={(e) => setBizName(e.target.value)} placeholder="As registered with the bank" />
+              <Input value={bizName} onChange={(e) => setBizName(e.target.value)} placeholder="Your school name" />
             </div>
             <div className="space-y-1.5">
               <Label>Account number</Label>
@@ -123,6 +140,16 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
               </Select>
             </div>
           </div>
+
+          {resolving ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Checking the account with the bank…</p>
+          ) : resolved?.name ? (
+            <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><CheckCircle2 className="size-4" /> Account name: <span className="font-semibold">{resolved.name}</span>. Check this is your school's account.</p>
+          ) : resolved?.error ? (
+            <p className="flex items-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"><XCircle className="size-4" /> {resolved.error}</p>
+          ) : resolved?.note ? (
+            <p className="text-xs text-muted-foreground">{resolved.note}</p>
+          ) : null}
 
           <div className="flex flex-wrap gap-2">
             {connected ? (
@@ -140,7 +167,7 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
 
           <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0" />
-            A Paystack subaccount is created (or reused if one exists) using your secret key on the server. The key is never exposed to the browser.
+            The bank checks the account name first. Then Paystack sets up your school payout account. Fee payments from parents are paid out to this account.
           </p>
         </div>
       )}

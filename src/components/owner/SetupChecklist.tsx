@@ -13,11 +13,14 @@ export function SetupChecklist({
   staff,
   multiCampus,
   campusesWithoutPrincipal,
+  paymentConnected,
 }: {
   staff: StaffMember[];
   multiCampus: boolean;
   /** Multi-campus only: campuses that still have no principal. */
   campusesWithoutPrincipal: number;
+  /** The school's payout bank account is connected. */
+  paymentConnected: boolean;
 }) {
   const hasPrincipal = staff.some((s) => s.role === "principal");
   const hasFinance = staff.some((s) => s.role === "finance");
@@ -56,6 +59,14 @@ export function SetupChecklist({
     done: hasFinance,
   });
 
+  items.push({
+    key: "bank",
+    title: "Connect your school's bank account",
+    hint: "Parents cannot pay fees online until this is done",
+    to: "#payment-account",
+    done: paymentConnected,
+  });
+
   const remaining = items.filter((i) => !i.done).length;
   if (remaining === 0) return null;
 
@@ -69,10 +80,28 @@ export function SetupChecklist({
       <ul className="mt-4 space-y-2">
         {items.map((i) => (
           <li key={i.key}>
+            {i.to.startsWith("#") ? (
+              <a href={i.to} className="flex items-center gap-3 rounded-xl border border-hairline bg-background px-3.5 py-3 transition hover:border-brass-gold/50">
+                <ItemBody i={i} />
+              </a>
+            ) : (
             <Link
               to={i.to}
               className="flex items-center gap-3 rounded-xl border border-hairline bg-background px-3.5 py-3 transition hover:border-brass-gold/50"
             >
+              <ItemBody i={i} />
+            </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function ItemBody({ i }: { i: Item }) {
+  return (
+    <>
               <span className={`grid size-6 shrink-0 place-items-center rounded-full border ${i.done ? "border-emerald bg-emerald text-white" : "border-border"}`}>
                 {i.done ? <Check className="size-3.5" /> : null}
               </span>
@@ -80,11 +109,7 @@ export function SetupChecklist({
                 <span className={`block text-sm font-medium ${i.done ? "text-muted-foreground line-through" : "text-foreground"}`}>{i.title}</span>
                 <span className="block text-xs text-muted-foreground">{i.hint}</span>
               </span>
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+    </>
   );
 }

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
+import { changeMyPasswordServer } from "@/lib/account.server";
 import { useSchool } from "@/lib/supabase-data";
 import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
 import { LeadershipControls } from "@/components/owner/LeadershipControls";
@@ -37,9 +38,12 @@ function OwnerSettings() {
 
   const passwordsMatch = next.length > 0 && next === confirm;
 
-  function submitPassword() {
+  async function submitPassword() {
     if (!current || !next || !confirm) { toast.error("Fill in all password fields"); return; }
     if (!passwordsMatch) { toast.error("New password and confirmation do not match"); return; }
+    if (next.length < 8) { toast.error("The new password must be at least 8 characters"); return; }
+    const r = await changeMyPasswordServer({ data: { current, next } });
+    if (!r.ok) { toast.error(r.error); return; }
     toast.success("Password updated");
     setCurrent(""); setNext(""); setConfirm("");
   }

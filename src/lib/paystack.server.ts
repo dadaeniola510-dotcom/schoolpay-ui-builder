@@ -724,62 +724,6 @@ export const verifyFeePayment = createServerFn({ method: "POST" })
     }
   });
 
-/* ------------------------------------------------------------------ */
-/* Subaccount creation (per-school settlement)                         */
-/* ------------------------------------------------------------------ */
-
-export type CreateSubaccountInput = {
-  schoolId: string;
-  bankName: string;
-  accountNumber: string;
-  businessName: string;
-};
-
-export type CreateSubaccountResult =
-  { ok: true; subaccountCode: string } | { ok: false; error: string };
-
-export const createPaystackSubaccount = createServerFn({ method: "POST" })
-  .validator((input: CreateSubaccountInput) => input)
-  .handler(async ({ data }): Promise<CreateSubaccountResult> => {
-    const secret = process.env["PAYSTACK_SECRET_KEY"];
-    if (!secret) return { ok: false, error: "Paystack is not configured." };
-
-    const res = await fetch(`${PAYSTACK_BASE}/subaccount`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${secret}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        business_name: data.businessName,
-        settlement_bank: data.bankName,
-        account_number: data.accountNumber,
-        percentage_charge: 0,
-      }),
-    });
-    const json: any = await res.json();
-    if (!json?.status || !json?.data?.subaccount_code) {
-      return { ok: false, error: json?.message ?? "Subaccount creation failed." };
-    }
-
-    const sb = svcClient();
-    const { error } = await sb
-      .from("schools")
-      .update({
-        paystack_subaccount_code: json.data.subaccount_code,
-        settlement_bank: data.bankName,
-        account_number: data.accountNumber,
-      })
-      .eq("id", data.schoolId);
-
-    if (error) {
-      console.error("Failed to store subaccount code:", error.message);
-      return { ok: false, error: "Subaccount created but could not save to school record." };
-    }
-
-    return { ok: true, subaccountCode: json.data.subaccount_code };
-  });
-
 /**
  * Webhook handler — called by Paystack on payment events. Mounted as a raw
  * route so the body is JSON, not a server function payload.

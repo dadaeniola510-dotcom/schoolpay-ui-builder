@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth-context";
+import { changeMyPasswordServer } from "@/lib/account.server";
 import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog";
 
 export const Route = createFileRoute("/teacher/settings")({
@@ -30,7 +31,7 @@ function SettingsPage() {
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
 
-  function submit() {
+  async function submit() {
     if (!current || !next || !confirm) {
       toast.error("Fill in all three password fields.");
       return;
@@ -41,6 +42,11 @@ function SettingsPage() {
     }
     if (next !== confirm) {
       toast.error("The new passwords do not match.");
+      return;
+    }
+    const r = await changeMyPasswordServer({ data: { current, next } });
+    if (!r.ok) {
+      toast.error(r.error);
       return;
     }
     setCurrent("");

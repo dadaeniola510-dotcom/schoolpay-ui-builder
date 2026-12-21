@@ -9,6 +9,7 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
+import { requireAuth } from "./auth-guard.server";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -35,6 +36,14 @@ export type CreateCalendarEventResult =
 export const createCalendarEvent = createServerFn({ method: "POST" })
   .validator((input: CreateCalendarEventInput) => input)
   .handler(async ({ data }): Promise<CreateCalendarEventResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (
+      auth.user.schoolId !== data.schoolId ||
+      !["owner", "principal", "admin", "super_admin"].includes(auth.user.role)
+    ) {
+      return { ok: false, error: "You can't add events for this school." };
+    }
     if (!data.title.trim()) return { ok: false, error: "Event title is required." };
     if (!data.type) return { ok: false, error: "Event type is required." };
     if (!data.startsAt) return { ok: false, error: "Start date is required." };
@@ -50,7 +59,7 @@ export const createCalendarEvent = createServerFn({ method: "POST" })
         description: data.description?.trim() || null,
         starts_at: data.startsAt,
         ends_at: data.endsAt || null,
-        created_by: data.userId,
+        created_by: auth.user.userId,
       })
       .select("id")
       .single();
