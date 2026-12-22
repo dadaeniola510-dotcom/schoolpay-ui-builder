@@ -68,7 +68,7 @@ function StatusBadge({ status }: { status: WhatsAppStatus | null }) {
 /* Main component                                                      */
 /* ------------------------------------------------------------------ */
 
-export function WhatsAppIntegration() {
+export function WhatsAppIntegration({ embedded = false }: { embedded?: boolean } = {}) {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? "";
 
@@ -160,11 +160,13 @@ export function WhatsAppIntegration() {
 
   return (
     <div>
+      {embedded ? null : (
       <PageHeader
         title="WhatsApp Integration"
         description="Connect your school's WhatsApp Business Cloud API to send fee reminders, payment confirmations, and announcements to parents."
         actions={loading ? undefined : <StatusBadge status={status} />}
       />
+      )}
 
       {loading ? (
         <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">

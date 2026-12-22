@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { isSchoolFeePayment } from "@/lib/dashboard-utils";
 import { useEffect, useState } from "react";
 import {
   Building2,
@@ -97,9 +98,9 @@ function OwnerIndex() {
   for (const p of pupils ?? []) {
     if (p.campus_id) pupilCampusMap.set(p.id, p.campus_id);
   }
-  const campusPayments = (payments ?? []).filter((p) => {
+  const campusPayments = (payments ?? []).filter(isSchoolFeePayment).filter((p) => {
     if (campusSel === "all") return true;
-    if (!p.pupil_id) return false; // subscription/fee-free payments
+    if (!p.pupil_id) return false;
     return pupilCampusMap.get(p.pupil_id) === campusSel;
   });
 

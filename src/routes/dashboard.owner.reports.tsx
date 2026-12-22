@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/lib/auth-context";
 import { useSchool, useSchoolPayments, useSchoolPupils, useClasses, useInvoices, useCampuses } from "@/lib/supabase-data";
-import { koboToNaira } from "@/lib/dashboard-utils";
+import { koboToNaira, isSchoolFeePayment } from "@/lib/dashboard-utils";
 import { CampusSwitcher, filterByCampus, type CampusSelection } from "@/components/owner/CampusSwitcher";
 import { useState } from "react";
 
@@ -65,7 +65,7 @@ function OwnerReports() {
   for (const p of pupils ?? []) {
     if (p.campus_id) pupilCampusMap.set(p.id, p.campus_id);
   }
-  const campusPayments = (payments ?? []).filter((p) => {
+  const campusPayments = (payments ?? []).filter(isSchoolFeePayment).filter((p) => {
     if (campusSel === "all") return true;
     if (!p.pupil_id) return false;
     return pupilCampusMap.get(p.pupil_id) === campusSel;

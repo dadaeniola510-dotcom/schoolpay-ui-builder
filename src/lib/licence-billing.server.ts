@@ -248,6 +248,10 @@ export type BillingSummary = {
   managementFee: number;
   /** End of the included / paid support year (ISO date) or null. */
   supportEndsOn: string | null;
+  /** When the licence was first paid (ISO) or null. */
+  licencePaidAt: string | null;
+  /** What the school has paid SchoolPay Lite, newest first. */
+  history: { date: string; label: string; amountKobo: number }[];
 };
 
 /** What the billing page needs to show the right prices. */
@@ -259,6 +263,14 @@ export const getBillingSummary = createServerFn({ method: "POST" })
       throw new Error("Not allowed.");
     }
     const sb = svcClient();
+    const { data: hist } = await sb
+      .from("payments")
+      .select("paid_at,created_at,amount_kobo,payment_type,status")
+      .eq("school_id", data.schoolId)
+      .is("pupil_id", null)
+      .eq("status", "success")
+      .order("created_at", { ascending: false })
+      .limit(20);
     const [{ data: sub }, { data: school }, quote, size] = await Promise.all([
       sb
         .from("subscriptions")
@@ -280,5 +292,11 @@ export const getBillingSummary = createServerFn({ method: "POST" })
       pupilCount: size.pupils,
       managementFee: billedTier ? (tierInfo(billedTier)?.managementFee ?? 0) : 0,
       supportEndsOn: sub?.current_period_end ?? null,
+      licencePaidAt: sub?.licence_paid_at ?? null,
+      history: ((hist ?? []) as any[]).map((h) => ({
+        date: h.paid_at ?? h.created_at,
+        label: h.payment_type === "ai_premium" ? "Premium AI (1 year)" : "Licence / management fee",
+        amountKobo: h.amount_kobo,
+      })),
     };
   });

@@ -133,7 +133,7 @@ export type SendReminderResult =
  * Uses only connected channels. Fallback priority: WhatsApp → SMS → Email.
  */
 export const sendFeeRemindersServer = createServerFn({ method: "POST" })
-  .validator((input: { schoolId: string }) => input)
+  .validator((input: { schoolId: string; template?: string }) => input)
   .handler(async ({ data }): Promise<SendReminderResult> => {
     const auth = await requireSchoolAdmin(data.schoolId);
     if (!auth.ok) return { ok: false, error: auth.error };
@@ -204,7 +204,13 @@ export const sendFeeRemindersServer = createServerFn({ method: "POST" })
       // Skip if already sent today
       if (await alreadySentToday(sb, data.schoolId, pupil.id)) continue;
 
-      const message = `Dear parent, ${pupilName}'s school fee balance of ₦${balanceNaira.toLocaleString()} is outstanding. Please pay via SchoolPay Lite. — ${schoolName}`;
+      const custom = (data.template ?? "").trim().slice(0, 600);
+      const message = custom
+        ? custom
+            .replaceAll("{{pupil_name}}", pupilName)
+            .replaceAll("{{amount_due}}", `₦${balanceNaira.toLocaleString()}`)
+            .replaceAll("{{school_name}}", schoolName)
+        : `Dear parent, ${pupilName}'s school fee balance of ₦${balanceNaira.toLocaleString()} is outstanding. Please pay via SchoolPay Lite. — ${schoolName}`;
 
       let result: { ok: boolean; error: string | null };
 

@@ -130,3 +130,12 @@ export function generateLinkCode(): string {
 export function outstanding(feeTotal: number, paid: number): number {
   return Math.max(0, feeTotal - paid);
 }
+
+/**
+ * True for money parents paid TO the school (fees). Licence, management-fee and
+ * add-on payments are the school paying SchoolPay Lite and must never be counted
+ * as fee collections.
+ */
+export function isSchoolFeePayment(p: { pupil_id: string | null; payment_type: string | null }): boolean {
+  return !!p.pupil_id && (p.payment_type == null || p.payment_type === "fees");
+}
