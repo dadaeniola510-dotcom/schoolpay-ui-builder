@@ -86,8 +86,9 @@ function recordsFor(domain: string, verification: any[] | undefined): DnsRecord[
   }
   for (const v of verification ?? []) {
     if (v?.type === "TXT") {
-      const host = String(v.domain ?? "_vercel").replace(`.${domain}`, "").replace(domain, "@");
-      out.push({ type: "TXT", host: host || "@", value: String(v.value), note: "Proves the domain is yours" });
+      // Registrars want the name relative to your own domain, which is always _vercel.
+      const host = "_vercel";
+      out.push({ type: "TXT", host, value: String(v.value), note: "Proves the domain is yours" });
     }
   }
   return out;

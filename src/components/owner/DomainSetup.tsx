@@ -122,31 +122,44 @@ export function DomainSetup() {
                   <li>Add the record{info.records.length > 1 ? "s" : ""} below exactly as shown, then save.</li>
                   <li>Come back and tap <strong>Check now</strong>. It can take a few minutes, sometimes a few hours.</li>
                 </ol>
-                <div className="overflow-x-auto rounded-xl border border-hairline">
-                  <table className="w-full min-w-[420px] text-sm">
-                    <thead>
-                      <tr className="border-b border-hairline text-left text-xs uppercase tracking-wide text-muted-foreground">
-                        <th className="px-3 py-2">Type</th>
-                        <th className="px-3 py-2">Name / Host</th>
-                        <th className="px-3 py-2">Value</th>
-                        <th className="px-3 py-2" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {info.records.map((r) => (
-                        <tr key={r.type + r.host} className="border-b border-hairline/60 last:border-0">
-                          <td className="px-3 py-2 font-mono">{r.type}</td>
-                          <td className="px-3 py-2 font-mono">{r.host}</td>
-                          <td className="break-all px-3 py-2 font-mono">{r.value}</td>
-                          <td className="px-3 py-2 text-right">
-                            <button onClick={() => copy(r.value)} className="text-muted-foreground hover:text-foreground" aria-label="Copy value">
-                              <Copy className="size-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                <div className="space-y-3">
+                  {info.records.map((r, i) => (
+                    <div key={r.type + r.host} className="rounded-xl border border-hairline bg-card p-4">
+                      <p className="text-sm font-semibold">
+                        Record {i + 1}{r.note ? <span className="font-normal text-muted-foreground"> — {r.note}</span> : null}
+                      </p>
+                      <dl className="mt-3 space-y-3 text-sm">
+                        {([
+                          ["Type", r.type],
+                          ["Name (or Host)", r.host],
+                          ["Value (or Points to)", r.value],
+                        ] as const).map(([label, val]) => (
+                          <div key={label}>
+                            <dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt>
+                            <dd className="mt-1 flex items-start justify-between gap-2">
+                              <code className="min-w-0 break-all rounded-md bg-muted px-2 py-1 font-mono text-[13px]">{val}</code>
+                              <button
+                                onClick={() => copy(val)}
+                                className="shrink-0 rounded-md border border-hairline p-1.5 text-muted-foreground hover:text-foreground"
+                                aria-label={`Copy ${label}`}
+                              >
+                                <Copy className="size-4" />
+                              </button>
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+                <div className="rounded-xl bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">
+                  <p className="font-medium text-foreground">Good to know</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-4">
+                    <li>Type the Name exactly as shown. Don&apos;t add your domain at the end, because most registrars add it for you.</li>
+                    <li><strong>@</strong> means &quot;the domain itself&quot;. If your registrar doesn&apos;t accept @, leave the Name empty.</li>
+                    <li>If the same Name already has an old record of the same kind, delete the old one first.</li>
+                    <li>Leave TTL at the default (or 300).</li>
+                  </ul>
                 </div>
                 {!info.automatic ? (
                   <p className="text-xs text-muted-foreground">Our team has been told and will confirm when your domain is live.</p>
