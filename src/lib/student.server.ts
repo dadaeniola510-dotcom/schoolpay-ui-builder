@@ -441,7 +441,11 @@ export type LinkPupilResult =
  */
 export const linkPupilToParentServer = createServerFn({ method: "POST" })
   .validator((input: LinkPupilInput) => input)
-  .handler(async ({ data }): Promise<LinkPupilResult> => {
+  .handler(async ({ data: input }): Promise<LinkPupilResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    // A parent can only link a child to their OWN account.
+    const data = { ...input, parentId: auth.user.userId };
     const sb = svcClient();
 
     const { data: pupil, error: findError } = await sb

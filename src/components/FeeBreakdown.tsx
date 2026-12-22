@@ -1,7 +1,7 @@
 import { feeBreakdown, formatNaira } from "@/lib/pricing";
 
 /** Plain-language list of what the annual management fee pays for. */
-export function FeeBreakdown({ tier }: { tier: string }) {
+export function FeeBreakdown({ tier, premiumAction }: { tier: string; premiumAction?: React.ReactNode }) {
   const b = feeBreakdown(tier);
   return (
     <div>
@@ -31,6 +31,7 @@ export function FeeBreakdown({ tier }: { tier: string }) {
           </div>
           <span className="numeric shrink-0 font-medium">+ {formatNaira(b.aiPremium)}/yr</span>
         </div>
+        {premiumAction ? <div className="mt-3">{premiumAction}</div> : null}
       </div>
     </div>
   );

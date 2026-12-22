@@ -68,6 +68,14 @@ export const initializeSubscriptionPayment = createServerFn({ method: "POST" })
     const secret = process.env["PAYSTACK_SECRET_KEY"];
     if (!secret) return { ok: false, error: "Paystack is not configured." };
 
+    const authSub = await requireAuth();
+    if (!authSub.ok) return { ok: false, error: authSub.error };
+    if (
+      authSub.user.schoolId !== data.schoolId ||
+      !["owner", "admin", "super_admin"].includes(authSub.user.role)
+    ) {
+      return { ok: false, error: "Only the school owner can pay the licence." };
+    }
     const sbQuote = svcClient();
     const quote = await quoteBilling(sbQuote, data.schoolId, data.plan);
     if (!quote.ok) return { ok: false, error: quote.error };
@@ -698,7 +706,7 @@ async function confirmSubscriptionPayment(
 /* ------------------------------------------------------------------ */
 
 export const initializeAiPremiumPayment = createServerFn({ method: "POST" })
-  .validator((input: { email: string }) => input)
+  .validator((input: { email: string; callbackPath?: string }) => input)
   .handler(async ({ data }): Promise<InitPaymentResult> => {
     const secret = process.env["PAYSTACK_SECRET_KEY"];
     if (!secret) return { ok: false, error: "Paystack is not configured." };
@@ -717,7 +725,11 @@ export const initializeAiPremiumPayment = createServerFn({ method: "POST" })
         email: data.email || auth.user.email,
         amount: amountKobo,
         reference,
-        callback_url: paystackCallbackUrl("/dashboard/owner/settings?ai=paid"),
+        callback_url: paystackCallbackUrl(
+          data.callbackPath === "/dashboard/owner/subscription-payment"
+            ? "/dashboard/owner/subscription-payment"
+            : "/dashboard/owner/settings?ai=paid",
+        ),
         metadata: {
           payment_type: "ai_premium",
           school_id: schoolId,

@@ -415,6 +415,10 @@ async function markTest(sb: ReturnType<typeof svcClient>, table: string, schoolI
 export const getAvailableChannelsServer = createServerFn({ method: "POST" })
   .validator((input: { schoolId: string }) => input)
   .handler(async ({ data }): Promise<{ ok: true; channels: { sms: boolean; email: boolean; whatsapp: boolean } }> => {
+    const auth = await requireAuth();
+    if (!auth.ok || auth.user.schoolId !== data.schoolId) {
+      throw new Error("Not allowed.");
+    }
     const sb = svcClient();
     const [sms, email, wa] = await Promise.all([
       sb.from("sms_config").select("connected").eq("school_id", data.schoolId).maybeSingle(),
