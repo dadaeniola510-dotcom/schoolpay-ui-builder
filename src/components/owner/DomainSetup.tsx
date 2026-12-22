@@ -116,6 +116,9 @@ export function DomainSetup() {
               </p>
             ) : (
               <>
+                {info.problem ? (
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{info.problem}</div>
+                ) : null}
                 <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted-foreground">
                   <li>Open the website where you bought the domain (your registrar) and sign in.</li>
                   <li>Find <strong>DNS</strong> or <strong>Manage DNS</strong> for {info.domain}.</li>

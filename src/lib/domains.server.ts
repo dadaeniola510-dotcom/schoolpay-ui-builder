@@ -36,6 +36,8 @@ export type DomainInfo = {
   status: "none" | "pending" | "active";
   records: DnsRecord[];
   automatic: boolean;
+  /** Set when this kind of domain cannot be verified (shown to the owner in plain words). */
+  problem?: string;
 };
 
 const SUPPORT_EMAIL = process.env["SUPPORT_EMAIL"] ?? "avenixlabsadmin@gmail.com";
@@ -112,20 +114,30 @@ async function loadInfo(sb: ReturnType<typeof svcClient>, schoolId: string): Pro
   const domain = (s as any)?.custom_domain || null;
   const status = ((s as any)?.custom_domain_status ?? "none") as DomainInfo["status"];
   let records: DnsRecord[] = [];
+  let problem: string | undefined;
   if (domain && status !== "active") {
     let verification: any[] | undefined;
+    let apexName: string | undefined;
+    let verified = false;
     if (vercelConfig()) {
       try {
         const r = await vercel(`/v9/projects/${vercelConfig()!.project}/domains/${encodeURIComponent(domain)}`);
         verification = r.body?.verification;
+        apexName = r.body?.apexName;
+        verified = r.body?.verified === true;
       } catch {
         /* show base records */
       }
     }
     records = recordsFor(domain, verification);
+    if (!verified && verification?.length && apexName && apexName !== domain && isApex(domain)) {
+      problem =
+        `Our hosting treats "${apexName}" as the main domain, and you do not control it, so it cannot prove that ${domain} is yours. ` +
+        "Free domain names (like .qd.je, .us.kg or .dpdns.org) often cannot be used. Please use a domain you bought, such as a .com or .com.ng, or keep using your free SchoolPay Lite address.";
+    }
   }
   const slug = (s as any)?.slug ?? null;
-  return { slug, freeUrl: slug ? getSchoolPublicUrl(slug) : null, domain, status: domain ? status : "none", records, automatic: !!vercelConfig() };
+  return { slug, freeUrl: slug ? getSchoolPublicUrl(slug) : null, domain, status: domain ? status : "none", records, automatic: !!vercelConfig(), problem };
 }
 
 export const getDomainInfoServer = createServerFn({ method: "GET" }).handler(async (): Promise<Result<{ info: DomainInfo }>> => {
