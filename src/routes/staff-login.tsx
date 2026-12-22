@@ -10,13 +10,13 @@ import { useAuth } from "@/lib/auth-context";
 export const Route = createFileRoute("/staff-login")({
   head: () => ({
     meta: [
-      { title: "Staff Sign In — SchoolPay Lite" },
+      { title: "Platform Admin Sign In — SchoolPay Lite" },
       {
         name: "description",
         content: "Internal sign-in for SchoolPay Lite platform staff.",
       },
       { name: "robots", content: "noindex" },
-      { property: "og:title", content: "Staff Sign In — SchoolPay Lite" },
+      { property: "og:title", content: "Platform Admin Sign In — SchoolPay Lite" },
       { property: "og:description", content: "Internal sign-in for SchoolPay Lite platform staff." },
     ],
   }),
@@ -47,7 +47,8 @@ function StaffLogin() {
         <p className="text-xs font-medium uppercase tracking-wide text-slate">
           SchoolPay Lite — Staff
         </p>
-        <h1 className="mt-4 text-lg font-semibold text-ink-navy">Staff Sign In</h1>
+        <h1 className="mt-4 text-lg font-semibold text-ink-navy">Platform Admin Sign In</h1>
+        <p className="mt-1 text-xs text-slate-500">For the SchoolPay Lite team only. Teachers, principals, finance staff, parents and pupils sign in on the <a href="/login" className="underline">main sign-in page</a>.</p>
 
         <form className="mt-6 space-y-4" onSubmit={submit}>
           <div className="space-y-2">

@@ -196,12 +196,13 @@ function TermsPage() {
               5. AI Study Assistant
             </h2>
             <p>
-              The AI Study Assistant uses Google Gemini to provide study help to
-              students. The assistant is designed to support learning &mdash; it is
+              The AI Study Assistant uses a third-party AI language model to provide
+              study help to students (see our Privacy Policy for details). The assistant is designed to support learning &mdash; it is
               not a substitute for teacher instruction. AI-generated responses may
               contain errors; students should verify information with their
-              teachers. Schools can disable the AI Study Assistant for individual
-              students or school-wide at any time.
+              teachers. A school that does not want its students to use the AI Study
+              Assistant can ask us at avenixlabsadmin@gmail.com to switch it off
+              for the school or for specific students.
             </p>
           </section>
 

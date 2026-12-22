@@ -53,7 +53,7 @@ export function AIAssistantFeature() {
             <Reveal delay={280}>
               <p className="mt-6 text-sm leading-relaxed text-muted-foreground">
                 Supports formatted explanations, maths notation, code blocks and optional
-                web research with cited sources. Built on Google Gemini.
+                web research with cited sources.
               </p>
             </Reveal>
           </div>

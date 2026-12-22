@@ -41,7 +41,7 @@ const FAQS = [
   },
   {
     q: "Is there an AI Study Assistant?",
-    a: "Yes. Every student gets access to an AI Study Assistant powered by Google Gemini. It supports multiple study modes — Tutor, Homework, Research, Calculator, Revision and Quiz — with markdown, maths notation and optional web research with cited sources.",
+    a: "Yes. Every student gets access to an AI Study Assistant powered by a modern AI language model. It supports multiple study modes — Tutor, Homework, Research, Calculator, Revision and Quiz — with markdown, maths notation and optional web research with cited sources.",
   },
   {
     q: "Can teachers and finance staff have different permissions?",

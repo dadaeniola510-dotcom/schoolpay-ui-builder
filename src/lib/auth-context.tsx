@@ -147,10 +147,11 @@ async function resolveSessionCached(
  */
 function syncAuthCookie(token: string | null | undefined) {
   if (typeof document === "undefined") return;
+  const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
   if (token) {
-    document.cookie = `spl-auth-token=${token}; path=/; SameSite=Lax; max-age=3600`;
+    document.cookie = `spl-auth-token=${token}; path=/; SameSite=Lax; max-age=3600${secure}`;
   } else {
-    document.cookie = "spl-auth-token=; path=/; SameSite=Lax; max-age=0";
+    document.cookie = `spl-auth-token=; path=/; SameSite=Lax; max-age=0${secure}`;
   }
 }
 
@@ -206,8 +207,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!cancelled) setSession(resolved);
     });
 
+    // Keep the server-readable cookie fresh. Browsers throttle the Supabase refresh
+    // timer in background tabs, so without this a student who leaves a tab open (or
+    // sits a long exam) gets "unauthorized" from the AI chat / exam save calls.
+    // getSession() refreshes the token if it is near expiry; we then mirror it.
+    const renewCookie = () => {
+      sb.auth.getSession().then(({ data }) => {
+        if (!cancelled && data.session?.access_token) syncAuthCookie(data.session.access_token);
+      }).catch(() => undefined);
+    };
+    const heartbeat = setInterval(renewCookie, 5 * 60 * 1000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") renewCookie();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", renewCookie);
+
     return () => {
       cancelled = true;
+      clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", renewCookie);
       listener.subscription.unsubscribe();
     };
   }, []);

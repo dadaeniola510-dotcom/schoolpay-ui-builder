@@ -162,7 +162,7 @@ export const startExamServer = createServerFn({ method: "POST" })
     // Get exam details for duration
     const { data: exam } = await sb
       .from("exams")
-      .select("id, school_id, duration_minutes, status")
+      .select("id, school_id, duration_minutes, status, scheduled_start, scheduled_end")
       .eq("id", data.examId)
       .limit(1)
       .single();
@@ -181,9 +181,20 @@ export const startExamServer = createServerFn({ method: "POST" })
       return { ok: false, error: "You do not have access to this exam." };
     }
 
-    // Create attempt
+    // Enforce the scheduled window (server clock)
+    const nowMs = Date.now();
+    if (exam.scheduled_start && nowMs < new Date(exam.scheduled_start).getTime()) {
+      return { ok: false, error: "This exam has not started yet." };
+    }
+    if (exam.scheduled_end && nowMs > new Date(exam.scheduled_end).getTime()) {
+      return { ok: false, error: "This exam window has closed." };
+    }
+
+    // Create attempt (never run past the exam window end)
     const startedAt = new Date();
-    const expiresAt = new Date(startedAt.getTime() + exam.duration_minutes * 60 * 1000);
+    let expiresMs = startedAt.getTime() + exam.duration_minutes * 60 * 1000;
+    if (exam.scheduled_end) expiresMs = Math.min(expiresMs, new Date(exam.scheduled_end).getTime());
+    const expiresAt = new Date(expiresMs);
 
     const { data: attempt, error } = await sb
       .from("exam_attempts")
@@ -346,6 +357,17 @@ export const submitExamServer = createServerFn({ method: "POST" })
     const isExpired = now >= new Date(attempt.expires_at);
     const submitStatus = isExpired ? "auto_submitted" : "submitted";
 
+    // Claim the attempt atomically: only one concurrent submit can move it out of
+    // "in_progress", so double-taps / retries can never grade or create results twice.
+    const { data: claimed, error: claimErr } = await sb
+      .from("exam_attempts")
+      .update({ status: submitStatus, submitted_at: now.toISOString() })
+      .eq("id", data.attemptId)
+      .eq("status", "in_progress")
+      .select("id");
+    if (claimErr) return { ok: false, error: "Could not submit. Please try again." };
+    if (!claimed || claimed.length === 0) return { ok: false, error: "Already submitted." };
+
     // Get exam
     const { data: exam } = await sb
       .from("exams")
@@ -374,9 +396,12 @@ export const submitExamServer = createServerFn({ method: "POST" })
       );
 
     // Build correct answer map
-    const correctMap = new Map<string, string>(); // question_id -> correct_option_id
+    const correctMap = new Map<string, Set<string>>(); // question_id -> correct option ids
     for (const opt of correctOptions ?? []) {
-      if (opt.is_correct) correctMap.set(opt.question_id, opt.id);
+      if (!opt.is_correct) continue;
+      const set = correctMap.get(opt.question_id) ?? new Set<string>();
+      set.add(opt.id);
+      correctMap.set(opt.question_id, set);
     }
 
     // Get student's answers
@@ -401,7 +426,7 @@ export const submitExamServer = createServerFn({ method: "POST" })
       totalMarks += q.marks;
       const studentAnswer = answerMap.get(q.id);
       const isCorrect = q.question_type !== "short_answer" && studentAnswer?.selectedOptionId
-        ? studentAnswer.selectedOptionId === correctMap.get(q.id)
+        ? (correctMap.get(q.id)?.has(studentAnswer.selectedOptionId) ?? false)
         : false;
 
       const marksAwarded = isCorrect ? q.marks : 0;
@@ -519,10 +544,22 @@ export const getExamForStudentServer = createServerFn({ method: "POST" })
 
     if (!exam) return { ok: false, error: "Exam not found." };
 
+    // Students may only load an exam that is live and inside its window
+    if (exam.status !== "active" && exam.status !== "scheduled") {
+      return { ok: false, error: "This exam is not currently available." };
+    }
+    const nowMs = Date.now();
+    if (exam.scheduled_start && nowMs < new Date(exam.scheduled_start).getTime()) {
+      return { ok: false, error: "This exam has not started yet." };
+    }
+    if (exam.scheduled_end && nowMs > new Date(exam.scheduled_end).getTime()) {
+      return { ok: false, error: "This exam window has closed." };
+    }
+
     // Get questions (without correct answers — exam_options.is_correct not included)
     const { data: questions } = await sb
       .from("exam_questions")
-      .select("id, question_text, question_type, marks, question_order, explanation")
+      .select("id, question_text, question_type, marks, question_order")
       .eq("exam_id", data.examId)
       .order("question_order", { ascending: true });
 
@@ -554,7 +591,8 @@ export const getExamForStudentServer = createServerFn({ method: "POST" })
           results_published: exam.results_published,
           status: exam.status,
         },
-        questions: questions ?? [],
+        // Explanations often give the answer away, so they are never sent during the exam.
+        questions: (questions ?? []).map((q) => ({ ...q, explanation: null })),
         options: options ?? [],
       },
     };
@@ -596,19 +634,18 @@ export const publishResultsServer = createServerFn({ method: "POST" })
       return { ok: false, error: "You can only publish results for exams on your campus." };
     }
 
-    await sb
+    const { error: pubErr } = await sb
       .from("exams")
-      .update({
-        results_published: data.publish,
-        status: "closed",
-      })
+      .update(data.publish ? { results_published: true, status: "closed" } : { results_published: false })
       .eq("id", data.examId);
+    if (pubErr) return { ok: false, error: "Could not update the exam. Please try again." };
 
     // Update all results' published flag
-    await sb
+    const { error: resErr } = await sb
       .from("exam_results")
       .update({ published: data.publish })
       .eq("exam_id", data.examId);
+    if (resErr) return { ok: false, error: "Could not update the results. Please try again." };
 
     // Log event
     await sb.from("exam_events").insert({
@@ -617,6 +654,87 @@ export const publishResultsServer = createServerFn({ method: "POST" })
       metadata: { by: user.userId },
     });
 
+    return { ok: true };
+  });
+
+// ============================================================================
+// SET EXAM STATUS (go live / close / back to draft)
+// ============================================================================
+
+export const setExamStatusServer = createServerFn({ method: "POST" })
+  .validator((input: { examId: string; status: "draft" | "scheduled" | "active" | "closed" }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const user = auth.user;
+
+    if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+      return { ok: false, error: "Not authorized to change exam status." };
+    }
+    if (!["draft", "scheduled", "active", "closed"].includes(data.status)) {
+      return { ok: false, error: "Invalid status." };
+    }
+
+    const sb = svcClient();
+    const { data: exam } = await sb
+      .from("exams")
+      .select("id, school_id, campus_id, status, created_by, results_published, scheduled_start, scheduled_end")
+      .eq("id", data.examId)
+      .limit(1)
+      .maybeSingle();
+    if (!exam) return { ok: false, error: "Exam not found." };
+
+    const isPlatform = user.role === "super_admin" || user.role === "admin";
+    if (!isPlatform && exam.school_id !== user.schoolId) {
+      return { ok: false, error: "Cross-school access denied." };
+    }
+    if ((user.role === "principal" || user.role === "teacher") && user.campusId && exam.campus_id !== user.campusId) {
+      return { ok: false, error: "You can only manage exams on your campus." };
+    }
+    if (user.role === "teacher" && exam.created_by !== user.userId) {
+      return { ok: false, error: "You can only manage exams you created." };
+    }
+    if (exam.results_published) {
+      return { ok: false, error: "Results are already published. Unpublish them before changing the exam." };
+    }
+
+    if (data.status === "scheduled" || data.status === "active") {
+      const active = await isSchoolActive(sb, exam.school_id);
+      if (!active) return { ok: false, error: "School subscription is suspended." };
+
+      const { count: qCount } = await sb
+        .from("exam_questions")
+        .select("id", { count: "exact", head: true })
+        .eq("exam_id", exam.id);
+      if (!qCount) return { ok: false, error: "Add at least one question before making the exam available." };
+
+      const { count: aCount } = await sb
+        .from("exam_assignments")
+        .select("id", { count: "exact", head: true })
+        .eq("exam_id", exam.id);
+      if (!aCount) return { ok: false, error: "Assign the exam to at least one pupil first." };
+
+      if (exam.scheduled_start && exam.scheduled_end && new Date(exam.scheduled_end) <= new Date(exam.scheduled_start)) {
+        return { ok: false, error: "The end time must be after the start time." };
+      }
+    }
+
+    if (data.status === "draft") {
+      const { count: attempts } = await sb
+        .from("exam_attempts")
+        .select("id", { count: "exact", head: true })
+        .eq("exam_id", exam.id);
+      if (attempts) return { ok: false, error: "Pupils have already started this exam, so it cannot go back to draft." };
+    }
+
+    const { error } = await sb.from("exams").update({ status: data.status }).eq("id", exam.id);
+    if (error) return { ok: false, error: "Could not change the exam status. Please try again." };
+
+    await sb.from("exam_events").insert({
+      exam_id: exam.id,
+      event_type: `status_${data.status}`,
+      metadata: { by: user.userId, from: exam.status },
+    });
     return { ok: true };
   });
 
@@ -742,6 +860,96 @@ export const createExamServer = createServerFn({ method: "POST" })
 // ADD QUESTION (with options)
 // ============================================================================
 
+/** Shared staff check: loads an exam and verifies school/campus/teacher scope. */
+async function loadManageableExam(
+  sb: ReturnType<typeof svcClient>,
+  user: AuthUser,
+  examId: string,
+): Promise<
+  | { ok: true; exam: { id: string; school_id: string; campus_id: string | null; status: string; created_by: string | null } }
+  | { ok: false; error: string }
+> {
+  if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
+    return { ok: false, error: "Not authorized." };
+  }
+  const { data: exam } = await sb
+    .from("exams")
+    .select("id, school_id, campus_id, status, created_by")
+    .eq("id", examId)
+    .limit(1)
+    .maybeSingle();
+  if (!exam) return { ok: false, error: "Exam not found." };
+  const isPlatform = user.role === "super_admin" || user.role === "admin";
+  if (!isPlatform && exam.school_id !== user.schoolId) return { ok: false, error: "Cross-school access denied." };
+  if ((user.role === "principal" || user.role === "teacher") && user.campusId && exam.campus_id !== user.campusId) {
+    return { ok: false, error: "You can only manage exams on your campus." };
+  }
+  if (user.role === "teacher" && exam.created_by !== user.userId) {
+    return { ok: false, error: "You can only manage exams you created." };
+  }
+  return { ok: true, exam };
+}
+
+async function recalcExamTotals(sb: ReturnType<typeof svcClient>, examId: string) {
+  const { data: questions } = await sb.from("exam_questions").select("marks").eq("exam_id", examId);
+  const totalMarks = (questions ?? []).reduce((sum, q) => sum + (q.marks ?? 0), 0);
+  await sb.from("exams").update({ total_questions: questions?.length ?? 0, total_marks: totalMarks }).eq("id", examId);
+}
+
+// ============================================================================
+// STAFF VIEW OF QUESTIONS (includes the answer key; browser cannot read is_correct)
+// ============================================================================
+
+export const getExamQuestionsStaffServer = createServerFn({ method: "POST" })
+  .validator((input: { examId: string }) => input)
+  .handler(
+    async ({
+      data,
+    }): Promise<
+      | {
+          ok: true;
+          questions: {
+            id: string;
+            question_text: string;
+            question_type: string;
+            marks: number;
+            question_order: number;
+            explanation: string | null;
+            options: { id: string; option_text: string; option_order: number; is_correct: boolean }[];
+          }[];
+        }
+      | { ok: false; error: string }
+    > => {
+      const auth = await requireAuth();
+      if (!auth.ok) return { ok: false, error: auth.error };
+      const sb = svcClient();
+      const check = await loadManageableExam(sb, auth.user, data.examId);
+      if (!check.ok) return check;
+
+      const { data: questions, error } = await sb
+        .from("exam_questions")
+        .select("id, question_text, question_type, marks, question_order, explanation")
+        .eq("exam_id", data.examId)
+        .order("question_order", { ascending: true });
+      if (error) return { ok: false, error: "Could not load questions." };
+      const ids = (questions ?? []).map((q) => q.id);
+      const { data: options } = ids.length
+        ? await sb
+            .from("exam_options")
+            .select("id, question_id, option_text, option_order, is_correct")
+            .in("question_id", ids)
+            .order("option_order", { ascending: true })
+        : { data: [] as { id: string; question_id: string; option_text: string; option_order: number; is_correct: boolean }[] };
+      return {
+        ok: true,
+        questions: (questions ?? []).map((q) => ({
+          ...q,
+          options: (options ?? []).filter((o) => o.question_id === q.id),
+        })),
+      };
+    },
+  );
+
 export const addQuestionServer = createServerFn({ method: "POST" })
   .validator(
     (input: {
@@ -756,77 +964,110 @@ export const addQuestionServer = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<{ ok: true; questionId: string } | { ok: false; error: string }> => {
     const auth = await requireAuth();
     if (!auth.ok) return { ok: false, error: auth.error };
-    const user = auth.user;
-
-    if (!["owner", "principal", "teacher", "super_admin", "admin"].includes(user.role)) {
-      return { ok: false, error: "Not authorized." };
-    }
-
     const sb = svcClient();
-
-    // Verify exam ownership + campus
-    const { data: exam } = await sb
-      .from("exams")
-      .select("id, school_id, campus_id")
-      .eq("id", data.examId)
-      .limit(1)
-      .single();
-
-    if (!exam) return { ok: false, error: "Exam not found." };
-    if (user.role !== "super_admin" && user.role !== "admin" && exam.school_id !== user.schoolId) {
-      return { ok: false, error: "Cross-school access denied." };
+    const check = await loadManageableExam(sb, auth.user, data.examId);
+    if (!check.ok) return check;
+    if (check.exam.status !== "draft") {
+      return { ok: false, error: "Questions can only be changed while the exam is a draft." };
     }
 
-    // Campus-restricted principal/teacher: must belong to the exam's campus
-    if ((user.role === "principal" || user.role === "teacher") && user.campusId) {
-      if (!exam.campus_id || exam.campus_id !== user.campusId) {
-        return { ok: false, error: "You can only add questions to exams on your campus." };
+    // ---- Validation ----
+    const text = (data.questionText ?? "").trim();
+    if (!text) return { ok: false, error: "Enter the question text." };
+    if (text.length > 2000) return { ok: false, error: "The question is too long (max 2000 characters)." };
+    if (!["mcq", "true_false", "short_answer"].includes(data.questionType)) {
+      return { ok: false, error: "Invalid question type." };
+    }
+    const marks = Number(data.marks);
+    if (!Number.isInteger(marks) || marks < 1 || marks > 100) {
+      return { ok: false, error: "Marks must be a whole number from 1 to 100." };
+    }
+
+    let options: { text: string; isCorrect: boolean }[] = [];
+    if (data.questionType === "true_false") {
+      const correctIsTrue = (data.options ?? []).find((o) => o.isCorrect)?.text?.trim().toLowerCase() !== "false";
+      options = [
+        { text: "True", isCorrect: correctIsTrue },
+        { text: "False", isCorrect: !correctIsTrue },
+      ];
+    } else if (data.questionType === "mcq") {
+      options = (data.options ?? [])
+        .map((o) => ({ text: (o.text ?? "").trim(), isCorrect: !!o.isCorrect }))
+        .filter((o) => o.text.length > 0);
+      if (options.length < 2) return { ok: false, error: "A multiple-choice question needs at least 2 options." };
+      if (options.length > 8) return { ok: false, error: "A question can have at most 8 options." };
+      if (options.filter((o) => o.isCorrect).length !== 1) {
+        return { ok: false, error: "Mark exactly one option as the correct answer." };
       }
     }
 
-    // Get next order
-    const { count } = await sb
+    // Next order = highest existing + 1 (safe after deletions)
+    const { data: last } = await sb
       .from("exam_questions")
-      .select("*", { count: "exact", head: true })
-      .eq("exam_id", data.examId);
+      .select("question_order")
+      .eq("exam_id", data.examId)
+      .order("question_order", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const nextOrder = (last?.question_order ?? -1) + 1;
 
     const { data: question, error } = await sb
       .from("exam_questions")
       .insert({
         exam_id: data.examId,
-        question_text: data.questionText,
+        question_text: text,
         question_type: data.questionType,
-        marks: data.marks,
-        question_order: count ?? 0,
-        explanation: data.explanation,
+        marks,
+        question_order: nextOrder,
+        explanation: data.explanation?.trim() || null,
       })
       .select("id")
       .limit(1)
       .single();
-
     if (error || !question) return { ok: false, error: "Failed to create question." };
 
-    // Insert options
-    if (data.options.length > 0) {
-      const optionRows = data.options.map((o, i) => ({
-        question_id: question.id,
-        option_text: o.text,
-        option_order: i,
-        is_correct: o.isCorrect,
-      }));
-      const { error: optErr } = await sb.from("exam_options").insert(optionRows);
-      if (optErr) return { ok: false, error: "Failed to create options." };
+    if (options.length > 0) {
+      const { error: optErr } = await sb.from("exam_options").insert(
+        options.map((o, i) => ({
+          question_id: question.id,
+          option_text: o.text,
+          option_order: i,
+          is_correct: o.isCorrect,
+        })),
+      );
+      if (optErr) {
+        await sb.from("exam_questions").delete().eq("id", question.id); // no orphan question
+        return { ok: false, error: "Failed to save the options. Please try again." };
+      }
     }
 
-    // Update exam totals
-    const { data: questions } = await sb.from("exam_questions").select("marks").eq("exam_id", data.examId);
-    const totalMarks = (questions ?? []).reduce((sum, q) => sum + q.marks, 0);
-    await sb
-      .from("exams")
-      .update({ total_questions: questions?.length ?? 0, total_marks: totalMarks })
-      .eq("id", data.examId);
-
+    await recalcExamTotals(sb, data.examId);
     return { ok: true, questionId: question.id };
+  });
+
+export const deleteQuestionServer = createServerFn({ method: "POST" })
+  .validator((input: { examId: string; questionId: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const check = await loadManageableExam(sb, auth.user, data.examId);
+    if (!check.ok) return check;
+    if (check.exam.status !== "draft") {
+      return { ok: false, error: "Questions can only be removed while the exam is a draft." };
+    }
+    const { data: q } = await sb
+      .from("exam_questions")
+      .select("id")
+      .eq("id", data.questionId)
+      .eq("exam_id", data.examId)
+      .maybeSingle();
+    if (!q) return { ok: false, error: "Question not found." };
+    await sb.from("exam_options").delete().eq("question_id", q.id);
+    const { error } = await sb.from("exam_questions").delete().eq("id", q.id);
+    if (error) return { ok: false, error: "Could not delete the question." };
+    await recalcExamTotals(sb, data.examId);
+    return { ok: true };
   });
 
 // ============================================================================

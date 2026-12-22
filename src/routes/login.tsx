@@ -90,11 +90,13 @@ function LoginPage() {
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             placeholder="you@school.edu.ng or SPL/26/1234"
-            className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+            className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 min-h-11 text-base text-foreground outline-none sm:text-sm placeholder:text-muted-foreground/70"
           />
-          <p className="mt-1.5 text-xs text-muted-foreground">
-            Pupils sign in with their Student ID.
-          </p>
+          <ul className="mt-2 space-y-1 text-xs leading-relaxed text-muted-foreground">
+            <li><strong className="font-medium text-foreground">Pupils:</strong> use your Student ID (like SPL/26/1234) and the password your teacher gave you.</li>
+            <li><strong className="font-medium text-foreground">Parents:</strong> use the email you registered with.</li>
+            <li><strong className="font-medium text-foreground">Owners, principals, finance staff and teachers:</strong> use your work email.</li>
+          </ul>
 
           <label
             className="mt-5 block text-sm font-medium text-foreground"
@@ -109,7 +111,7 @@ function LoginPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
-            className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground/70"
+            className="mt-2 w-full rounded-xl border border-input bg-background px-3.5 py-2.5 min-h-11 text-base text-foreground outline-none sm:text-sm placeholder:text-muted-foreground/70"
           />
 
           <div className="mt-2 flex justify-end">
@@ -149,9 +151,9 @@ function LoginPage() {
         </form>
 
         <p className="mt-8 text-sm text-muted-foreground">
-          New parent?{" "}
+          New parent? You will need the link code from your child&rsquo;s class teacher.{" "}
           <Link to="/parent-signup" className="font-medium text-foreground underline">
-            Create an account
+            Create a parent account
           </Link>
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -161,9 +163,9 @@ function LoginPage() {
           </Link>
         </p>
         <p className="mt-2 text-sm text-muted-foreground">
-          Platform staff?{" "}
+          SchoolPay Lite team member (platform admin only)?{" "}
           <Link to="/staff-login" className="font-medium text-foreground underline">
-            Staff sign in
+            Admin sign in
           </Link>
         </p>
       </section>
