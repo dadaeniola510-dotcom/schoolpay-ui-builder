@@ -26,7 +26,7 @@ import {
   type PupilRow,
   type InvoiceRow,
 } from "@/lib/supabase-data";
-import { koboToNaira, outstanding, formatDate } from "@/lib/dashboard-utils";
+import { koboToNaira, outstanding, formatDate, isSchoolFeePayment } from "@/lib/dashboard-utils";
 import { recordManualPaymentServer } from "@/lib/manual-payments.server";
 
 export const Route = createFileRoute("/finance/")({
@@ -86,7 +86,7 @@ function FinanceRecordPayment() {
 
   const pupilList = pupils ?? [];
   const invoiceList = invoices ?? [];
-  const paymentList = payments ?? [];
+  const paymentList = (payments ?? []).filter(isSchoolFeePayment);
 
   const invoiceByPupil = useMemo(() => {
     const map = new Map<string, InvoiceRow>();
