@@ -63,10 +63,17 @@ async function vercel(path: string, init: RequestInit = {}) {
 
 /** A name like example.com or example.com.ng is an "apex" domain. */
 function isApex(domain: string): boolean {
-  const parts = domain.split(".");
+  const parts = domain.toLowerCase().split(".");
   if (parts.length <= 2) return true;
-  const second = ["com", "org", "net", "edu", "gov", "sch", "name"];
-  return parts.length === 3 && parts[2] === "ng" && second.includes(parts[1]!);
+  // Two-part endings that behave like a .com: the name just before them is the
+  // real domain (kingdavid.com.ng, kingdavid.qd.je, kingdavid.co.uk ...).
+  const twoPartEnding = parts.slice(-2).join(".");
+  const endings = new Set([
+    "com.ng", "org.ng", "net.ng", "edu.ng", "gov.ng", "sch.ng", "name.ng",
+    "qd.je", "us.kg", "xx.kg", "dpdns.org", "co.uk", "org.uk", "com.gh", "edu.gh",
+    "co.za", "org.za", "co.ke", "or.ke", "ac.ke", "com.au", "co.in",
+  ]);
+  return parts.length === 3 && endings.has(twoPartEnding);
 }
 
 function recordsFor(domain: string, verification: any[] | undefined): DnsRecord[] {
