@@ -9,6 +9,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import { type PricingTier, AI_PREMIUM_YEARLY } from "./pricing";
 import { requireAuth } from "./auth-guard.server";
+import { paystackMode } from "./paystack-mode";
 import { applyBillingPayment, quoteBilling, type BillingKind } from "./licence-billing.server";
 import { generatePaystackReference, sanitizePaystackReference } from "./paystack-reference";
 import { evaluateSubscriptionState } from "./subscription-lifecycle.server";
@@ -480,10 +481,16 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     // is a fresh DB lookup per request.
     const { data: school } = await sb
       .from("schools")
-      .select("paystack_subaccount_code")
+      .select("paystack_subaccount_code,paystack_mode")
       .eq("id", data.schoolId)
       .maybeSingle();
     const subaccountCode = school?.paystack_subaccount_code ?? null;
+    if (subaccountCode && (school?.paystack_mode ?? "test") !== paystackMode()) {
+      return {
+        ok: false,
+        error: "This school's payout account must be reconnected by the owner before fees can be paid online.",
+      };
+    }
 
     // SAFETY: block the payment if the school has no connected subaccount.
     // Without a subaccount, Paystack would settle to the platform-level
@@ -559,6 +566,27 @@ async function confirmFeePayment(sb: ReturnType<typeof svcClient>, eventData: an
     .eq("reference", reference)
     .maybeSingle();
   if (existing) return;
+
+  // Safety: the money must have gone to THIS school's payout account.
+  const paidTo = eventData.subaccount?.subaccount_code ?? null;
+  if (schoolId) {
+    const { data: sch } = await sb.from("schools").select("paystack_subaccount_code").eq("id", schoolId).maybeSingle();
+    const expected = (sch as any)?.paystack_subaccount_code ?? null;
+    if (paidTo && expected && paidTo !== expected) {
+      await sb
+        .from("audit_log")
+        .insert({
+          actor: null,
+          school_id: schoolId,
+          action: "paystack_payment_wrong_subaccount",
+          entity: "payment",
+          entity_id: null,
+          meta: { reference, expected, paidTo },
+        })
+        .then(() => undefined, () => undefined);
+      return;
+    }
+  }
 
   // Apply the payment through the shared write path (row + invoice update)
   const result = await applyFeePayment(sb, {
