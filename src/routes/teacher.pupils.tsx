@@ -282,11 +282,7 @@ function PupilsPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               Your school's current plan allows up to {pupilCap} pupils. To add more, the plan needs to be upgraded.
             </p>
-            <a href="/principal/subscription-payment">
-              <Button variant="outline" size="sm" className="mt-3">
-                Upgrade your plan
-              </Button>
-            </a>
+            <p className="mt-2 text-xs font-medium">Ask the school owner to upgrade the plan.</p>
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.3fr_auto] lg:items-end">

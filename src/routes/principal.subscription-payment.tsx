@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
+import { createFileRoute, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CreditCard, Loader2, CheckCircle2 } from "lucide-react";
@@ -26,10 +26,10 @@ export const Route = createFileRoute("/principal/subscription-payment")({
       },
     ],
   }),
-  component: SubscriptionPaymentPage,
+  component: () => <Navigate to="/principal" replace />,
 });
 
-export function SubscriptionPaymentPage() {
+export function SubscriptionPaymentPage({ readOnly = false }: { readOnly?: boolean } = {}) {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
   const { data: subscription, loading, reload } = useSchoolSubscription(schoolId);
@@ -106,8 +106,15 @@ export function SubscriptionPaymentPage() {
     <div>
       <PageHeader
         title="Licence & Payment"
-        description="One-time licence with the first year of hosting and support included."
+        description={readOnly ? "What the school pays SchoolPay Lite: licence, yearly management fee and add-ons." : "One-time licence with the first year of hosting and support included."}
       />
+
+      {readOnly ? (
+        <div className="mb-6 rounded-xl border border-hairline bg-secondary/40 px-4 py-3 text-sm text-muted-foreground">
+          This is what the school pays SchoolPay Lite. Only the school owner can make these payments. It is here so
+          you can understand the school&apos;s costs and plan fees around them.
+        </div>
+      ) : null}
 
       {verifying ? (
         <SectionCard title="Verifying payment">
@@ -186,7 +193,7 @@ export function SubscriptionPaymentPage() {
                   </p>
                 </div>
                 <Money value={managementFee} className="text-xl font-semibold" />
-                <Button onClick={() => pay()} disabled={busy}>
+                {!readOnly && <Button onClick={() => pay()} disabled={busy}>
                   {busy ? (
                     <>
                       <Loader2 className="mr-1.5 size-4 animate-spin" /> Redirecting…
@@ -196,7 +203,7 @@ export function SubscriptionPaymentPage() {
                       <CreditCard className="mr-1.5 size-4" /> Pay management fee
                     </>
                   )}
-                </Button>
+                </Button>}
               </div>
             </SectionCard>
           </div>
@@ -224,7 +231,7 @@ export function SubscriptionPaymentPage() {
                 </p>
               </div>
               <Money value={licencePrice} className="text-xl font-semibold" />
-              <Button onClick={() => pay()} disabled={busy}>
+              {!readOnly && <Button onClick={() => pay()} disabled={busy}>
                 {busy ? (
                   <>
                     <Loader2 className="mr-1.5 size-4 animate-spin" /> Redirecting…
@@ -234,7 +241,7 @@ export function SubscriptionPaymentPage() {
                     <CreditCard className="mr-1.5 size-4" /> Buy licence
                   </>
                 )}
-              </Button>
+              </Button>}
             </div>
           </SectionCard>
         </div>

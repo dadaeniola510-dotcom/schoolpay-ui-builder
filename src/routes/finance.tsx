@@ -16,6 +16,7 @@ const nav: NavItem[] = [
   { label: "Fee Structures", to: "/finance/fee-structures", icon: ShieldQuestion },
   { label: "Fee Overrides", to: "/finance/fee-overrides", icon: FileBarChart },
   { label: "Payment Reports", to: "/finance/reports", icon: Settings },
+  { label: "School Costs", to: "/finance/licence-fees", icon: Wallet },
   { label: "Communication Settings", to: "/finance/communication-settings", icon: MessageSquare },
   { label: "Account Settings", to: "/finance/settings", icon: Settings },
 ];

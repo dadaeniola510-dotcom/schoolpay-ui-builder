@@ -20,7 +20,6 @@ import {
   MessageCircle,
   School,
   Sparkles,
-  Network,
   ArrowLeftRight,
 } from "lucide-react";
 
@@ -58,7 +57,6 @@ const nav: NavItem[] = [
   { label: "Admissions", to: "/principal/admissions", icon: ClipboardCheck },
   { label: "Pupils & Payments", to: "/principal/pupils", icon: GraduationCap },
   { label: "Report Cards", to: "/principal/report-cards", icon: ClipboardList },
-  { label: "Subscription & Payment", to: "/principal/subscription-payment", icon: Wallet },
   { label: "Exams", to: "/principal/exams", icon: ClipboardCheck },
   { label: "Account Settings", to: "/principal/settings", icon: Settings },
 ];
@@ -74,9 +72,9 @@ function PrincipalLayout() {
   // A principal with no campus in a multi-campus school is the School Manager.
   const isManager = (school as any)?.multi_campus_enabled === true && !session?.campusId;
   const isCampusHead = (school as any)?.school_type === "combined" && !!session?.campusId;
-  const visibleNav = isManager
-    ? [{ label: "Campuses Overview", to: "/principal/campuses-overview", icon: Network }, ...baseNav]
-    : baseNav;
+  // Principals only see their own campus. The all-campuses overview and the
+  // school licence payment belong to the owner.
+  const visibleNav = baseNav;
 
   return (
     <RoleGuard allowed={["principal"]} loginPath="/login">
