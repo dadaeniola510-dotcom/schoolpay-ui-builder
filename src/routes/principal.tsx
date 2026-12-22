@@ -57,7 +57,6 @@ const nav: NavItem[] = [
   { label: "Admissions", to: "/principal/admissions", icon: ClipboardCheck },
   { label: "Pupils & Payments", to: "/principal/pupils", icon: GraduationCap },
   { label: "Report Cards", to: "/principal/report-cards", icon: ClipboardList },
-  { label: "Subscription & Payment", to: "/principal/subscription-payment", icon: Wallet },
   { label: "Exams", to: "/principal/exams", icon: ClipboardCheck },
   { label: "Account Settings", to: "/principal/settings", icon: Settings },
 ];
@@ -75,7 +74,7 @@ function PrincipalLayout() {
   const isCampusHead = (school as any)?.school_type === "combined" && !!session?.campusId;
   // Principals only see their own campus. The all-campuses overview and the
   // school licence payment belong to the owner.
-  const visibleNav = baseNav.filter((i) => i.to !== "/principal/subscription-payment");
+  const visibleNav = baseNav;
 
   return (
     <RoleGuard allowed={["principal"]} loginPath="/login">

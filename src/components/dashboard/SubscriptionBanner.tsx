@@ -37,7 +37,7 @@ export function SubscriptionBanner() {
           <span className="text-muted-foreground"> {sub.message}</span>
         )}
       </div>
-      {(sub.status !== "active" || sub.message) && (
+      {session?.role === "owner" && (sub.status !== "active" || sub.message) && (
         <Link
           to={paymentPath}
           className="shrink-0 rounded-lg bg-gold px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-gold/90"

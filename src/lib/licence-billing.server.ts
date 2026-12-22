@@ -12,6 +12,7 @@
  *                   priced by school size (real pupil count)
  */
 import { createServerFn } from "@tanstack/react-start";
+import { requireAuth } from "./auth-guard.server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import {
@@ -253,6 +254,10 @@ export type BillingSummary = {
 export const getBillingSummary = createServerFn({ method: "POST" })
   .validator((input: { schoolId: string }) => input)
   .handler(async ({ data }): Promise<BillingSummary> => {
+    const auth = await requireAuth();
+    if (!auth.ok || (auth.user.schoolId !== data.schoolId && auth.user.role !== "super_admin")) {
+      throw new Error("Not allowed.");
+    }
     const sb = svcClient();
     const [{ data: sub }, { data: school }, quote, size] = await Promise.all([
       sb
