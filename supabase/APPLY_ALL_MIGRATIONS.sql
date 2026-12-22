@@ -1159,3 +1159,7 @@ create index if not exists staff_ai_messages_chat_idx on public.staff_ai_message
 -- Server-only tables: no policies, accessed with the service role.
 alter table public.staff_ai_chats enable row level security;
 alter table public.staff_ai_messages enable row level security;
+-- Remember whether a school's payout account was created with a test or live Paystack key.
+-- A test subaccount does not exist on the live key, so it must be reconnected after going live.
+alter table public.schools add column if not exists paystack_mode text;
+update public.schools set paystack_mode = 'test' where paystack_subaccount_code is not null and paystack_mode is null;

@@ -57,9 +57,9 @@ export const Route = createFileRoute("/dashboard/owner/")({
   head: () => ({
     meta: [
       { title: "Owner Dashboard — SchoolPay Lite" },
-      { name: "description", content: "View-only overview of your school's pupils, staff and fee collections." },
+      { name: "description", content: "Your school at a glance: pupils, staff, fee collections and setup." },
       { property: "og:title", content: "Owner Dashboard — SchoolPay Lite" },
-      { property: "og:description", content: "View-only overview of your school's pupils, staff and fee collections." },
+      { property: "og:description", content: "Your school at a glance: pupils, staff, fee collections and setup." },
     ],
   }),
 });
@@ -78,7 +78,7 @@ function OwnerIndex() {
   const [campusSel, setCampusSel] = useState<CampusSelection>("all");
   const [payKey, setPayKey] = useState(0);
 
-  // ── Phase 1: Campus-filtered statistics ────────────────────────────
+  // ── Campus-filtered statistics ────────────────────────────
   // Pupils: direct campus_id filter
   const campusPupils = filterByCampus(pupils ?? [], campusSel);
 
@@ -142,7 +142,7 @@ function OwnerIndex() {
     }
   }
 
-  // ── Phase 5: Create / Replace Principal invitation ────────────────
+  // ── Create / Replace Principal invitation ────────────────
   // When replacing an existing principal, the new invitation is created
   // while the old principal is still active.  The old principal is revoked
   // automatically in completeStaffInviteServer when the new principal
@@ -210,7 +210,7 @@ function OwnerIndex() {
             )}
             {subscription ? (
               <Pill tone={subscription.status === "active" ? "emerald" : "gold"}>
-                <CheckCircle2 className="size-3" /> {subscription.plan} · {subscription.status}
+                <CheckCircle2 className="size-3" /> {subscription.status === "active" ? "Licence active" : "Licence needs attention"}
               </Pill>
             ) : null}
           </div>
@@ -232,7 +232,7 @@ function OwnerIndex() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* ── Phase 1: Campus-filtered stat cards ────────────────── */}
+          {/* ── Campus-filtered stat cards ────────────────── */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard className="stagger-1" label="Pupils enrolled" value={campusPupils.length} hint={campusSel === "all" ? "Across all classes" : "This campus"} tone="navy" />
             <StatCard className="stagger-2" label="Staff" value={campusStaff.length} hint={`${campusTeachers} teachers`} tone="navy" />
@@ -252,7 +252,7 @@ function OwnerIndex() {
             />
           </div>
 
-          {/* ── Phase 6: Per-campus Principal display ───────────────── */}
+          {/* ── Per-campus Principal display ───────────────── */}
           {campuses && campuses.length >= 2 ? (
             <SectionCard
               title="Principals"
@@ -418,7 +418,7 @@ function OwnerIndex() {
                 <div className="ml-auto">
                   <Dialog open={replaceOpen} onOpenChange={(o) => { setReplaceOpen(o); if (!o) { setInviteCode(null); setNewName(""); setNewEmail(""); setNewPhone(""); setReplaceCampusId(""); } }}>
                     <DialogTrigger asChild>
-                      <Button variant="destructive" size="sm">
+                      <Button variant="outline" size="sm">
                         <UserRoundX className="size-4" /> {(staff ?? []).some((s) => s.role === "principal") ? "Replace Principal" : "Assign Principal"}
                       </Button>
                     </DialogTrigger>

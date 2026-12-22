@@ -9,6 +9,7 @@
  * rather than creating a duplicate.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { paystackMode } from "./paystack-mode";
 import { createClient } from "@supabase/supabase-js";
 
 import { requireAuth } from "./auth-guard.server";
@@ -91,7 +92,7 @@ export const getSchoolPaymentAccountServer = createServerFn({ method: "POST" })
     let school: any = null;
     const { data: full, error: fullErr } = await sb
       .from("schools")
-      .select("name,paystack_subaccount_code,settlement_bank,account_number,account_name,paystack_connected")
+      .select("name,paystack_subaccount_code,settlement_bank,account_number,account_name,paystack_connected,paystack_mode")
       .eq("id", data.schoolId)
       .maybeSingle();
     if (fullErr && /column.*does not exist|Could not find/i.test(fullErr.message)) {
@@ -115,7 +116,10 @@ export const getSchoolPaymentAccountServer = createServerFn({ method: "POST" })
     return {
       ok: true,
       status: {
-        connected: !!school.paystack_subaccount_code && school.paystack_connected !== false,
+        connected:
+          !!school.paystack_subaccount_code &&
+          school.paystack_connected !== false &&
+          (school.paystack_mode ?? "test") === paystackMode(),
         subaccountCode: school.paystack_subaccount_code ?? null,
         businessName: school.name ?? null,
         accountName: school.account_name ?? null,
@@ -191,11 +195,13 @@ export const connectSchoolPaymentAccountServer = createServerFn({ method: "POST"
     // 1. Reuse an existing subaccount if one already exists for this school.
     const { data: school } = await sb
       .from("schools")
-      .select("paystack_subaccount_code")
+      .select("paystack_subaccount_code,paystack_mode")
       .eq("id", data.schoolId)
       .maybeSingle();
 
-    let subaccountCode = school?.paystack_subaccount_code ?? null;
+    // A subaccount made with the other kind of key (test vs live) does not exist here.
+    let subaccountCode =
+      (school?.paystack_mode ?? "test") === paystackMode() ? (school?.paystack_subaccount_code ?? null) : null;
 
     if (subaccountCode) {
       // Update the existing subaccount's bank details rather than create a new one.
@@ -244,6 +250,7 @@ export const connectSchoolPaymentAccountServer = createServerFn({ method: "POST"
         account_number: data.accountNumber,
         account_name: accountName,
         paystack_connected: true,
+        paystack_mode: paystackMode(),
       })
       .eq("id", data.schoolId);
 
@@ -299,6 +306,7 @@ export const disconnectSchoolPaymentAccountServer = createServerFn({ method: "PO
       .from("schools")
       .update({
         paystack_connected: false,
+        paystack_mode: null,
         paystack_subaccount_code: null,
         settlement_bank: null,
         account_number: null,

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FileBarChart } from "lucide-react";
+import { Download, FileBarChart } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
   Area,
   AreaChart,
@@ -105,6 +106,39 @@ function OwnerReports() {
   const totalExpected = collectionByClass.reduce((s, c) => s + c.expected, 0);
   const totalCollected = collectionByClass.reduce((s, c) => s + c.collected, 0);
 
+  function downloadCsv() {
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const pupilName = new Map((pupils ?? []).map((p: any) => [p.id, [p.first_name, p.last_name].filter(Boolean).join(" ")]));
+    const lines: string[] = [];
+    lines.push("COLLECTION BY CLASS");
+    lines.push(["Class", "Pupils", "Collected (NGN)", "Expected (NGN)", "Outstanding (NGN)"].map(esc).join(","));
+    for (const c of collectionByClass) {
+      lines.push([c.className, c.pupils, c.collected, c.expected, Math.max(0, c.expected - c.collected)].map(esc).join(","));
+    }
+    lines.push("");
+    lines.push("PAYMENTS");
+    lines.push(["Date", "Pupil", "Amount (NGN)", "Channel", "Reference", "Status"].map(esc).join(","));
+    for (const p of campusPayments) {
+      lines.push(
+        [
+          p.paid_at ? new Date(p.paid_at).toLocaleDateString("en-GB") : "",
+          p.pupil_id ? pupilName.get(p.pupil_id) ?? "" : "School licence / add-on",
+          koboToNaira(p.amount_kobo),
+          p.channel ?? "",
+          p.reference ?? "",
+          p.status,
+        ].map(esc).join(","),
+      );
+    }
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `fee-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   const campusLabel = campusSel === "all" ? "All Campuses" : campuses?.find((c) => c.id === campusSel)?.name ?? "Campus";
 
   return (
@@ -113,13 +147,14 @@ function OwnerReports() {
         title="Reports"
         description={`Fee collection for ${school?.name ?? "your school"} — ${campusLabel}.`}
         actions={
-          campuses && campuses.length >= 2 ? (
-            <CampusSwitcher
-              campuses={campuses}
-              selected={campusSel}
-              onSelect={setCampusSel}
-            />
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            {campuses && campuses.length >= 2 ? (
+              <CampusSwitcher campuses={campuses} selected={campusSel} onSelect={setCampusSel} />
+            ) : null}
+            <Button variant="outline" size="sm" onClick={downloadCsv} disabled={loading || campusPayments.length === 0}>
+              <Download className="mr-1.5 size-4" /> Download CSV
+            </Button>
+          </div>
         }
       />
 
