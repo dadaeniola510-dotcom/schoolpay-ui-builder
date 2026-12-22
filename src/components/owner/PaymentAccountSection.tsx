@@ -26,7 +26,7 @@ import {
   type Bank,
 } from "@/lib/payment-account.server";
 
-export function PaymentAccountSection({ schoolId, businessName }: { schoolId: string; businessName?: string | null }) {
+export function PaymentAccountSection({ schoolId, businessName, onChanged }: { schoolId: string; businessName?: string | null; onChanged?: () => void }) {
   const [status, setStatus] = useState<PaymentAccountStatus | null>(null);
   const [banks, setBanks] = useState<Bank[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,6 +80,7 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
     if (!r.ok) return void toast.error(r.error);
     toast.success("Paystack subaccount connected");
     reload();
+    onChanged?.();
   }
 
   async function test() {
@@ -98,6 +99,7 @@ export function PaymentAccountSection({ schoolId, businessName }: { schoolId: st
     if (!r.ok) return void toast.error(r.error);
     toast.success("Payment account disconnected");
     reload();
+    onChanged?.();
   }
 
   const connected = status?.connected;

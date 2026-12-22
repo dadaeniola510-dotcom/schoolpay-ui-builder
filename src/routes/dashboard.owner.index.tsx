@@ -76,6 +76,7 @@ function OwnerIndex() {
   const { data: campuses } = useCampuses(schoolId);
   const { data: campusPrincipals, reload: reloadPrincipals } = useCampusPrincipals(schoolId);
   const [campusSel, setCampusSel] = useState<CampusSelection>("all");
+  const [payKey, setPayKey] = useState(0);
 
   // ── Phase 1: Campus-filtered statistics ────────────────────────────
   // Pupils: direct campus_id filter
@@ -505,8 +506,8 @@ function OwnerIndex() {
             </div>
           </SectionCard>
 
-          <div id="payment-account" className="scroll-mt-24"><PaymentAccountSection schoolId={schoolId ?? ""} businessName={school?.name ?? null} /></div>
-          <PaymentMethodsSection schoolId={schoolId ?? ""} />
+          <div id="payment-account" className="scroll-mt-24"><PaymentAccountSection schoolId={schoolId ?? ""} businessName={school?.name ?? null} onChanged={() => setPayKey((k) => k + 1)} /></div>
+          <PaymentMethodsSection key={payKey} schoolId={schoolId ?? ""} />
         </div>
       )}
     </div>

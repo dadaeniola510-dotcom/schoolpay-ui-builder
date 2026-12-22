@@ -1,14 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
-import { CampusesOverviewPanel } from "@/components/dashboard/CampusesOverview";
-import { PageHeader } from "@/components/dashboard/DashboardShell";
 
 export const Route = createFileRoute("/principal/campuses-overview")({
   head: () => ({ meta: [{ title: "Campuses Overview — SchoolPay Lite" }] }),
-  component: () => (
-    <>
-      <PageHeader title="Campuses Overview" description="See how each campus and its principal is doing, side by side." />
-      <CampusesOverviewPanel />
-    </>
-  ),
+  // Owner-only now; principals are sent to their own dashboard.
+  component: () => <Navigate to="/principal" replace />,
 });

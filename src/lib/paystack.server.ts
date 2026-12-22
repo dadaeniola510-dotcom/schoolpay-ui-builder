@@ -7,7 +7,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
-import { type PricingTier } from "./pricing";
+import { type PricingTier, AI_PREMIUM_YEARLY } from "./pricing";
+import { requireAuth } from "./auth-guard.server";
 import { applyBillingPayment, quoteBilling, type BillingKind } from "./licence-billing.server";
 import { generatePaystackReference, sanitizePaystackReference } from "./paystack-reference";
 import { evaluateSubscriptionState } from "./subscription-lifecycle.server";
@@ -141,7 +142,9 @@ export const verifyPaystackPayment = createServerFn({ method: "POST" })
     const schoolId = meta.school_id ?? result.metadata?.school_id;
     const plan = meta.plan ?? result.metadata?.plan;
 
-    if (paid && schoolId && plan && meta.payment_type !== "fees") {
+    if (paid && meta.payment_type === "ai_premium") {
+      await confirmAiPremiumPayment(svcClient(), result);
+    } else if (paid && schoolId && plan && meta.payment_type !== "fees") {
       const sb = svcClient();
       await confirmSubscriptionPayment(sb, result);
     }
@@ -431,15 +434,8 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
 
     const sb = svcClient();
 
-    // 0. Block fee payments if the school's subscription is suspended
-    const subState = await evaluateSubscriptionState(data.schoolId);
-    if (subState.ok && !subState.canUseApp) {
-      return {
-        ok: false,
-        error:
-          "Fee payments are disabled because the school subscription is suspended. Please reactivate the subscription first.",
-      };
-    }
+    // Fee payments are the school's own money, so parents can always pay,
+    // even when the school's licence or management fee is overdue.
 
     // 1. Look up the pupil to get class_id and admission_no
     const { data: pupil, error: pupilErr } = await sb
@@ -509,7 +505,9 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
         amount: amountKobo,
         reference,
         callback_url: callbackUrl,
-        ...(subaccountCode ? { subaccount: subaccountCode } : {}),
+        // The school's account carries Paystack's fee, so the platform pays nothing
+        // and the school receives the amount minus Paystack's charge.
+        ...(subaccountCode ? { subaccount: subaccountCode, bearer: "subaccount" } : {}),
         metadata: {
           payment_type: "fees",
           pupil_id: data.pupilId,
@@ -694,6 +692,81 @@ async function confirmSubscriptionPayment(
   await sb.from("schools").update({ plan, status: "approved" }).eq("id", schoolId);
 }
 
+
+/* ------------------------------------------------------------------ */
+/* Premium AI (yearly add-on, paid by the owner to the platform)       */
+/* ------------------------------------------------------------------ */
+
+export const initializeAiPremiumPayment = createServerFn({ method: "POST" })
+  .validator((input: { email: string }) => input)
+  .handler(async ({ data }): Promise<InitPaymentResult> => {
+    const secret = process.env["PAYSTACK_SECRET_KEY"];
+    if (!secret) return { ok: false, error: "Paystack is not configured." };
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (auth.user.role !== "owner" || !auth.user.schoolId) {
+      return { ok: false, error: "Only the school owner can buy Premium AI." };
+    }
+    const schoolId = auth.user.schoolId;
+    const reference = generatePaystackReference("SPL-AI");
+    const amountKobo = nairaToKobo(AI_PREMIUM_YEARLY);
+    const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: data.email || auth.user.email,
+        amount: amountKobo,
+        reference,
+        callback_url: paystackCallbackUrl("/dashboard/owner/settings?ai=paid"),
+        metadata: {
+          payment_type: "ai_premium",
+          school_id: schoolId,
+          amount_kobo: amountKobo,
+          custom_fields: [
+            { display_name: "Payment", variable_name: "payment", value: "Premium AI (1 year)" },
+          ],
+        },
+      }),
+    });
+    const json: any = await res.json();
+    if (!json?.status || !json?.data?.authorization_url) {
+      return { ok: false, error: json?.message ?? "Paystack initialization failed." };
+    }
+    return { ok: true, authorizationUrl: json.data.authorization_url, reference };
+  });
+
+/** Idempotent: the unique payments.reference stops a double credit. */
+async function confirmAiPremiumPayment(sb: ReturnType<typeof svcClient>, eventData: any): Promise<void> {
+  const meta = eventData.metadata ?? {};
+  const schoolId = meta.school_id;
+  const reference = eventData.reference;
+  const amountKobo = eventData.amount ?? 0;
+  if (!schoolId || !reference || eventData.status !== "success") return;
+  if (amountKobo < nairaToKobo(AI_PREMIUM_YEARLY)) return;
+
+  const { data: existing } = await sb.from("payments").select("id").eq("reference", reference).maybeSingle();
+  if (existing) return;
+  const row: Record<string, unknown> = {
+    school_id: schoolId,
+    amount_kobo: amountKobo,
+    channel: "paystack",
+    reference,
+    status: "success",
+    paid_at: eventData.paid_at ?? new Date().toISOString(),
+  };
+  const withType = await sb.from("payments").insert({ ...row, payment_type: "ai_premium" });
+  if (withType.error) {
+    const plain = await sb.from("payments").insert(row);
+    if (plain.error) return;
+  }
+  const { data: s } = await sb.from("schools").select("ai_premium_until,ai_plan").eq("id", schoolId).maybeSingle();
+  const cur = (s as any)?.ai_premium_until ? new Date((s as any).ai_premium_until).getTime() : 0;
+  const base = Math.max(Date.now(), cur);
+  const until = new Date(base + 365 * 86400000).toISOString();
+  const { error } = await sb.from("schools").update({ ai_plan: "premium", ai_premium_until: until }).eq("id", schoolId);
+  if (error) await sb.from("payments").delete().eq("reference", reference); // let a retry run
+}
+
 export const verifyFeePayment = createServerFn({ method: "POST" })
   .validator((input: string) => input)
   .handler(async ({ data }): Promise<VerifyResult> => {
@@ -751,7 +824,9 @@ export async function handlePaystackWebhook(req: Request): Promise<Response> {
     const eventData: any = event.data ?? {};
     const meta = eventData.metadata ?? {};
 
-    if (meta.payment_type === "fees") {
+    if (meta.payment_type === "ai_premium") {
+      await confirmAiPremiumPayment(svcClient(), eventData);
+    } else if (meta.payment_type === "fees") {
       // Fee payment — create payments row, update invoice paid_kobo
       const sb = svcClient();
       await confirmFeePayment(sb, eventData);

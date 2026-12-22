@@ -156,11 +156,13 @@ export const MANAGEMENT_FEE_LINES: { key: string; label: string; detail: string;
 ];
 
 /** Optional yearly add-on: the AI assistant on faster, higher-quality paid models. */
+/** One flat yearly price for every school, whatever its size. */
+export const AI_PREMIUM_YEARLY = 50000;
 export const AI_PREMIUM_FEE: Record<string, number> = {
-  Starter: 10000,
-  Small: 15000,
-  Medium: 25000,
-  Large: 40000,
+  Starter: AI_PREMIUM_YEARLY,
+  Small: AI_PREMIUM_YEARLY,
+  Medium: AI_PREMIUM_YEARLY,
+  Large: AI_PREMIUM_YEARLY,
 };
 
 export type FeeLine = { key: string; label: string; detail: string; amount: number };
