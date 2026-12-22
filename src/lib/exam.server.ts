@@ -893,6 +893,8 @@ async function loadManageableExam(
   | { ok: true; exam: { id: string; school_id: string; campus_id: string | null; status: string; created_by: string | null } }
   | { ok: false; error: string }
 > {
+  // An owner who is also the school-wide principal acts as a principal.
+  user = await examActor(user);
   if (!["principal", "teacher", "super_admin", "admin"].includes(user.role)) {
     return { ok: false, error: "Not authorized." };
   }
