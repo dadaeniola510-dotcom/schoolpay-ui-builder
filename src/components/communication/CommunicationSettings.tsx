@@ -62,7 +62,7 @@ function useLoader<T>(load: () => Promise<any>): [T | null, () => void] {
   return [data, reload];
 }
 
-function SmsTab({ schoolId }: { schoolId: string }) {
+export function SmsTab({ schoolId }: { schoolId: string }) {
   const [cfg, reload] = useLoader<SmsConfig>(() => getSmsConfigServer({ data: { schoolId } }));
   const [provider, setProvider] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -127,7 +127,7 @@ function SmsTab({ schoolId }: { schoolId: string }) {
   );
 }
 
-function EmailTab({ schoolId }: { schoolId: string }) {
+export function EmailTab({ schoolId }: { schoolId: string }) {
   const [cfg, reload] = useLoader<EmailConfig>(() => getEmailConfigServer({ data: { schoolId } }));
   const [provider, setProvider] = useState("");
   const [smtpHost, setSmtpHost] = useState("");
