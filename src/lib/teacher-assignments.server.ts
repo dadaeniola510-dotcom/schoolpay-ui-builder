@@ -13,6 +13,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
 import {
+  requireAuth,
   requireSchoolAdmin,
   teacherSubjectsTableExists,
 } from "./auth-guard.server";
@@ -305,6 +306,8 @@ export const deleteTeacherServer = createServerFn({ method: "POST" })
 export const getTeacherSubjectsServer = createServerFn({ method: "POST" })
   .validator((input: { userId: string }) => input)
   .handler(async ({ data }): Promise<TeacherSubjectsResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) throw new Error("Not allowed.");
     const sb = svcClient();
     const useTable = await teacherSubjectsTableExists();
 
@@ -327,6 +330,8 @@ export const getTeacherSubjectsServer = createServerFn({ method: "POST" })
 export const getAllTeacherSubjectsServer = createServerFn({ method: "POST" })
   .validator((input: { userIds: string[]; schoolId?: string }) => input)
   .handler(async ({ data }): Promise<AllTeacherSubjectsResult> => {
+    const auth = await requireAuth();
+    if (!auth.ok) throw new Error("Not allowed.");
     const sb = svcClient();
     const useTable = await teacherSubjectsTableExists();
 

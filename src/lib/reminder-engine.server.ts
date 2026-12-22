@@ -11,6 +11,7 @@
  * pupil + day are skipped.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { requireAuth } from "./auth-guard.server";
 import { createClient } from "@supabase/supabase-js";
 
 import { requireSchoolAdmin } from "./auth-guard.server";
@@ -239,6 +240,10 @@ export const getReminderStatusServer = createServerFn({ method: "POST" })
     channels: { sms: boolean; email: boolean; whatsapp: boolean };
     unpaidCount: number;
   } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok || auth.user.schoolId !== data.schoolId) {
+      throw new Error("Not allowed.");
+    }
     const sb = svcClient();
     const channels = await getChannels(sb, data.schoolId);
 

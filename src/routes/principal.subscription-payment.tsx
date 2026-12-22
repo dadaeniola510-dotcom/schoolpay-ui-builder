@@ -10,8 +10,10 @@ import { FeeBreakdown } from "@/components/FeeBreakdown";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync, useSchoolSubscription } from "@/lib/supabase-data";
 import { FOUNDING_LICENCE_PRICE, INCLUDED_SUPPORT_MONTHS, LICENCE_PRICE, formatNaira } from "@/lib/pricing";
+import { getAiSettingsServer } from "@/lib/ai-settings.server";
 import { getBillingSummary } from "@/lib/licence-billing.server";
 import {
+  initializeAiPremiumPayment,
   initializeSubscriptionPayment,
   verifyPaystackPayment,
 } from "@/lib/paystack.server";
@@ -42,6 +44,22 @@ export function SubscriptionPaymentPage({ readOnly = false }: { readOnly?: boole
   const navigate = useNavigate();
 
   const [busy, setBusy] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiUntil, setAiUntil] = useState<string | null>(null);
+  useEffect(() => {
+    if (readOnly) return;
+    void getAiSettingsServer().then((r) => setAiUntil(r.ok && r.plan === "premium" ? (r.premiumUntil ?? "on") : null));
+  }, [readOnly]);
+
+  async function buyPremiumAi() {
+    if (!session?.email) return;
+    setAiBusy(true);
+    const r = await initializeAiPremiumPayment({
+      data: { email: session.email, callbackPath: "/dashboard/owner/subscription-payment" },
+    });
+    if (!r.ok) { setAiBusy(false); toast.error(r.error); return; }
+    window.location.href = r.authorizationUrl;
+  }
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState<"success" | "failed" | null>(null);
 
@@ -249,7 +267,24 @@ export function SubscriptionPaymentPage({ readOnly = false }: { readOnly?: boole
 
       <div className="mt-6">
         <SectionCard title="What your management fee pays for" description="From year 2, every line below is what keeps your school running.">
-          <FeeBreakdown tier={billedTier ?? "Starter"} />
+          <FeeBreakdown
+            tier={billedTier ?? "Starter"}
+            premiumAction={
+              readOnly ? null : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button onClick={buyPremiumAi} disabled={aiBusy}>
+                    {aiBusy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <CreditCard className="mr-1.5 size-4" />}
+                    {aiUntil ? "Renew Premium AI" : "Buy Premium AI"}
+                  </Button>
+                  {aiUntil ? (
+                    <span className="text-xs text-muted-foreground">
+                      Premium AI is on{aiUntil !== "on" ? ` until ${new Date(aiUntil).toLocaleDateString("en-NG")}` : ""}. Renewing adds a year.
+                    </span>
+                  ) : null}
+                </div>
+              )
+            }
+          />
         </SectionCard>
       </div>
     </div>
