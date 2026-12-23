@@ -52,6 +52,8 @@ function mapPupilToChild(
   currentTermId: string | null,
   declarations: PaymentDeclarationRow[],
   credits: FeeCreditRow[],
+  events: Child["events"] = [],
+  assignments: Child["assignments"] = [],
 ): Child {
   const firstName = pupil.first_name ?? "";
   const lastName = pupil.last_name ?? "";
@@ -196,8 +198,8 @@ function mapPupilToChild(
     payments: mappedPayments,
     declarations: mappedDeclarations,
     attendance: mappedAttendance,
-    assignments: [],
-    events: [],
+    assignments,
+    events,
     reportCards: mappedReports,
   };
 }
@@ -233,7 +235,7 @@ export function useParentChildren(
     //    for each school in parallel
     const schoolData = await Promise.all(
       schoolIds.map(async (schoolId) => {
-        const [schoolRes, classesRes, housesRes, paymentsRes, invoicesRes, attendanceRes, reportsRes, feesRes, termsRes, declRes, credRes] =
+        const [schoolRes, classesRes, housesRes, paymentsRes, invoicesRes, attendanceRes, reportsRes, feesRes, termsRes, declRes, credRes, eventsRes, hwRes, subjRes] =
           await Promise.all([
             sb.from("schools").select("*").eq("id", schoolId).maybeSingle(),
             sb.from("classes").select("*").eq("school_id", schoolId),
@@ -246,6 +248,9 @@ export function useParentChildren(
             sb.from("terms").select("*").eq("school_id", schoolId),
             sb.from("payment_declarations").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
             sb.from("fee_credits").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
+            sb.from("calendar_events").select("*").eq("school_id", schoolId).order("starts_at", { ascending: true }),
+            sb.from("homework").select("*").eq("school_id", schoolId).eq("published", true).order("due_on", { ascending: true }),
+            sb.from("subjects").select("id, name").eq("school_id", schoolId),
           ]);
 
         const terms = (termsRes.data as TermRow[]) ?? [];
@@ -256,6 +261,9 @@ export function useParentChildren(
           school: (schoolRes.data as SchoolRow) ?? null,
           classes: (classesRes.data as ClassRow[]) ?? [],
           houses: (housesRes.data as HouseRow[]) ?? [],
+          events: (eventsRes.data as any[]) ?? [],
+          homework: (hwRes.data as any[]) ?? [],
+          subjects: (subjRes.data as any[]) ?? [],
           payments: (paymentsRes.data as PaymentRow[]) ?? [],
           invoices: (invoicesRes.data as InvoiceRow[]) ?? [],
           attendance: (attendanceRes.data as AttendanceRow[]) ?? [],
@@ -291,6 +299,30 @@ export function useParentChildren(
         sd?.currentTermId ?? null,
         sd?.declarations ?? [],
         sd?.credits ?? [],
+        (sd?.events ?? []).map((e: any) => {
+          const d = new Date(e.starts_at);
+          const kind = e.type === "Holiday" ? "Holiday" : e.type === "Meeting" ? "Meeting" : "Academic";
+          return {
+            id: e.id,
+            title: e.title,
+            date: fmtDate(e.starts_at),
+            time: Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" }),
+            location: e.type ?? "School",
+            kind,
+          } as Child["events"][number];
+        }),
+        (sd?.homework ?? [])
+          .filter((h: any) => !h.class_id || h.class_id === pupil.class_id)
+          .map((h: any) => {
+            const overdue = h.due_on ? new Date(h.due_on).getTime() < Date.now() : false;
+            return {
+              id: h.id,
+              subject: (sd?.subjects ?? []).find((x: any) => x.id === h.subject_id)?.name ?? "Homework",
+              title: h.title,
+              due: h.due_on ? fmtDate(h.due_on) : "No due date",
+              status: overdue ? "Overdue" : "Pending",
+            } as Child["assignments"][number];
+          }),
       );
     });
   }, [userId]);

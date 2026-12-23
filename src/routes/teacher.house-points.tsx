@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
+import { awardHousePointsServer } from "@/lib/teacher-records.server";
 
 import { EmptyState, LockedCard, Mono, PageHeader, Panel } from "@/components/teacher/Shell";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,7 @@ type Award = { id: string; pupil: string; house: string; points: number; reason:
 function HousePointsPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
-  const { data: houses, loading: housesLoading } = useSchoolHouses(schoolId);
+  const { data: houses, loading: housesLoading, reload: reloadHouses } = useSchoolHouses(schoolId);
   const { data: pupils } = useSchoolPupils(schoolId);
   const flags = useTeacherFlags(schoolId, session?.userId ?? null);
 
@@ -61,7 +62,7 @@ function HousePointsPage() {
   const pupilList = (pupils ?? []).filter((p) => p.house_id);
   const leader = [...houseList].sort((a, b) => b.points - a.points)[0];
 
-  function award() {
+  async function award() {
     const pupil = pupilList.find((p) => p.id === pupilId);
     const value = Number(points) || 0;
     if (!pupil || value <= 0) {
@@ -70,6 +71,17 @@ function HousePointsPage() {
     }
     const house = houseList.find((h) => h.id === pupil.house_id);
     const pupilName = [pupil.first_name, pupil.last_name].filter(Boolean).join(" ") || "—";
+    try {
+      const r = await awardHousePointsServer({ data: { pupilId: pupil.id, points: value, reason: reason.trim() } });
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not save the points.");
+      return;
+    }
+    reloadHouses();
     setAwards((prev) => [
       {
         id: `aw${Date.now()}`,

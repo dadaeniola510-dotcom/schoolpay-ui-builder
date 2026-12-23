@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { Star } from "lucide-react";
 import { toast } from "sonner";
 
@@ -16,6 +16,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import { useClasses, useSchoolPupils, useReportCardSettings, useSubjects, useTeacherFlags } from "@/lib/supabase-data";
 import { waecGrade, TRAIT_CATEGORIES } from "@/lib/dashboard-utils";
+import { getScoresServer, saveScoresServer } from "@/lib/teacher-records.server";
 
 export const Route = createFileRoute("/teacher/scores")({
   head: () => ({
@@ -59,6 +60,8 @@ function ScoresPage() {
   const [classId, setClassId] = useState("");
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const [traits, setTraits] = useState<Record<string, number>>({});
+  const [subjectId, setSubjectId] = useState("");
+  const [busy, setBusy] = useState<"save" | "submit" | null>(null);
 
   // Scope to assigned class only (or all classes if no class assigned but has subjects)
   const allClasses = classes ?? [];
@@ -67,6 +70,50 @@ function ScoresPage() {
     : allClasses;
   const selectedClass = classList.find((c) => c.id === classId) ?? classList[0];
   const roster = (pupils ?? []).filter((p) => !selectedClass || p.class_id === selectedClass.id);
+
+  const activeSubject = assignedSubjects.find((x) => x.id === subjectId) ?? assignedSubjects[0];
+
+  // Load scores already saved for this class + subject (current term).
+  useEffect(() => {
+    if (!selectedClass?.id || !activeSubject?.id) return;
+    let live = true;
+    getScoresServer({ data: { classId: selectedClass.id, subjectId: activeSubject.id } })
+      .then((r) => {
+        if (live) setEntries(r.ok ? r.scores : {});
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [selectedClass?.id, activeSubject?.id]);
+
+  async function persist(submit: boolean) {
+    if (!selectedClass || !activeSubject) {
+      toast.error("Pick a class and one of your subjects first.");
+      return;
+    }
+    setBusy(submit ? "submit" : "save");
+    try {
+      const r = await saveScoresServer({
+        data: {
+          classId: selectedClass.id,
+          subjectId: activeSubject.id,
+          submit,
+          rows: roster.map((p) => ({ pupilId: p.id, ca: entries[p.id]?.ca ?? "", exam: entries[p.id]?.exam ?? "" })),
+        },
+      });
+      if (!r.ok) toast.error(r.error);
+      else if (submit)
+        toast.success("Submitted to the principal", {
+          description: `${activeSubject.name} · ${selectedClass.name}: ${r.saved} pupils scored. Report cards are ready for review.`,
+        });
+      else toast.success("Scores saved", { description: `${r.saved} pupils saved for ${activeSubject.name}.` });
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not save scores.");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   function setScore(id: string, field: keyof Entry, raw: string) {
     const max = field === "ca" ? gradingSplit.ca : gradingSplit.exam;
@@ -121,9 +168,16 @@ function ScoresPage() {
         <div className="my-4 flex flex-wrap items-center gap-2">
           <span className="text-xs text-slate-muted">Your subjects:</span>
           {assignedSubjects.map((s) => (
-            <span key={s.id} className="rounded-full bg-brass/15 px-2.5 py-1 text-xs font-medium text-ink-navy">
+            <button
+              type="button"
+              key={s.id}
+              onClick={() => setSubjectId(s.id)}
+              className={`rounded-full px-2.5 py-1 text-xs font-medium text-ink-navy ${
+                activeSubject?.id === s.id ? "bg-brass" : "bg-brass/15 hover:bg-brass/30"
+              }`}
+            >
               {s.name}{s.code ? ` (${s.code})` : ""}
-            </span>
+            </button>
           ))}
         </div>
       ) : (
@@ -148,7 +202,7 @@ function ScoresPage() {
         ))}
       </div>
 
-      <Panel title="Score sheet" hint={`${selectedClass?.name ?? "—"}`}>
+      <Panel title="Score sheet" hint={`${selectedClass?.name ?? "—"} · ${activeSubject?.name ?? "pick a subject"}`}>
         {loading ? (
           <p className="py-6 text-sm text-slate-muted">Loading pupils…</p>
         ) : rows.length === 0 ? (
@@ -255,18 +309,20 @@ function ScoresPage() {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-hairline bg-pure-white p-6 shadow-card">
         <p className="max-w-md text-xs text-slate-muted">
-          Submitting locks this sheet for review. The principal can return it to you for corrections.
+          Save as often as you like. Submitting sends the scores to the principal, who reviews and publishes the report cards.
         </p>
-        <Button
-          className="bg-brass text-ink-navy hover:bg-brass-soft"
-          onClick={() =>
-            toast.success("Submitted to the principal", {
-              description: `${selectedClass?.name ?? "—"} — ${completed} of ${roster.length} pupils scored.`,
-            })
-          }
-        >
-          Submit to Principal
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" disabled={busy !== null || !activeSubject} onClick={() => void persist(false)}>
+            {busy === "save" ? "Saving…" : "Save scores"}
+          </Button>
+          <Button
+            className="bg-brass text-ink-navy hover:bg-brass-soft"
+            disabled={busy !== null || !activeSubject}
+            onClick={() => void persist(true)}
+          >
+            {busy === "submit" ? "Submitting…" : "Submit to Principal"}
+          </Button>
+        </div>
       </div>
     </>
   );
