@@ -28,6 +28,7 @@ import {
 } from "@/lib/exam.server";
 import { useSchoolExams, useExamAttempts, type ExamRow, type ExamQuestionWithOptions } from "@/lib/exam-management-data";
 import { useAuth } from "@/lib/auth-context";
+import { importQuestionsFromPdfServer, type DraftQuestion } from "@/lib/exam-import.server";
 import { useCampuses, type CampusRow } from "@/lib/supabase-data";
 import { cn } from "@/lib/utils";
 
@@ -503,7 +504,10 @@ function ExamDetailModal({ exam, onClose }: { exam: ExamRow; onClose: () => void
               ))
             )}
             {isDraft ? (
-              <AddQuestionForm examId={exam.id} onAdded={() => void loadQuestions()} />
+              <>
+                <PdfImport examId={exam.id} onAdded={() => void loadQuestions()} />
+                <AddQuestionForm examId={exam.id} onAdded={() => void loadQuestions()} />
+              </>
             ) : (
               <p className="text-xs text-slate-400">Questions are locked once an exam is no longer a draft.</p>
             )}
@@ -729,6 +733,126 @@ function AddQuestionForm({ examId, onAdded }: { examId: string; onAdded: () => v
           {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add question
         </button>
       </div>
+    </div>
+  );
+}
+
+
+// ============================================================================
+// PDF IMPORT: upload a paper, review the draft questions, then add them
+// ============================================================================
+
+function PdfImport({ examId, onAdded }: { examId: string; onAdded: () => void }) {
+  const [reading, setReading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [drafts, setDrafts] = useState<DraftQuestion[] | null>(null);
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) { toast.error("Choose a PDF file."); return; }
+    if (file.size > 3 * 1024 * 1024) { toast.error("That PDF is over 3 MB. Split it into smaller parts."); return; }
+    setReading(true);
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      const res = await importQuestionsFromPdfServer({ data: { examId, base64: btoa(bin) } });
+      if (!res.ok) toast.error(res.error);
+      else {
+        setDrafts(res.questions);
+        toast.success(`Found ${res.questions.length} question${res.questions.length === 1 ? "" : "s"}. Check them below.`);
+      }
+    } catch {
+      toast.error("Could not read that file. Check your connection and try again.");
+    } finally {
+      setReading(false);
+    }
+  };
+
+  const update = (i: number, patch: Partial<DraftQuestion>) =>
+    setDrafts((d) => (d ? d.map((q, j) => (j === i ? { ...q, ...patch } : q)) : d));
+
+  const needAnswer = drafts?.filter((q) => q.type !== "short_answer" && q.correctIndex < 0).length ?? 0;
+
+  const saveAll = async () => {
+    if (!drafts || needAnswer > 0) return;
+    setSaving(true);
+    let added = 0;
+    for (const q of drafts) {
+      const options =
+        q.type === "mcq"
+          ? q.options.map((t, i) => ({ text: t, isCorrect: i === q.correctIndex }))
+          : q.type === "true_false"
+            ? [{ text: q.correctIndex === 1 ? "False" : "True", isCorrect: true }]
+            : [];
+      const r = await addQuestionServer({
+        data: { examId, questionText: q.text, questionType: q.type, marks: q.marks, explanation: q.explanation || null, options },
+      });
+      if (r.ok) added++;
+      else { toast.error(r.error); break; }
+    }
+    setSaving(false);
+    if (added > 0) { toast.success(`${added} question${added === 1 ? "" : "s"} added`); onAdded(); }
+    if (added === drafts.length) setDrafts(null);
+    else setDrafts(drafts.slice(added));
+  };
+
+  return (
+    <div className="mb-4 rounded-xl border border-hairline bg-white p-4">
+      <h3 className="text-sm font-medium text-ink-navy">Upload a PDF of questions</h3>
+      <p className="mt-1 text-xs text-slate-500">
+        We read the paper and turn it into questions you can check and edit before adding. Works with typed and scanned papers (PDF under 3 MB).
+      </p>
+      {!drafts ? (
+        <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-5 text-sm font-medium text-slate-600 hover:bg-slate-50">
+          {reading ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+          {reading ? "Reading your PDF… this can take up to a minute" : "Choose a PDF"}
+          <input type="file" accept="application/pdf" className="hidden" disabled={reading} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+      ) : (
+        <div className="mt-3 space-y-3">
+          {needAnswer > 0 ? (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+              {needAnswer} question{needAnswer === 1 ? " has" : "s have"} no answer in the PDF. Pick the correct answer for each marked one.
+            </p>
+          ) : null}
+          {drafts.map((q, i) => (
+            <div key={i} className={cn("rounded-lg border p-3", q.type !== "short_answer" && q.correctIndex < 0 ? "border-amber-300" : "border-slate-200")}>
+              <div className="flex items-start gap-2">
+                <span className="mt-1 text-xs font-semibold text-slate-400">{i + 1}.</span>
+                <textarea value={q.text} onChange={(e) => update(i, { text: e.target.value })} rows={2} className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-sm" />
+                <button type="button" onClick={() => setDrafts((d) => (d ? d.filter((_, j) => j !== i) : d))} className="text-xs text-red-600" aria-label="Remove question">Remove</button>
+              </div>
+              {q.type !== "short_answer" ? (
+                <div className="mt-2 space-y-1.5 pl-5">
+                  {q.options.map((o, oi) => (
+                    <label key={oi} className="flex items-center gap-2 text-sm">
+                      <input type="radio" name={`c${i}`} checked={q.correctIndex === oi} onChange={() => update(i, { correctIndex: oi })} className="size-4 accent-emerald-600" />
+                      {q.type === "mcq" ? (
+                        <input value={o} onChange={(e) => update(i, { options: q.options.map((x, k) => (k === oi ? e.target.value : x)) })} className="w-full rounded-lg border border-slate-200 px-2 py-1 text-sm" />
+                      ) : (
+                        <span>{o}</span>
+                      )}
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 pl-5 text-xs text-slate-500">Short answer (marked by hand).</p>
+              )}
+              <div className="mt-2 pl-5 text-xs text-slate-500">
+                Marks{" "}
+                <input type="number" min={1} max={100} value={q.marks} onChange={(e) => update(i, { marks: Math.max(1, Math.floor(Number(e.target.value) || 1)) })} className="w-16 rounded border border-slate-200 px-1.5 py-0.5" />
+              </div>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={saveAll} disabled={saving || needAnswer > 0 || drafts.length === 0} className="flex items-center gap-1.5 rounded-xl bg-ink-navy px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50">
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add {drafts.length} question{drafts.length === 1 ? "" : "s"}
+            </button>
+            <button type="button" onClick={() => setDrafts(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-600">Cancel</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
