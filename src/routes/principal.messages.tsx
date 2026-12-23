@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { EmailTab, SmsTab } from "@/components/communication/CommunicationSettings";
+import { SmsTab } from "@/components/communication/CommunicationSettings";
 import { WhatsAppIntegration } from "@/components/settings/WhatsAppIntegration";
 import { useAuth } from "@/lib/auth-context";
 import { getReminderStatusServer, sendFeeRemindersServer } from "@/lib/reminder-engine.server";
@@ -40,7 +40,7 @@ const DEFAULT_TEMPLATE =
 const CHANNELS: { key: Key; label: string; icon: typeof Mail; blurb: string }[] = [
   { key: "whatsapp", label: "WhatsApp", icon: MessageCircle, blurb: "Best reach. Parents read it within minutes." },
   { key: "sms", label: "SMS", icon: MessageSquareText, blurb: "Works on any phone, even without data." },
-  { key: "email", label: "Email", icon: Mail, blurb: "Good for receipts and longer notices." },
+  { key: "email", label: "Email", icon: Mail, blurb: "Built in. No setup needed, it also backs up the other channels when a parent has no phone number." },
 ];
 
 function MessagesPage() {
@@ -100,7 +100,7 @@ function MessagesPage() {
       />
 
       {/* Step 1 */}
-      <SectionCard title="1. Choose how to reach parents" description="Connect one or more. We use the first connected one, in this order.">
+      <SectionCard title="1. Choose how to reach parents" description="WhatsApp first, then SMS, then email. Email is always ready.">
         <ul className="divide-y divide-border/70">
           {CHANNELS.map((c) => {
             const Icon = c.icon;
@@ -109,7 +109,7 @@ function MessagesPage() {
               <li key={c.key}>
                 <button
                   type="button"
-                  onClick={() => setOpen(c.key)}
+                  onClick={() => { if (c.key !== "email") setOpen(c.key); }}
                   className="flex w-full items-center gap-4 py-4 text-left transition hover:bg-muted/40 sm:px-2"
                 >
                   <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${on ? "bg-emerald/10 text-emerald" : "bg-muted text-muted-foreground"}`}>
@@ -119,8 +119,8 @@ function MessagesPage() {
                     <span className="block text-sm font-semibold">{c.label}</span>
                     <span className="block text-xs text-muted-foreground">{c.blurb}</span>
                   </span>
-                  {on ? <Pill tone="emerald">Connected</Pill> : <Pill tone="slate">Set up</Pill>}
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                  {on ? <Pill tone="emerald">{c.key === "email" ? "Ready" : "Connected"}</Pill> : <Pill tone="slate">{c.key === "email" ? "Unavailable" : "Set up"}</Pill>}
+                  {c.key === "email" ? null : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
                 </button>
               </li>
             );
@@ -185,7 +185,7 @@ function MessagesPage() {
           </DialogHeader>
           {open === "whatsapp" ? <WhatsAppIntegration embedded /> : null}
           {open === "sms" ? <SmsTab schoolId={schoolId} /> : null}
-          {open === "email" ? <EmailTab schoolId={schoolId} /> : null}
+          
         </DialogContent>
       </Dialog>
     </div>
