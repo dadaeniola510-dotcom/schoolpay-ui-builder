@@ -63,8 +63,22 @@ function PrincipalOverview() {
   const draftReportCards = (reportCards ?? []).filter((r) => !r.published).length;
   const pendingOverrides = (feeOverrides ?? []).length;
 
+  // Who owes the most: sum open invoices per pupil, biggest balance first.
+  const owingByPupil = new Map<string, number>();
+  for (const i of invoiceList) {
+    if (!i.pupil_id) continue;
+    const owed = outstanding(koboToNaira(i.total_kobo), koboToNaira(i.paid_kobo));
+    if (owed > 0) owingByPupil.set(i.pupil_id, (owingByPupil.get(i.pupil_id) ?? 0) + owed);
+  }
+  const topOwing = [...owingByPupil.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([id, amount]) => {
+      const p = pupilList.find((x) => x.id === id);
+      return { id, amount, name: p ? [p.first_name, p.last_name].filter(Boolean).join(" ") : "Pupil" };
+    });
+
   const attentionItems = [
-    ...(pendingOverrides > 0 ? [{ id: "o1", label: `${pendingOverrides} fee override request(s) awaiting your decision`, to: "/principal/fee-overrides" }] : []),
     ...(draftReportCards > 0 ? [{ id: "o2", label: `${draftReportCards} report card(s) in draft, ready for your review`, to: "/principal/report-cards" }] : []),
   ];
 
@@ -81,7 +95,7 @@ function PrincipalOverview() {
         <StatCard className="stagger-3" label="Fees collected" value={<Money value={totalPaid} />} tone="emerald" hint={`of ${new Intl.NumberFormat("en-NG").format(totalFees)} expected`} />
         <StatCard className="stagger-4" label="Outstanding balance" value={<Money value={totalOutstanding} />} tone="gold" />
         <StatCard className="stagger-1" label="Report cards awaiting review" value={draftReportCards} />
-        <StatCard className="stagger-2" label="Pending fee overrides" value={pendingOverrides} />
+        <StatCard className="stagger-2" label="Fee overrides in place" value={pendingOverrides} />
       </div>
 
       <div className="mt-8 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
@@ -103,6 +117,31 @@ function PrincipalOverview() {
           </div>
         </SectionCard>
 
+        <div className="space-y-5">
+        <SectionCard
+          title="Who owes the most"
+          description={`${owingByPupil.size} pupil(s) with an open balance.`}
+        >
+          {topOwing.length === 0 ? (
+            <p className="py-6 text-sm text-muted-foreground">No outstanding balances. 🎉</p>
+          ) : (
+            <>
+              <ul className="space-y-2">
+                {topOwing.map((o) => (
+                  <li key={o.id} className="flex items-center justify-between gap-2 rounded-lg border border-hairline px-3 py-2.5 text-sm">
+                    <span className="truncate">{o.name}</span>
+                    <Money value={o.amount} />
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                <Link to="/principal/pupils" className="font-medium text-gold hover:underline">See everyone →</Link>
+                <Link to="/principal/messages" className="font-medium text-gold hover:underline">Send reminders →</Link>
+              </div>
+            </>
+          )}
+        </SectionCard>
+
         <SectionCard title="Needs your attention" description="Items that require a decision.">
           {attentionItems.length === 0 ? (
             <p className="py-6 text-sm text-muted-foreground">Nothing pending — you're all caught up.</p>
@@ -122,6 +161,7 @@ function PrincipalOverview() {
             </ul>
           )}
         </SectionCard>
+        </div>
       </div>
     </div>
   );
