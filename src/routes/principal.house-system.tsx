@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { createHouse, useSchoolHouses, useSchoolPupils } from "@/lib/supabase-data";
+import { getSupabase } from "@/lib/supabase";
 
 export const Route = createFileRoute("/principal/house-system")({
   head: () => ({
@@ -39,15 +40,41 @@ function HouseSystemPage() {
   const schoolId = session?.schoolId ?? null;
   const { data: houses, loading: housesLoading, reload: reloadHouses } = useSchoolHouses(schoolId);
   const { data: pupils, loading: pupilsLoading } = useSchoolPupils(schoolId);
+  const [forceOn, setForceOn] = useState(false);
 
-  const [enabled, setEnabled] = useState(false);
+  
+  // The house system counts as on once at least one house exists (same rule the teacher and parent screens use).
+  const enabled = forceOn || (houses ?? []).length > 0;
   const [assignments, setAssignments] = useState<Record<string, string>>({});
   const [name, setName] = useState("");
   const [color, setColor] = useState(HOUSE_SWATCHES[0]!.value);
 
   function toggle(next: boolean) {
-    setEnabled(next);
-    toast(next ? "House system enabled" : "House system disabled");
+    if (!next && (houses ?? []).length > 0) {
+      toast.error("Delete all houses first to switch the house system off.");
+      return;
+    }
+    setForceOn(next);
+  }
+
+  async function assignHouse(pupilId: string, houseId: string) {
+    setAssignments((prev) => ({ ...prev, [pupilId]: houseId }));
+    const sb = getSupabase();
+    if (!sb) return;
+    const { error } = await sb
+      .from("pupils")
+      .update({ house_id: houseId === "unassigned" ? null : houseId })
+      .eq("id", pupilId);
+    if (error) {
+      setAssignments((prev) => {
+        const n = { ...prev };
+        delete n[pupilId];
+        return n;
+      });
+      toast.error(error.message);
+      return;
+    }
+    toast.success("House saved");
   }
 
   async function addHouse() {
@@ -81,7 +108,7 @@ function HouseSystemPage() {
           <div>
             <p className="text-sm text-foreground">
               Turn on the house system to group pupils into competing houses, assign points, and track a leaderboard
-              throughout the term. When disabled, no house data is shown anywhere in the dashboard.
+              throughout the term. Switching off is only possible while there are no houses.
             </p>
             <p className="mt-2 text-sm text-muted-foreground">
               This is off by default — enable it only if your school runs an inter-house programme.
@@ -167,7 +194,7 @@ function HouseSystemPage() {
                     </div>
                     <Select
                       value={assignments[p.id] ?? p.house_id ?? "unassigned"}
-                      onValueChange={(v) => setAssignments((prev) => ({ ...prev, [p.id]: v }))}
+                      onValueChange={(v) => void assignHouse(p.id, v)}
                     >
                       <SelectTrigger className="w-[160px]"><SelectValue placeholder="Assign house" /></SelectTrigger>
                       <SelectContent>
