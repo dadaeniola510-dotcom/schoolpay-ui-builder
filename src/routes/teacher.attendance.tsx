@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { getAttendanceServer, saveAttendanceServer } from "@/lib/teacher-records.server";
 
 import { EmptyState, LockedCard, Mono, Notice, PageHeader, Panel } from "@/components/teacher/Shell";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,33 @@ function AttendancePage() {
   );
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [marks, setMarks] = useState<Record<string, StatusKey>>({});
+  const [saving, setSaving] = useState(false);
+
+  // Load whatever was already saved for this date so the register persists.
+  useEffect(() => {
+    let live = true;
+    getAttendanceServer({ data: { date } })
+      .then((r) => {
+        if (live && r.ok) setMarks(r.marks as Record<string, StatusKey>);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [date, flags.assignedClassId]);
+
+  async function saveRegister() {
+    setSaving(true);
+    try {
+      const r = await saveAttendanceServer({ data: { date, marks } });
+      if (r.ok) toast.success("Register saved", { description: `${r.saved} of ${roster.length} pupils marked. Parents can now see it.` });
+      else toast.error(r.error);
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not save the register.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   if (!flags.isClassTeacher) {
     return (
@@ -67,13 +95,8 @@ function AttendancePage() {
     );
   }
 
-  function mark(pupilId: string, status: StatusKey, name: string) {
+  function mark(pupilId: string, status: StatusKey, _name: string) {
     setMarks((prev) => ({ ...prev, [pupilId]: status }));
-    if (status === "absent") {
-      toast("Parent alert queued", {
-        description: `${name} marked absent — a same-day alert would go to the linked parent.`,
-      });
-    }
   }
 
   const counts = statuses.map((s) => ({
@@ -98,7 +121,7 @@ function AttendancePage() {
       />
 
       <Notice tone="gold">
-        Marking a pupil <strong>Absent</strong> sends a same-day alert to their linked parent.
+        Saved registers show up in each parent's app under School life → Attendance.
       </Notice>
 
       <div className="my-6 grid gap-3 sm:grid-cols-5">
@@ -123,13 +146,10 @@ function AttendancePage() {
         action={
           <Button
             className="bg-ink-navy hover:bg-ink-navy-soft"
-            onClick={() =>
-              toast.success("Register saved for the day", {
-                description: `${Object.keys(marks).length} of ${roster.length} pupils marked.`,
-              })
-            }
+            onClick={saveRegister}
+            disabled={saving}
           >
-            Save register
+            {saving ? "Saving…" : "Save register"}
           </Button>
         }
       >
