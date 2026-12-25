@@ -1,3 +1,4 @@
+import { TermPill } from "@/components/term/TermUi";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import {
@@ -95,7 +96,8 @@ function ParentLayout() {
           </div>
         </aside>
 
-        <div className="fixed right-3 top-3 z-30 lg:right-6 lg:top-4">
+        <div className="fixed right-3 top-3 z-30 flex items-center gap-2 lg:right-6 lg:top-4">
+          <TermPill className="hidden sm:inline-flex" />
           <NotificationBell />
         </div>
         <div className="lg:pl-[15.5rem]">

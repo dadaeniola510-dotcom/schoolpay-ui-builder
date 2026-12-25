@@ -28,6 +28,7 @@ import {
 } from "@/lib/exam.server";
 import { useSchoolExams, useExamAttempts, type ExamRow, type ExamQuestionWithOptions } from "@/lib/exam-management-data";
 import { useAuth } from "@/lib/auth-context";
+import { parseQuestions } from "@/lib/question-parser";
 import { importQuestionsFromPdfServer, type DraftQuestion } from "@/lib/exam-import.server";
 import { useCampuses, type CampusRow } from "@/lib/supabase-data";
 import { cn } from "@/lib/utils";
@@ -746,6 +747,19 @@ function PdfImport({ examId, onAdded }: { examId: string; onAdded: () => void })
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [drafts, setDrafts] = useState<DraftQuestion[] | null>(null);
+  const [mode, setMode] = useState<"paste" | "pdf">("paste");
+  const [pasted, setPasted] = useState("");
+
+  const splitPasted = () => {
+    const found = parseQuestions(pasted);
+    if (found.length === 0) {
+      toast.error("No questions found. Start each question with 1. 2. 3. and each option with A. B. C. D.");
+      return;
+    }
+    setDrafts(found);
+    setPasted("");
+    toast.success(`Found ${found.length} question${found.length === 1 ? "" : "s"}. Check them below.`);
+  };
 
   const pick = async (file: File | undefined) => {
     if (!file) return;
@@ -799,21 +813,50 @@ function PdfImport({ examId, onAdded }: { examId: string; onAdded: () => void })
 
   return (
     <div className="mb-4 rounded-xl border border-hairline bg-white p-4">
-      <h3 className="text-sm font-medium text-ink-navy">Upload a PDF of questions</h3>
-      <p className="mt-1 text-xs text-slate-500">
-        We read the paper and turn it into questions you can check and edit before adding. Works with typed and scanned papers (PDF under 3 MB).
-      </p>
+      <h3 className="text-sm font-medium text-ink-navy">Add many questions at once</h3>
       {!drafts ? (
+        <div className="mt-2 flex gap-1 rounded-lg bg-slate-100 p-1 text-xs font-medium">
+          {([["paste", "Paste text (fastest)"], ["pdf", "Upload PDF"]] as const).map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setMode(k)} className={cn("flex-1 rounded-md px-3 py-1.5", mode === k ? "bg-white text-ink-navy shadow-sm" : "text-slate-500")}>
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {!drafts && mode === "paste" ? (
+        <div className="mt-3 space-y-2">
+          <p className="text-xs text-slate-500">
+            Copy the questions from Word or a converted PDF and paste them here. We split them into question, options A to D and answer. Number each question (1. 2. 3.), put options on lines starting A. B. C. D., and add <em>Answer: B</em> under a question or an answer list at the end.
+          </p>
+          <textarea
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            rows={9}
+            placeholder={"1. What is the capital of Nigeria?\nA. Lagos\nB. Abuja\nC. Kano\nD. Ibadan\nAnswer: B\n\n2. Water boils at 100°C. (True/False)\nAnswer: True"}
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-xs"
+          />
+          <button type="button" onClick={splitPasted} disabled={pasted.trim().length < 5} className="rounded-xl bg-ink-navy px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50">
+            Split into questions
+          </button>
+        </div>
+      ) : null}
+      {!drafts && mode === "pdf" ? (
+        <p className="mt-2 text-xs text-slate-500">
+          We read the PDF and turn it into questions you can check and edit. Typed PDFs work best. If a scanned PDF fails, convert it to Word or text and use "Paste text".
+        </p>
+      ) : null}
+      {!drafts && mode === "pdf" ? (
         <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 px-4 py-5 text-sm font-medium text-slate-600 hover:bg-slate-50">
           {reading ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
           {reading ? "Reading your PDF… this can take up to a minute" : "Choose a PDF"}
           <input type="file" accept="application/pdf" className="hidden" disabled={reading} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
-      ) : (
+      ) : null}
+      {drafts ? (
         <div className="mt-3 space-y-3">
           {needAnswer > 0 ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-              {needAnswer} question{needAnswer === 1 ? " has" : "s have"} no answer in the PDF. Pick the correct answer for each marked one.
+              {needAnswer} question{needAnswer === 1 ? " has" : "s have"} no answer. Pick the correct answer for each marked one.
             </p>
           ) : null}
           {drafts.map((q, i) => (
@@ -852,7 +895,7 @@ function PdfImport({ examId, onAdded }: { examId: string; onAdded: () => void })
             <button type="button" onClick={() => setDrafts(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-600">Cancel</button>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

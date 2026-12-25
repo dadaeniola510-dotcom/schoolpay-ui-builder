@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
+import { CurrentTermCard } from "@/components/term/TermUi";
 import { StatCard, SectionCard, Pill, Money } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import {
@@ -217,6 +218,8 @@ function OwnerIndex() {
           </div>
         }
       />
+
+      <div className="mb-6"><CurrentTermCard /></div>
 
       {!loading && staff ? (
         <SetupChecklist
