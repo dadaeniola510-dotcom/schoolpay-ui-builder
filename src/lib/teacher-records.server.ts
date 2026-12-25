@@ -11,6 +11,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import { requireAuth } from "./auth-guard.server";
 import { waecGrade } from "./dashboard-utils";
+import { notifyUsers } from "./messaging.server";
 
 function svc() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -111,8 +112,64 @@ export const saveAttendanceServer = createServerFn({ method: "POST" })
         state: data.marks[id]!,
       }));
     if (rows.length === 0) return { ok: false, error: "None of those pupils are in your class." };
-    const { error } = await svc().from("attendance").upsert(rows, { onConflict: "pupil_id,on_date" });
+    const sb = svc();
+    const { data: prevRows } = await sb
+      .from("attendance")
+      .select("pupil_id, state")
+      .eq("on_date", data.date)
+      .in("pupil_id", rows.map((r) => r.pupil_id));
+    const prev = new Map((prevRows ?? []).map((r: any) => [r.pupil_id, r.state as string]));
+
+    const { error } = await sb.from("attendance").upsert(rows, { onConflict: "pupil_id,on_date" });
     if (error) return { ok: false, error: error.message };
+
+    // Free in-app notices: parent + the principal(s) of this campus. Never blocks the save.
+    try {
+      const changed = rows.filter((r) => (prev.get(r.pupil_id) === "absent") !== (r.state === "absent"));
+      if (changed.length > 0) {
+        const { data: cls } = await sb.from("classes").select("campus_id").eq("id", classId).maybeSingle();
+        const { data: pr } = await sb.from("user_roles").select("user_id, campus_id").eq("school_id", g.ctx.schoolId).eq("role", "principal");
+        const principalIds = (pr ?? [])
+          .filter((x: any) => !x.campus_id || x.campus_id === cls?.campus_id)
+          .map((x: any) => x.user_id as string);
+        const { data: info } = await sb
+          .from("pupils")
+          .select("id, first_name, last_name, parent_id")
+          .in("id", changed.map((c) => c.pupil_id));
+        const nice = new Date(data.date).toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" });
+        for (const c of changed) {
+          const p = (info ?? []).find((x: any) => x.id === c.pupil_id);
+          if (!p) continue;
+          const name = [p.first_name, p.last_name].filter(Boolean).join(" ");
+          const absent = c.state === "absent";
+          const key = `absence:${c.pupil_id}:${data.date}`;
+          if (p.parent_id) {
+            await notifyUsers({
+              schoolId: g.ctx.schoolId,
+              userIds: [p.parent_id],
+              category: "absence",
+              title: absent ? `${name} was marked absent` : `${name}'s attendance was corrected`,
+              body: absent ? `${nice}. If this is a mistake, please contact the school.` : `${nice}: now marked ${c.state}.`,
+              link: "/parent/school",
+              pupilId: c.pupil_id,
+              dedupeKey: key,
+            });
+          }
+          await notifyUsers({
+            schoolId: g.ctx.schoolId,
+            userIds: principalIds,
+            category: "absence",
+            title: absent ? `${name} marked absent` : `${name}'s absence was corrected`,
+            body: `${nice}${absent ? "" : `: now ${c.state}`}`,
+            link: "/principal",
+            pupilId: c.pupil_id,
+            dedupeKey: key,
+          });
+        }
+      }
+    } catch (e) {
+      console.error("[attendance] notify failed", e);
+    }
     return { ok: true, saved: rows.length };
   });
 

@@ -38,9 +38,12 @@ async function getChannels(sb: ReturnType<typeof svcClient>, schoolId: string) {
     sb.from("email_config").select("connected,smtp_host,smtp_port,smtp_user,smtp_password,from_address").eq("school_id", schoolId).maybeSingle(),
     sb.from("whatsapp_config").select("connected,api_key,phone_id").eq("school_id", schoolId).maybeSingle(),
   ]);
+  // Email is built in: SchoolPay Lite sends it through its own Resend account,
+  // so schools never have to enter SMTP details.
+  const platformEmail = !!process.env["RESEND_API_KEY"]?.trim();
   return {
     sms: (sms.data as any) ?? null,
-    email: (email.data as any) ?? null,
+    email: platformEmail ? { connected: true, platform: true } : ((email.data as any) ?? null),
     whatsapp: (wa.data as any) ?? null,
   };
 }
@@ -97,7 +100,31 @@ async function sendSms(cfg: any, phone: string, message: string): Promise<{ ok: 
   }
 }
 
-async function sendEmail(cfg: any, to: string, subject: string, body: string): Promise<{ ok: boolean; error: string | null }> {
+async function sendEmail(cfg: any, to: string, subject: string, body: string, schoolName = "SchoolPay Lite"): Promise<{ ok: boolean; error: string | null }> {
+  if (cfg?.platform) {
+    const apiKey = process.env["RESEND_API_KEY"] ?? "";
+    const rawFrom = process.env["RESEND_FROM_EMAIL"] ?? "SchoolPay Lite <noreply@schoolpaylite.com.ng>";
+    const address = rawFrom.match(/<([^>]+)>/)?.[1] ?? rawFrom;
+    const safeName = schoolName.replace(/[<>"\r\n]/g, "").slice(0, 60);
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: `${safeName} via SchoolPay Lite <${address}>`,
+          to,
+          subject,
+          text: body,
+          html: `<div style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1a1a2e;line-height:1.55"><p>${esc(body).replace(/\n/g, "<br/>")}</p><p style="font-size:12px;color:#777;margin-top:24px">Sent for ${esc(safeName)} through SchoolPay Lite.</p></div>`,
+        }),
+      });
+      if (!res.ok) return { ok: false, error: `Email provider error (${res.status})` };
+      return { ok: true, error: null };
+    } catch {
+      return { ok: false, error: "Could not reach the email service." };
+    }
+  }
   if (!cfg?.smtp_host || !cfg?.smtp_user || !cfg?.smtp_password) return { ok: false, error: "Email not configured" };
   try {
     const nodemailer = await import("nodemailer");
@@ -219,7 +246,10 @@ export const sendFeeRemindersServer = createServerFn({ method: "POST" })
       } else if (channel === "sms" && parent?.phone) {
         result = await sendSms(channels.sms, parent.phone, message);
       } else if (channel === "email" && parent?.email) {
-        result = await sendEmail(channels.email, parent.email, `Fee reminder — ${schoolName}`, message);
+        result = await sendEmail(channels.email, parent.email, `Fee reminder — ${schoolName}`, message, schoolName);
+      } else if (channels.email?.platform && parent?.email) {
+        // The chosen channel needs a phone number this parent doesn't have: fall back to email.
+        result = await sendEmail(channels.email, parent.email, `Fee reminder — ${schoolName}`, message, schoolName);
       } else {
         // No contact info for this channel — log and skip
         await logReminder(sb, data.schoolId, pupil.id, channel, false, "No contact info for this channel");

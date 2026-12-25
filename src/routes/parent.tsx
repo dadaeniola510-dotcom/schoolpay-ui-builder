@@ -1,3 +1,4 @@
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import {
   CalendarDays,
@@ -94,6 +95,9 @@ function ParentLayout() {
           </div>
         </aside>
 
+        <div className="fixed right-3 top-3 z-30 lg:right-6 lg:top-4">
+          <NotificationBell />
+        </div>
         <div className="lg:pl-[15.5rem]">
           <ChildSwitcher />
           <main className="px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14">
