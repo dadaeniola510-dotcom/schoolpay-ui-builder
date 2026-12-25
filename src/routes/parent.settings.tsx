@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Switch } from "@/components/ui/switch";
+import { changeMyPasswordServer } from "@/lib/account.server";
+import { getMessagingConsentServer, saveMessagingConsentServer } from "@/lib/messaging.server";
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -33,10 +37,60 @@ function SettingsPage() {
   const { children } = useParent();
   const { session } = useAuth();
   const [saved, setSaved] = useState(false);
+  const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
+  const [pwBusy, setPwBusy] = useState(false);
+  const [smsOk, setSmsOk] = useState(false);
+  const [waOk, setWaOk] = useState(false);
+
+  useEffect(() => {
+    getMessagingConsentServer()
+      .then((r) => {
+        if (r.ok) {
+          setSmsOk(r.sms);
+          setWaOk(r.whatsapp);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  async function saveConsent(sms: boolean, wa: boolean) {
+    setSmsOk(sms);
+    setWaOk(wa);
+    const r = await saveMessagingConsentServer({ data: { sms, whatsapp: wa } }).catch(() => null);
+    if (!r || !r.ok) toast.error("Could not save your choice. Try again.");
+    else toast.success("Saved");
+  }
+
+  async function changePassword() {
+    if (pw.next.length < 8) return toast.error("The new password must be at least 8 characters.");
+    if (pw.next !== pw.confirm) return toast.error("New password and confirmation do not match.");
+    setPwBusy(true);
+    const r = await changeMyPasswordServer({ data: { current: pw.current, next: pw.next } }).catch(() => null);
+    setPwBusy(false);
+    if (!r || !r.ok) return toast.error(r && !r.ok ? r.error : "Could not update the password.");
+    setSaved(true);
+    setPw({ current: "", next: "", confirm: "" });
+    toast.success("Password updated");
+  }
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-8">
       <SectionHeading title="Account settings" subtitle={`${session?.name ?? ""} · ${session?.email ?? ""}`} />
+
+      <section className="space-y-4 rounded-2xl border border-slate/15 bg-white p-5 card-elevate">
+        <h3 className="font-display text-lg text-navy">Messages from the school</h3>
+        <p className="text-sm text-slate">
+          You always get free notifications in this app. If you also want text messages about fees or absences, tick below. You can change this any time.
+        </p>
+        <label className="flex items-center justify-between gap-4 rounded-xl border border-slate/15 px-4 py-3 text-sm text-navy">
+          <span>I agree to receive SMS from my child's school</span>
+          <Switch checked={smsOk} onCheckedChange={(v) => void saveConsent(v, waOk)} />
+        </label>
+        <label className="flex items-center justify-between gap-4 rounded-xl border border-slate/15 px-4 py-3 text-sm text-navy">
+          <span>I agree to receive WhatsApp messages (coming soon)</span>
+          <Switch checked={waOk} onCheckedChange={(v) => void saveConsent(smsOk, v)} />
+        </label>
+      </section>
 
       <section className="space-y-4 rounded-2xl border border-slate/15 bg-white p-5 card-elevate">
         <h3 className="font-display text-lg text-navy">Change password</h3>
@@ -44,7 +98,7 @@ function SettingsPage() {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            setSaved(true);
+            void changePassword();
           }}
         >
           {[
@@ -60,6 +114,8 @@ function SettingsPage() {
                 id={field.id}
                 type="password"
                 required
+                value={pw[field.id as "current" | "next" | "confirm"]}
+                onChange={(e) => setPw((v) => ({ ...v, [field.id]: e.target.value }))}
                 className="h-12 border-slate/30 bg-parchment text-navy"
               />
             </div>
@@ -67,9 +123,10 @@ function SettingsPage() {
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="submit"
+              disabled={pwBusy}
               className="h-12 rounded-xl bg-navy px-6 text-parchment hover:bg-navy-soft"
             >
-              Update password
+              {pwBusy ? "Updating…" : "Update password"}
             </Button>
             {saved ? <StatusPill label="Saved" tone="good" /> : null}
           </div>

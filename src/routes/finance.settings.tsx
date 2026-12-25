@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { changeMyPasswordServer } from "@/lib/account.server";
 import { Eye, EyeOff, ShieldCheck, Info } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
@@ -50,10 +51,12 @@ function FinanceSettings() {
   const matches = confirm.length > 0 && confirm === next;
   const mismatch = confirm.length > 0 && confirm !== next;
 
-  function submit() {
+  async function submit() {
     if (!current) { toast.error("Enter your current password."); return; }
     if (!next || s.score < 2) { toast.error("Choose a stronger new password."); return; }
     if (!matches) { toast.error("New password and confirmation do not match."); return; }
+    const r = await changeMyPasswordServer({ data: { current, next } }).catch(() => null);
+    if (!r || !r.ok) { toast.error(r && !r.ok ? r.error : "Could not update the password."); return; }
     toast.success("Password updated.");
     setCurrent(""); setNext(""); setConfirm("");
   }

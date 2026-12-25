@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { getSupabase } from "@/lib/supabase";
 import {
   Users,
   ShieldQuestion,
@@ -51,6 +53,20 @@ function PrincipalOverview() {
   const { data: invoices } = useInvoices(schoolId);
 
   const pupilList = pupils ?? [];
+
+  // Pupils marked absent today (RLS limits this to the principal's own campus).
+  const [absentToday, setAbsentToday] = useState<{ pupil_id: string; state: string }[]>([]);
+  useEffect(() => {
+    const sb = getSupabase();
+    if (!sb || !schoolId) return;
+    const today = new Date().toISOString().slice(0, 10);
+    sb.from("attendance")
+      .select("pupil_id,state")
+      .eq("school_id", schoolId)
+      .eq("on_date", today)
+      .eq("state", "absent")
+      .then(({ data }) => setAbsentToday((data as any[]) ?? []));
+  }, [schoolId]);
   const teacherList = teachers ?? [];
   const invoiceList = invoices ?? [];
 
@@ -118,6 +134,23 @@ function PrincipalOverview() {
         </SectionCard>
 
         <div className="space-y-5">
+        <SectionCard title="Absent today" description={`${absentToday.length} pupil(s) marked absent.`}>
+          {absentToday.length === 0 ? (
+            <p className="py-4 text-sm text-muted-foreground">No absences recorded today.</p>
+          ) : (
+            <ul className="space-y-2">
+              {absentToday.slice(0, 8).map((a) => {
+                const p = pupilList.find((x) => x.id === a.pupil_id);
+                return (
+                  <li key={a.pupil_id} className="rounded-lg border border-hairline px-3 py-2.5 text-sm">
+                    {p ? [p.first_name, p.last_name].filter(Boolean).join(" ") : "Pupil"}
+                  </li>
+                );
+              })}
+              {absentToday.length > 8 ? <li className="text-xs text-muted-foreground">+ {absentToday.length - 8} more</li> : null}
+            </ul>
+          )}
+        </SectionCard>
         <SectionCard
           title="Who owes the most"
           description={`${owingByPupil.size} pupil(s) with an open balance.`}
