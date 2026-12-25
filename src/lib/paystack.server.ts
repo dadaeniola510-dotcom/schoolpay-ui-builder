@@ -4,6 +4,7 @@
  * the platform-managed env file. The browser only calls these functions; it
  * never sees the secret keys.
  */
+import { feeTotalKobo } from "./fee-selections.server";
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
@@ -201,13 +202,7 @@ export async function findOrCreateInvoice(
   }
 
   // No invoice yet — total the class's fee structures, like the online flow.
-  const { data: feeStructures } = await sb
-    .from("fee_structures")
-    .select("amount_kobo")
-    .eq("school_id", opts.schoolId)
-    .eq("class_id", opts.classId);
-
-  const totalKobo = (feeStructures ?? []).reduce((sum: number, f: any) => sum + f.amount_kobo, 0);
+  const totalKobo = await feeTotalKobo(sb, opts.schoolId, opts.pupilId, opts.classId);
 
   const { data: newInvoice, error: invErr } = await sb
     .from("invoices")

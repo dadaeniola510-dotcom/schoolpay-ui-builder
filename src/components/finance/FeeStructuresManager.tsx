@@ -21,7 +21,7 @@ import { seedDefaultClassesServer } from "@/lib/classes.server";
 import { saveFeeStructureServer } from "@/lib/fee-structures.server";
 import { koboToNaira } from "@/lib/dashboard-utils";
 
-type LineItem = { id: string; label: string; amount: number };
+type LineItem = { id: string; label: string; amount: number; optional?: boolean };
 
 export function FeeStructuresManager() {
   const { session } = useAuth();
@@ -68,7 +68,7 @@ export function FeeStructuresManager() {
     const result = await saveFeeStructureServer({
       data: {
         schoolId, classId: selectedClassId, termId: currentTerm?.id ?? null,
-        items: items.map((i) => ({ name: i.label.trim(), amount_kobo: Math.round(i.amount * 100) })),
+        items: items.map((i) => ({ name: i.label.trim(), amount_kobo: Math.round(i.amount * 100), optional: !!i.optional })),
         compulsory: !partialAllowed,
       },
     });
@@ -84,8 +84,8 @@ export function FeeStructuresManager() {
     for (const s of structures) {
       if (!s.class_id) continue;
       const existing = map.get(s.class_id);
-      if (existing) { existing.totalKobo += s.amount_kobo; existing.items.push(s); }
-      else map.set(s.class_id, { classId: s.class_id, totalKobo: s.amount_kobo, items: [s] });
+      if (existing) { if (!s.optional) existing.totalKobo += s.amount_kobo; existing.items.push(s); }
+      else map.set(s.class_id, { classId: s.class_id, totalKobo: s.optional ? 0 : s.amount_kobo, items: [s] });
     }
     return map;
   }, [structures]);
@@ -124,6 +124,10 @@ export function FeeStructuresManager() {
               <div key={item.id} className="flex items-center gap-2">
                 <Input value={item.label} onChange={(e) => updateItem(item.id, { label: e.target.value })} placeholder="e.g. Tuition" className="flex-1" />
                 <Input type="number" value={item.amount || ""} onChange={(e) => updateItem(item.id, { amount: Number(e.target.value) })} placeholder="Amount" className="numeric w-36" />
+                <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" title="Optional items are only billed if the parent chooses them (e.g. school uniform)">
+                  <Switch checked={!!item.optional} onCheckedChange={(v) => updateItem(item.id, { optional: v })} />
+                  Optional
+                </label>
                 <Button variant="ghost" size="icon" onClick={() => removeItem(item.id)} aria-label="Remove item"><Trash2 className="size-4 text-muted-foreground" /></Button>
               </div>
             ))}
@@ -169,8 +173,8 @@ export function FeeStructuresManager() {
                       <div className="flex items-center gap-1.5 text-sm font-medium"><Check className="size-3.5 text-emerald" />{c.name}</div>
                       <Pill tone={firstItem?.compulsory ? "slate" : "emerald"}>{firstItem?.compulsory ? "Full payment only" : "Instalments allowed"}</Pill>
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">{entry.items.map((i) => i.name).join(" · ")}</div>
-                    <div className="mt-2 flex justify-between text-sm font-semibold"><span>Total</span><Money value={koboToNaira(entry.totalKobo)} /></div>
+                    <div className="mt-1 text-xs text-muted-foreground">{entry.items.map((i) => (i.optional ? `${i.name} (optional)` : i.name)).join(" · ")}</div>
+                    <div className="mt-2 flex justify-between text-sm font-semibold"><span>Compulsory total</span><Money value={koboToNaira(entry.totalKobo)} /></div>
                   </div>
                 );
               })}

@@ -5,6 +5,7 @@
  * logged-in parent's linked pupils and maps them to the `Child` shape
  * that the existing parent pages already consume.
  */
+import { holidayDates, schoolDays, ymd } from "@/lib/school-days";
 import { getSupabase } from "./supabase";
 import { useAsync } from "./supabase-data";
 import type {
@@ -54,6 +55,9 @@ function mapPupilToChild(
   credits: FeeCreditRow[],
   events: Child["events"] = [],
   assignments: Child["assignments"] = [],
+  currentTerm: TermRow | null = null,
+  holidayEvents: any[] = [],
+  selections: { pupil_id: string; fee_structure_id: string }[] = [],
 ): Child {
   const firstName = pupil.first_name ?? "";
   const lastName = pupil.last_name ?? "";
@@ -81,19 +85,23 @@ function mapPupilToChild(
   );
 
   let termTotal: number;
-  let breakdown: { id: string; label: string; term: string; amount: number; status: "Outstanding" | "Paid" | "Partly paid" }[];
+  let breakdown: { id: string; label: string; term: string; amount: number; status: "Outstanding" | "Paid" | "Partly paid"; optional?: boolean; selected?: boolean }[];
 
   if (classFees.length > 0) {
-    termTotal = classFees.reduce((sum, f) => sum + f.amount_kobo, 0) / 100;
+    const chosen = new Set(selections.filter((x) => x.pupil_id === pupil.id).map((x) => x.fee_structure_id));
+    const billed = (f: FeeStructureRow) => !f.optional || chosen.has(f.id);
+    termTotal = classFees.filter(billed).reduce((sum, f) => sum + f.amount_kobo, 0) / 100;
     const lineStatus: "Outstanding" | "Paid" | "Partly paid" =
       paid >= termTotal ? "Paid" : paid > 0 ? "Partly paid" : "Outstanding";
-    const termLabel = "First Term 2026/27";
+    const termLabel = currentTerm ? `${currentTerm.name} ${currentTerm.session ?? ""}`.trim() : "This term";
     breakdown = classFees.map((f) => ({
       id: f.id,
       label: f.name ?? "Fee",
       term: termLabel,
       amount: f.amount_kobo / 100,
       status: lineStatus,
+      optional: !!f.optional,
+      selected: billed(f),
     }));
   } else {
     // No fee structures — fall back to invoice total
@@ -138,6 +146,17 @@ function mapPupilToChild(
           : "Excused") as "Present" | "Absent" | "Late" | "Excused",
     ...(a.note ? { note: a.note } : {}),
   }));
+
+  // Attendance this term: school days are Mon–Fri from the term start, minus public holidays.
+  let attendanceTerm: Child["attendanceTerm"];
+  if (currentTerm?.starts_on) {
+    const today = ymd(new Date());
+    const upTo = currentTerm.ends_on && currentTerm.ends_on < today ? currentTerm.ends_on : today;
+    const inTerm = pupilAttendance.filter((a) => a.on_date >= currentTerm.starts_on! && a.on_date <= upTo);
+    const present = inTerm.filter((a) => a.state === "present" || a.state === "late").length;
+    const total = upTo >= currentTerm.starts_on ? schoolDays(currentTerm.starts_on, upTo, holidayDates(holidayEvents)).length : 0;
+    attendanceTerm = { present: Math.min(present, Math.max(total, present)), total: Math.max(total, present), label: `${currentTerm.name} ${currentTerm.session}` };
+  }
 
   // Report cards for this pupil
   const pupilReports = reportCards.filter((r) => r.pupil_id === pupil.id);
@@ -194,10 +213,12 @@ function mapPupilToChild(
         ? fmtDate(latestInvoice.due_on)
         : "Not set",
       breakdown,
+      termLabel: currentTerm ? `${currentTerm.name} ${currentTerm.session ?? ""}`.trim() : "This term",
     },
     payments: mappedPayments,
     declarations: mappedDeclarations,
     attendance: mappedAttendance,
+    ...(attendanceTerm ? { attendanceTerm } : {}),
     assignments,
     events,
     reportCards: mappedReports,
@@ -235,7 +256,7 @@ export function useParentChildren(
     //    for each school in parallel
     const schoolData = await Promise.all(
       schoolIds.map(async (schoolId) => {
-        const [schoolRes, classesRes, housesRes, paymentsRes, invoicesRes, attendanceRes, reportsRes, feesRes, termsRes, declRes, credRes, eventsRes, hwRes, subjRes] =
+        const [schoolRes, classesRes, housesRes, paymentsRes, invoicesRes, attendanceRes, reportsRes, feesRes, selRes, termsRes, declRes, credRes, eventsRes, hwRes, subjRes] =
           await Promise.all([
             sb.from("schools").select("*").eq("id", schoolId).maybeSingle(),
             sb.from("classes").select("*").eq("school_id", schoolId),
@@ -245,6 +266,7 @@ export function useParentChildren(
             sb.from("attendance").select("*").eq("school_id", schoolId).order("on_date", { ascending: false }).limit(200),
             sb.from("report_cards").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
             sb.from("fee_structures").select("*").eq("school_id", schoolId),
+            sb.from("fee_selections").select("pupil_id,fee_structure_id").eq("school_id", schoolId),
             sb.from("terms").select("*").eq("school_id", schoolId),
             sb.from("payment_declarations").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
             sb.from("fee_credits").select("*").eq("school_id", schoolId).order("created_at", { ascending: false }),
@@ -269,7 +291,9 @@ export function useParentChildren(
           attendance: (attendanceRes.data as AttendanceRow[]) ?? [],
           reportCards: (reportsRes.data as ReportCardRow[]) ?? [],
           feeStructures: (feesRes.data as FeeStructureRow[]) ?? [],
+          selections: (selRes.data as any[]) ?? [],
           currentTermId: currentTerm?.id ?? null,
+          currentTerm,
           declarations: (declRes.data as PaymentDeclarationRow[]) ?? [],
           credits: (credRes.data as FeeCreditRow[]) ?? [],
         };
@@ -323,6 +347,9 @@ export function useParentChildren(
               status: overdue ? "Overdue" : "Pending",
             } as Child["assignments"][number];
           }),
+        sd?.currentTerm ?? null,
+        sd?.events ?? [],
+        sd?.selections ?? [],
       );
     });
   }, [userId]);

@@ -606,6 +606,7 @@ export type FeeStructureRow = {
   name: string | null;
   amount_kobo: number;
   compulsory: boolean | null;
+  optional?: boolean | null;
 };
 
 export type FeeOverrideRow = {

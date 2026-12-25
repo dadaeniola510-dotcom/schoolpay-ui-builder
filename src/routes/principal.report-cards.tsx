@@ -1,3 +1,5 @@
+import { getReportCardsServer } from "@/lib/report-card.server";
+import { printReportCard } from "@/lib/report-card-print";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
@@ -33,6 +35,7 @@ type DraftCard = {
   termName: string | null;
   headRemark: string | null;
   pdfUrl: string | null;
+  termId: string | null;
 };
 
 type ScoreRow = {
@@ -52,7 +55,7 @@ function ReportCardsPage() {
     if (!sb || !schoolId) return [];
     const { data, error } = await sb
       .from("report_cards")
-      .select("id, pupil_id, head_remark, pdf_url, pupils(first_name, last_name, classes(name)), terms(name)")
+      .select("id, pupil_id, term_id, head_remark, pdf_url, pupils(first_name, last_name, classes(name)), terms(name)")
       .eq("school_id", schoolId)
       .eq("published", false)
       .order("created_at", { ascending: false });
@@ -67,6 +70,7 @@ function ReportCardsPage() {
         termName: row.terms?.name ?? null,
         headRemark: row.head_remark,
         pdfUrl: row.pdf_url,
+        termId: row.term_id ?? null,
       };
     });
   }, [schoolId]);
@@ -76,7 +80,7 @@ function ReportCardsPage() {
     if (!sb || !schoolId) return [];
     const { data, error } = await sb
       .from("report_cards")
-      .select("id, pupil_id, head_remark, pdf_url, pupils(first_name, last_name, classes(name)), terms(name)")
+      .select("id, pupil_id, term_id, head_remark, pdf_url, pupils(first_name, last_name, classes(name)), terms(name)")
       .eq("school_id", schoolId)
       .eq("published", true)
       .order("created_at", { ascending: false });
@@ -91,6 +95,7 @@ function ReportCardsPage() {
         termName: row.terms?.name ?? null,
         headRemark: row.head_remark,
         pdfUrl: row.pdf_url,
+        termId: row.term_id ?? null,
       };
     });
   }, [schoolId]);
@@ -108,7 +113,8 @@ function ReportCardsPage() {
       const { data, error } = await sb
         .from("scores")
         .select("ca_score, exam_score, grade, subjects(name)")
-        .eq("pupil_id", selected.pupilId);
+        .eq("pupil_id", selected.pupilId)
+        .match(selected.termId ? { term_id: selected.termId } : {});
       if (error) throw error;
       return (data ?? []).map((s: any) => ({
         subject: s.subjects?.name ?? "Subject",
@@ -150,20 +156,19 @@ function ReportCardsPage() {
     reloadPublished();
   }
 
-  async function generatePdf(id: string) {
-    const sb = getSupabase();
-    if (!sb) return;
-    // Invoke the report-card PDF edge function (deployed separately).
-    const { data, error } = await sb.functions.invoke("generate-report-card-pdf", {
-      body: { report_card_id: id },
-    });
-    if (error) {
-      toast.error("PDF generation unavailable — the edge function must be deployed first.");
+  async function downloadPdf(pupilId: string, cardId: string) {
+    const r = await getReportCardsServer({ data: { pupilId } }).catch(() => null);
+    if (!r || !r.ok) {
+      toast.error(r && !r.ok ? r.error : "Could not build the report card.");
       return;
     }
-    toast.success("Report card PDF generated");
-    reload();
-    reloadPublished();
+    const card = r.cards.find((x) => x.id === cardId);
+    if (!card) {
+      toast.error("Report card not found.");
+      return;
+    }
+    toast("In the print window, choose “Save as PDF”.");
+    printReportCard(card);
   }
 
   return (
@@ -244,8 +249,8 @@ function ReportCardsPage() {
                 </div>
 
                 <div className="mt-4 flex flex-wrap justify-end gap-2">
-                  <Button variant="outline" onClick={() => generatePdf(selected.id)}>
-                    <FileText className="mr-1.5 size-3.5" /> Generate PDF
+                  <Button variant="outline" onClick={() => downloadPdf(selected.pupilId, selected.id)}>
+                    <FileText className="mr-1.5 size-3.5" /> Preview / PDF
                   </Button>
                   <Button onClick={() => publish(selected.id)} disabled={publishing}>
                     {publishing ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : <Send className="mr-1.5 size-3.5" />}
@@ -273,9 +278,9 @@ function ReportCardsPage() {
                     <div className="text-xs text-muted-foreground">{c.termName ?? "—"}</div>
                   </div>
                   <div className="flex items-center gap-2">
-                    {c.pdfUrl ? (
-                      <a href={c.pdfUrl} target="_blank" rel="noreferrer" className="text-xs text-foreground underline">View PDF</a>
-                    ) : null}
+                    <button type="button" onClick={() => downloadPdf(c.pupilId, c.id)} className="text-xs text-foreground underline">
+                      Download PDF
+                    </button>
                     <Pill tone="emerald">Published</Pill>
                   </div>
                 </div>
