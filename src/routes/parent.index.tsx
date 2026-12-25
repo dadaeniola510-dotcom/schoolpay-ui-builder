@@ -101,7 +101,7 @@ function ParentOverview() {
           <QuickCard
             icon={<CalendarCheck className="h-4 w-4" />}
             label="Attendance this term"
-            value={`${child.attendance.filter((d) => d.status === "Present").length}/${child.attendance.length} days`}
+            value={child.attendanceTerm ? `${child.attendanceTerm.present}/${child.attendanceTerm.total} days` : `${child.attendance.filter((d) => d.status === "Present" || d.status === "Late").length}/${child.attendance.length} days`}
             to="/parent/school"
           />
           <QuickCard

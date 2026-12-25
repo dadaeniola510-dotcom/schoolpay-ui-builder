@@ -132,11 +132,11 @@ export function CurrentTermCard() {
             <Input value={session} onChange={(e) => setSession(e.target.value)} placeholder="2026/27" />
           </div>
           <div className="space-y-1.5">
-            <Label>Starts (optional)</Label>
+            <Label>Starts (used to count school days)</Label>
             <Input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label>Ends (optional)</Label>
+            <Label>Ends</Label>
             <Input type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} />
           </div>
           <div className="flex gap-2 sm:col-span-2">

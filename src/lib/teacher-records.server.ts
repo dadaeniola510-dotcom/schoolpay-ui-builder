@@ -12,6 +12,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireAuth } from "./auth-guard.server";
 import { waecGrade } from "./dashboard-utils";
 import { notifyUsers } from "./messaging.server";
+import { holidayDates, parseYmd, schoolDays, ymd } from "./school-days";
 
 function svc() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -80,11 +81,18 @@ export const getAttendanceServer = createServerFn({ method: "GET" })
     return { ok: true, marks: Object.fromEntries((rows ?? []).map((r: any) => [r.pupil_id, r.state])) };
   });
 
-export const saveAttendanceServer = createServerFn({ method: "POST" })
-  .validator((d: { date: string; marks: Record<string, string> }) => d)
-  .handler(async ({ data }): Promise<{ ok: true; saved: number } | { ok: false; error: string }> => {
-    const g = await teacherCtx();
-    if (!g.ok) return g;
+async function saveDay(ctx: Ctx, data: { date: string; marks: Record<string, string> }): Promise<{ ok: true; saved: number } | { ok: false; error: string }> {
+    const g = { ctx };
+    {
+      const d = new Date(data.date + "T00:00:00");
+      if (d.getDay() === 0 || d.getDay() === 6) return { ok: false, error: "Weekends are not school days." };
+      const { data: hol } = await svc()
+        .from("calendar_events")
+        .select("starts_at,ends_at,type")
+        .eq("school_id", ctx.schoolId)
+        .eq("type", "Holiday");
+      if (holidayDates(hol ?? []).has(data.date)) return { ok: false, error: "That day is marked as a public holiday." };
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date)) return { ok: false, error: "Invalid date." };
     if (data.date > new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 10)) {
       return { ok: false, error: "You can't take the register for a future date." };
@@ -171,6 +179,144 @@ export const saveAttendanceServer = createServerFn({ method: "POST" })
       console.error("[attendance] notify failed", e);
     }
     return { ok: true, saved: rows.length };
+}
+
+export const saveAttendanceServer = createServerFn({ method: "POST" })
+  .validator((d: { date: string; marks: Record<string, string> }) => d)
+  .handler(async ({ data }): Promise<{ ok: true; saved: number } | { ok: false; error: string }> => {
+    const g = await teacherCtx();
+    if (!g.ok) return g;
+    return saveDay(g.ctx, data);
+  });
+
+/* ------------------------ Weekly register (grid) ------------------------ */
+
+function mondayOf(dateStr: string): string {
+  const d = parseYmd(dateStr);
+  const dow = d.getDay();
+  d.setDate(d.getDate() - (dow === 0 ? 6 : dow - 1));
+  return ymd(d);
+}
+
+export type RegisterWeek = {
+  term: { name: string; session: string; startsOn: string | null; endsOn: string | null } | null;
+  weekNo: number | null;
+  weekStart: string;
+  days: { date: string; holiday: string | null }[];
+  pupils: { id: string; name: string; admissionNo: string }[];
+  marks: Record<string, Record<string, string>>;
+  totals: Record<string, { present: number; total: number }>;
+};
+
+export const getRegisterServer = createServerFn({ method: "POST" })
+  .validator((d: { weekStart?: string }) => d)
+  .handler(async ({ data }): Promise<{ ok: true; week: RegisterWeek } | { ok: false; error: string }> => {
+    const g = await teacherCtx();
+    if (!g.ok) return g;
+    const classId = await myClassId(g.ctx);
+    if (!classId) return { ok: false, error: "Only the class teacher has a register." };
+    const sb = svc();
+    const weekStart = mondayOf(data.weekStart ?? ymd(new Date()));
+    const dates = Array.from({ length: 5 }, (_, i) => {
+      const d = parseYmd(weekStart);
+      d.setDate(d.getDate() + i);
+      return ymd(d);
+    });
+    const [{ data: termRow }, { data: pupils }, { data: events }] = await Promise.all([
+      sb.from("terms").select("name,session,starts_on,ends_on").eq("school_id", g.ctx.schoolId).eq("is_current", true).limit(1),
+      sb.from("pupils").select("id,first_name,last_name,admission_no").eq("class_id", classId).order("first_name"),
+      sb.from("calendar_events").select("title,starts_at,ends_at,type").eq("school_id", g.ctx.schoolId).eq("type", "Holiday"),
+    ]);
+    const term = termRow?.[0] ?? null;
+    const ids = (pupils ?? []).map((p: any) => p.id);
+    const startS = term?.starts_on ?? dates[0]!;
+    const { data: att } = ids.length
+      ? await sb.from("attendance").select("pupil_id,on_date,state").in("pupil_id", ids).gte("on_date", startS < dates[0]! ? startS : dates[0]!)
+      : { data: [] as any[] };
+    const hols = holidayDates(events ?? []);
+    const holTitle = (date: string) => {
+      for (const e of events ?? []) if (holidayDates([e as any]).has(date)) return (e as any).title as string;
+      return null;
+    };
+    const marks: Record<string, Record<string, string>> = {};
+    const present: Record<string, number> = {};
+    const today = ymd(new Date());
+    const termEnd = term?.ends_on && term.ends_on < today ? term.ends_on : today;
+    for (const a of att ?? []) {
+      if (dates.includes(a.on_date)) (marks[a.pupil_id] ??= {})[a.on_date] = a.state;
+      if (term?.starts_on && a.on_date >= term.starts_on && a.on_date <= termEnd && (a.state === "present" || a.state === "late")) {
+        present[a.pupil_id] = (present[a.pupil_id] ?? 0) + 1;
+      }
+    }
+    const total = term?.starts_on && termEnd >= term.starts_on ? schoolDays(term.starts_on, termEnd, hols).length : 0;
+    const totals: Record<string, { present: number; total: number }> = {};
+    for (const id of ids) totals[id] = { present: present[id] ?? 0, total };
+    const weekNo = term?.starts_on
+      ? Math.floor((parseYmd(weekStart).getTime() - parseYmd(mondayOf(term.starts_on)).getTime()) / (7 * 86400000)) + 1
+      : null;
+    return {
+      ok: true,
+      week: {
+        term: term ? { name: term.name, session: term.session, startsOn: term.starts_on, endsOn: term.ends_on } : null,
+        weekNo: weekNo && weekNo > 0 ? weekNo : null,
+        weekStart,
+        days: dates.map((date) => ({ date, holiday: hols.has(date) ? (holTitle(date) ?? "Holiday") : null })),
+        pupils: (pupils ?? []).map((p: any) => ({
+          id: p.id,
+          name: [p.first_name, p.last_name].filter(Boolean).join(" ") || "—",
+          admissionNo: p.admission_no ?? "—",
+        })),
+        marks,
+        totals,
+      },
+    };
+  });
+
+export const saveRegisterServer = createServerFn({ method: "POST" })
+  .validator((d: { days: { date: string; marks: Record<string, string> }[] }) => d)
+  .handler(async ({ data }): Promise<{ ok: true; saved: number } | { ok: false; error: string }> => {
+    const g = await teacherCtx();
+    if (!g.ok) return g;
+    let saved = 0;
+    for (const day of data.days) {
+      if (Object.keys(day.marks).length === 0) continue;
+      const r = await saveDay(g.ctx, day);
+      if (!r.ok) return r;
+      saved += r.saved;
+    }
+    return { ok: true, saved };
+  });
+
+/** Class teachers can flag a day as a public holiday (or undo their own flag). */
+export const setHolidayServer = createServerFn({ method: "POST" })
+  .validator((d: { date: string; holiday: boolean; title?: string }) => d)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const g = await teacherCtx();
+    if (!g.ok) return g;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date)) return { ok: false, error: "Invalid date." };
+    const sb = svc();
+    const dayStart = `${data.date}T00:00:00+01:00`;
+    const dayEnd = `${data.date}T23:59:59+01:00`;
+    if (data.holiday) {
+      const { error } = await sb.from("calendar_events").insert({
+        school_id: g.ctx.schoolId,
+        title: (data.title || "Public holiday").slice(0, 80),
+        type: "Holiday",
+        starts_at: dayStart,
+        ends_at: dayEnd,
+        created_by: g.ctx.userId,
+      });
+      return error ? { ok: false, error: error.message } : { ok: true };
+    }
+    const { error } = await sb
+      .from("calendar_events")
+      .delete()
+      .eq("school_id", g.ctx.schoolId)
+      .eq("type", "Holiday")
+      .eq("created_by", g.ctx.userId)
+      .gte("starts_at", dayStart)
+      .lte("starts_at", dayEnd);
+    return error ? { ok: false, error: error.message } : { ok: true };
   });
 
 /* -------------------------------- Scores -------------------------------- */

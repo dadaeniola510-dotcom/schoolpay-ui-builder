@@ -25,7 +25,7 @@ export type SaveFeeStructureInput = {
   schoolId: string;
   classId: string;
   termId: string | null;
-  items: { name: string; amount_kobo: number }[];
+  items: { name: string; amount_kobo: number; optional?: boolean }[];
   compulsory: boolean;
 };
 
@@ -68,6 +68,7 @@ export const saveFeeStructureServer = createServerFn({ method: "POST" })
       name: item.name,
       amount_kobo: item.amount_kobo,
       compulsory: data.compulsory,
+      optional: !!item.optional,
     }));
 
     const { error: insError } = await sb.from("fee_structures").insert(rows);

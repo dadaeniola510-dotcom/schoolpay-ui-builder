@@ -1,3 +1,5 @@
+import { toast } from "sonner";
+import { selectOptionalFeesServer } from "@/lib/fee-selections.server";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Download } from "lucide-react";
@@ -33,7 +35,21 @@ export const Route = createFileRoute("/parent/fees")({
 });
 
 function FeesPage() {
-  const { activeChild: child, paidFor } = useParent();
+  const { activeChild: child, paidFor, reloadChildren } = useParent();
+  const [saving, setSaving] = useState(false);
+  const toggleOptional = async (itemId: string, on: boolean) => {
+    const ids = child.fees.breakdown.filter((l) => l.optional && (l.id === itemId ? on : l.selected)).map((l) => l.id);
+    setSaving(true);
+    try {
+      const r = await selectOptionalFeesServer({ data: { pupilId: child.id, itemIds: ids } });
+      if (!r.ok) toast.error(r.error);
+      else reloadChildren();
+    } catch {
+      toast.error("Could not update. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
   const [payOpen, setPayOpen] = useState(false);
   const paid = paidFor(child);
   const outstanding = Math.max(0, child.fees.termTotal - paid);
@@ -130,7 +146,7 @@ function FeesPage() {
         <section className="space-y-4">
           <SectionHeading
             title="Fee breakdown"
-            subtitle={`First Term 2026/27 · due ${child.fees.dueDate}`}
+            subtitle={`${child.fees.termLabel ?? "This term"} · due ${child.fees.dueDate}`}
             action={
               <Button
                 className="rounded-xl bg-brass text-navy hover:bg-brass/90"
@@ -158,11 +174,26 @@ function FeesPage() {
                   >
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-navy">{line.label}</p>
-                      <p className="truncate text-xs text-slate">{line.term}</p>
+                      <p className="truncate text-xs text-slate">
+                        {line.optional ? "Optional · you choose" : "Compulsory"} · {line.term}
+                      </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
-                      <span className="font-mono text-sm text-navy">{formatNaira(line.amount)}</span>
-                      <StatusPill label={line.status} tone={toneFor(line.status)} />
+                      <span className={`font-mono text-sm ${line.optional && !line.selected ? "text-slate line-through" : "text-navy"}`}>{formatNaira(line.amount)}</span>
+                      {line.optional ? (
+                        <label className="flex items-center gap-1.5 text-xs text-slate">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-[var(--brass,#b8893b)]"
+                            checked={!!line.selected}
+                            disabled={saving}
+                            onChange={(e) => toggleOptional(line.id, e.target.checked)}
+                          />
+                          Add
+                        </label>
+                      ) : (
+                        <StatusPill label={line.status} tone={toneFor(line.status)} />
+                      )}
                     </div>
                   </li>
                 ))}

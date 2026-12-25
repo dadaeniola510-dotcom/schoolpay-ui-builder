@@ -6,6 +6,8 @@ export type FeeLine = {
   term: string;
   amount: number;
   status: "Outstanding" | "Paid" | "Partly paid";
+  optional?: boolean;
+  selected?: boolean;
 };
 
 export type PaymentRecord = {
@@ -100,10 +102,13 @@ export type Child = {
     minimumPaymentPercent: number;
     dueDate: string;
     breakdown: FeeLine[];
+    termLabel?: string;
   };
   payments: PaymentRecord[];
   declarations?: DeclarationSummary[];
   attendance: AttendanceDay[];
+  /** School days this term (Mon–Fri, minus public holidays) and how many the child attended. */
+  attendanceTerm?: { present: number; total: number; label: string };
   assignments: Assignment[];
   events: CalendarEvent[];
   reportCards: ReportCard[];
