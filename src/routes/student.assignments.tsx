@@ -3,6 +3,7 @@ import { CalendarClock, ClipboardList } from "lucide-react";
 
 import { EmptyState, PageHeader } from "@/components/student/StudentShell";
 import { useAuth } from "@/lib/auth-context";
+import { useStudent } from "@/components/student/context";
 import { useHomework } from "@/lib/supabase-data";
 
 export const Route = createFileRoute("/student/assignments")({
@@ -46,7 +47,11 @@ function AssignmentsPage() {
   const schoolId = session?.schoolId ?? null;
   const { data: homework, loading } = useHomework(schoolId, true);
 
-  const sorted = [...(homework ?? [])].sort((a, b) =>
+  const { pupil } = useStudent();
+  // Only this pupil's class (or whole-school) homework.
+  const sorted = [...(homework ?? [])]
+    .filter((h) => !h.class_id || h.class_id === pupil?.class_id)
+    .sort((a, b) =>
     (a.due_on ?? "").localeCompare(b.due_on ?? ""),
   );
 
