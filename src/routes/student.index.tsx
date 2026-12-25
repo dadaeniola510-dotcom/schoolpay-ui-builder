@@ -95,6 +95,7 @@ function StudentHome() {
   const houseSystemEnabled = (houses ?? []).length > 0;
 
   const nextUp = (homework ?? [])
+    .filter((h) => !h.class_id || h.class_id === pupil?.class_id)
     .filter((h) => h.due_on && new Date(h.due_on) >= new Date(Date.now() - 86400000))
     .sort((a, b) => (a.due_on ?? "").localeCompare(b.due_on ?? ""))
     .slice(0, 3);

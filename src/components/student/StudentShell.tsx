@@ -1,3 +1,4 @@
+import { TermPill } from "@/components/term/TermUi";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   BookOpen,
@@ -154,7 +155,11 @@ export function StudentShell({ children }: { children: ReactNode }) {
             <Menu className="size-5" />
           </button>
           <SchoolBrandMark branding={branding} className="text-ink-navy" />
+          <TermPill className="ml-auto" />
         </header>
+        <div className="fixed right-6 top-4 z-30 hidden lg:block">
+          <TermPill />
+        </div>
 
         <main className="load-fade mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-10">
           {children}

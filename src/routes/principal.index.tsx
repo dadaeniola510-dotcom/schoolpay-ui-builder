@@ -12,6 +12,7 @@ import {
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { StatCard, SectionCard, Money } from "@/components/dashboard/primitives";
 import { useAuth } from "@/lib/auth-context";
+import { CurrentTermCard } from "@/components/term/TermUi";
 import { IAlsoTeach } from "@/components/principal/IAlsoTeach";
 import {
   useSchool,
@@ -105,6 +106,24 @@ function PrincipalOverview() {
         description={`${school?.name ?? "School"} — school-wide snapshot for this term.`}
       />
       <div className="mb-6"><IAlsoTeach /></div>
+      <div className="mb-6"><CurrentTermCard /></div>
+      <div className="mb-6"><SectionCard title="Absent today" description={`${absentToday.length} pupil(s) marked absent.`}>
+          {absentToday.length === 0 ? (
+            <p className="py-4 text-sm text-muted-foreground">No absences recorded today.</p>
+          ) : (
+            <ul className="space-y-2">
+              {absentToday.slice(0, 8).map((a) => {
+                const p = pupilList.find((x) => x.id === a.pupil_id);
+                return (
+                  <li key={a.pupil_id} className="rounded-lg border border-hairline px-3 py-2.5 text-sm">
+                    {p ? [p.first_name, p.last_name].filter(Boolean).join(" ") : "Pupil"}
+                  </li>
+                );
+              })}
+              {absentToday.length > 8 ? <li className="text-xs text-muted-foreground">+ {absentToday.length - 8} more</li> : null}
+            </ul>
+          )}
+        </SectionCard></div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard className="stagger-1" label="Pupils enrolled" value={pupilList.length} />
         <StatCard className="stagger-2" label="Active teachers" value={teacherList.length} />
@@ -134,23 +153,6 @@ function PrincipalOverview() {
         </SectionCard>
 
         <div className="space-y-5">
-        <SectionCard title="Absent today" description={`${absentToday.length} pupil(s) marked absent.`}>
-          {absentToday.length === 0 ? (
-            <p className="py-4 text-sm text-muted-foreground">No absences recorded today.</p>
-          ) : (
-            <ul className="space-y-2">
-              {absentToday.slice(0, 8).map((a) => {
-                const p = pupilList.find((x) => x.id === a.pupil_id);
-                return (
-                  <li key={a.pupil_id} className="rounded-lg border border-hairline px-3 py-2.5 text-sm">
-                    {p ? [p.first_name, p.last_name].filter(Boolean).join(" ") : "Pupil"}
-                  </li>
-                );
-              })}
-              {absentToday.length > 8 ? <li className="text-xs text-muted-foreground">+ {absentToday.length - 8} more</li> : null}
-            </ul>
-          )}
-        </SectionCard>
         <SectionCard
           title="Who owes the most"
           description={`${owingByPupil.size} pupil(s) with an open balance.`}

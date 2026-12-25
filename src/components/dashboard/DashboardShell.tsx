@@ -1,3 +1,4 @@
+import { TermPill } from "@/components/term/TermUi";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Menu, MoreHorizontal, X } from "lucide-react";
@@ -100,9 +101,11 @@ export function DashboardShell({
             {open ? <X className="size-4" /> : <Menu className="size-4" />}
           </button>
           <SchoolBrandMark branding={branding} subtitle={roleLabel} />
-          <NotificationBell className="ml-auto" />
+          <TermPill className="ml-auto" />
+          <NotificationBell />
         </header>
-        <div className="fixed right-6 top-4 z-30 hidden lg:block">
+        <div className="fixed right-6 top-4 z-30 hidden items-center gap-2 lg:flex">
+          <TermPill />
           <NotificationBell />
         </div>
         <main className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-7 sm:px-7 sm:py-9 lg:pb-9">{children}</main>

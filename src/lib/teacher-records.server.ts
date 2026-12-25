@@ -234,7 +234,7 @@ export const saveScoresServer = createServerFn({ method: "POST" })
       return { ok: false, error: "You are not assigned to this subject. Ask your principal." };
     }
     const termId = await currentTermId(g.ctx.schoolId);
-    if (!termId) return { ok: false, error: "No current term is set. Ask the principal or owner to set the current term." };
+    if (!termId) return { ok: false, error: "The principal has not set the current term yet. Ask them to set it on their Overview page (Current term), then try again." };
 
     const sb = svc();
     const [{ data: settings }, { data: pupils }] = await Promise.all([
