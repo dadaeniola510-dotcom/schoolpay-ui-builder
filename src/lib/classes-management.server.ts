@@ -190,3 +190,96 @@ export const archiveClassServer = createServerFn({ method: "POST" })
     if (archiveErr) return { ok: false, error: archiveErr.message };
     return { ok: true };
   });
+
+// ---------------------------------------------------------------------------
+// Archived classes: list, restore, delete
+// ---------------------------------------------------------------------------
+
+async function classActor(schoolId: string) {
+  const auth = await requireAuth();
+  if (!auth.ok) return { ok: false as const, error: auth.error };
+  if (!auth.user.schoolId || auth.user.schoolId !== schoolId) {
+    return { ok: false as const, error: "You do not have access to this school." };
+  }
+  if (!["principal", "owner"].includes(auth.user.role)) {
+    return { ok: false as const, error: "Only principals and owners can manage classes." };
+  }
+  return { ok: true as const, user: auth.user };
+}
+
+export const listArchivedClassesServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string }) => input)
+  .handler(
+    async ({ data }): Promise<
+      { ok: true; classes: { id: string; name: string; campus_id: string | null }[] } | { ok: false; error: string }
+    > => {
+      const a = await classActor(data.schoolId);
+      if (!a.ok) return a;
+      let q = svcClient()
+        .from("classes")
+        .select("id, name, campus_id")
+        .eq("school_id", data.schoolId)
+        .not("archived_at", "is", null)
+        .order("name", { ascending: true });
+      if (a.user.role === "principal" && a.user.campusId) q = q.eq("campus_id", a.user.campusId);
+      const { data: rows, error } = await q;
+      if (error) return { ok: false, error: error.message };
+      return { ok: true, classes: rows ?? [] };
+    },
+  );
+
+export const restoreClassServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string; classId: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const a = await classActor(data.schoolId);
+    if (!a.ok) return a;
+    const sb = svcClient();
+    const { data: row } = await sb
+      .from("classes")
+      .select("id, campus_id")
+      .eq("id", data.classId)
+      .eq("school_id", data.schoolId)
+      .not("archived_at", "is", null)
+      .maybeSingle();
+    if (!row) return { ok: false, error: "Archived class not found." };
+    if (a.user.role === "principal" && a.user.campusId && row.campus_id !== a.user.campusId) {
+      return { ok: false, error: "You can only manage classes in your campus." };
+    }
+    const { error } = await sb.from("classes").update({ archived_at: null }).eq("id", data.classId);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  });
+
+/** Permanently deletes a class. Only allowed when no pupils are in it. */
+export const deleteClassServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string; classId: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const a = await classActor(data.schoolId);
+    if (!a.ok) return a;
+    const sb = svcClient();
+    const { data: row } = await sb
+      .from("classes")
+      .select("id, campus_id, name")
+      .eq("id", data.classId)
+      .eq("school_id", data.schoolId)
+      .maybeSingle();
+    if (!row) return { ok: false, error: "Class not found." };
+    if (a.user.role === "principal" && a.user.campusId && row.campus_id !== a.user.campusId) {
+      return { ok: false, error: "You can only manage classes in your campus." };
+    }
+    const { count } = await sb.from("pupils").select("id", { count: "exact", head: true }).eq("class_id", data.classId);
+    if ((count ?? 0) > 0) {
+      return { ok: false, error: `${count} pupil(s) are in this class. Move them to another class first.` };
+    }
+    const { error } = await sb.from("classes").delete().eq("id", data.classId);
+    if (error) {
+      if (error.code === "23503") {
+        return {
+          ok: false,
+          error: `"${row.name}" has exams, timetable, attendance or other records attached, so it cannot be deleted. Keep it archived instead.`,
+        };
+      }
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  });

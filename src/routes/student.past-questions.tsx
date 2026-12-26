@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Check, FileQuestion, PlayCircle, X } from "lucide-react";
+import { ArrowLeft, Check, FileQuestion, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { EmptyState, PageHeader } from "@/components/student/StudentShell";
+import { NoteViewer } from "@/components/student/NoteViewer";
 import { useAuth } from "@/lib/auth-context";
 import { usePastQuestions, useSharedLibraryFiles, type PastQuestionRow } from "@/lib/supabase-data";
 import { sampleQuiz } from "@/data/student-mock";
@@ -34,8 +35,10 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 
 function DocumentView({ set, onBack }: { set: PastQuestionRow; onBack: () => void }) {
+  const [open, setOpen] = useState(false);
   return (
     <>
+      {open && set.file_url && <NoteViewer title={set.title} url={set.file_url} onClose={() => setOpen(false)} />}
       <button
         onClick={onBack}
         className="mb-5 inline-flex items-center gap-1.5 text-sm text-slate hover:text-ink-navy"
@@ -51,19 +54,14 @@ function DocumentView({ set, onBack }: { set: PastQuestionRow; onBack: () => voi
           </p>
         </div>
         <div className="space-y-5 px-6 py-7">
-          <p className="text-sm text-slate">
-            Answer all questions. Shade the correct option on your answer sheet. Time allowed: 1
-            hour 30 minutes.
-          </p>
           {set.file_url && (
-            <a
-              href={set.file_url}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
               className="inline-block rounded-lg bg-ink-navy px-4 py-2 text-sm font-medium text-parchment"
             >
               Open full paper
-            </a>
+            </button>
           )}
           {!set.file_url && (
             <p className="text-sm text-slate italic">
@@ -229,6 +227,7 @@ function PastQuestionsPage() {
   const [tab, setTab] = useState<Tab>("school");
   const [subject, setSubject] = useState("All subjects");
   const [view, setView] = useState<View>(null);
+  const [viewing, setViewing] = useState<{ title: string; url: string } | null>(null);
 
   const source = pastQuestions ?? [];
 
@@ -251,7 +250,7 @@ function PastQuestionsPage() {
     <>
       <PageHeader
         title="Past Questions"
-        subtitle="Read a paper straight through, or take it as a quiz and get marked as you go."
+        subtitle="Read past papers from your school and the shared library."
       />
 
       <div className="mb-6 flex w-fit gap-1 rounded-xl border border-hairline bg-pure-white p-1">
@@ -299,7 +298,7 @@ function PastQuestionsPage() {
                   {paper.year && <span className="rounded-full bg-parchment px-2.5 py-0.5 text-xs text-slate">{paper.year}</span>}
                 </div>
                 <h3 className="mt-3 font-display text-lg leading-snug text-ink-navy">{paper.title}</h3>
-                <a href={paper.file_url} target="_blank" rel="noopener noreferrer" className="mt-4 w-fit rounded-lg bg-ink-navy px-3.5 py-2 text-sm font-medium text-parchment hover:opacity-90">Open paper</a>
+                <button type="button" onClick={() => setViewing({ title: paper.title, url: paper.file_url })} className="mt-4 w-fit rounded-lg bg-ink-navy px-3.5 py-2 text-sm font-medium text-parchment hover:opacity-90">Open paper</button>
               </article>
             ))}
           </div>
@@ -349,17 +348,12 @@ function PastQuestionsPage() {
                 >
                   Open paper
                 </button>
-                <button
-                  onClick={() => setView({ mode: "quiz", set: s })}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brass-gold px-3.5 py-2 text-sm font-medium text-ink-navy hover:opacity-90"
-                >
-                  <PlayCircle className="size-4" /> Start quiz
-                </button>
               </div>
             </article>
           ))}
         </div>
       )}
+      {viewing && <NoteViewer title={viewing.title} url={viewing.url} onClose={() => setViewing(null)} />}
     </>
   );
 }

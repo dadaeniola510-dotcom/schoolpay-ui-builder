@@ -11,10 +11,17 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle2,
+  ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 
-import { getExamForStudentServer, saveAnswerServer, startExamServer, submitExamServer } from "@/lib/exam.server";
+import {
+  getExamForStudentServer,
+  logExamEventServer,
+  saveAnswerServer,
+  startExamServer,
+  submitExamServer,
+} from "@/lib/exam.server";
 import { getSupabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +64,12 @@ function ExamTake() {
   // a previous question's pending save when the student moves quickly.
   const saveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const submittingRef = useRef(false);
+  // Lockdown state
+  const MAX_VIOLATIONS = 3;
+  const [violations, setViolations] = useState(0);
+  const [warning, setWarning] = useState<string | null>(null);
+  const submitRef = useRef<(auto?: boolean) => void>(() => {});
+  const lastViolationAt = useRef(0);
 
   // Load exam data
   useEffect(() => {
@@ -114,6 +127,12 @@ function ExamTake() {
 
   // Start exam
   const handleStart = async () => {
+    // Must be requested inside the click. iOS Safari has no Fullscreen API: the overlay still locks the page.
+    try {
+      await document.documentElement.requestFullscreen?.();
+    } catch {
+      /* not supported */
+    }
     setPhase("loading");
     const res = await startExamServer({ data: { examId } });
     if (!res.ok) {
@@ -242,6 +261,93 @@ function ExamTake() {
     }
   };
 
+  submitRef.current = handleSubmit;
+
+  // ---- Lockdown: keep the pupil inside the exam and report every attempt to leave ----
+  useEffect(() => {
+    if (phase !== "exam" || !attemptId) return;
+    const report = (type: string, message: string) => {
+      if (submittingRef.current) return;
+      const now = Date.now();
+      if (now - lastViolationAt.current < 1500) return; // one leave = one violation (blur + hidden fire together)
+      lastViolationAt.current = now;
+      setWarning(message);
+      logExamEventServer({ data: { attemptId, type } })
+        .then((r) => {
+          if (!r.ok) return;
+          setViolations(r.violations);
+          if (r.autoSubmit) {
+            setWarning("Too many warnings. Your exam has been submitted automatically and the school has been notified.");
+            submitRef.current(true);
+          }
+        })
+        .catch(() => {});
+    };
+    const block = (e: Event) => e.preventDefault();
+    const onVisibility = () => {
+      if (document.hidden) report("tab_hidden", "You left the exam screen. This has been reported to the school.");
+    };
+    const onBlur = () => report("window_blur", "You left the exam window. This has been reported to the school.");
+    const onFullscreen = () => {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        report("exited_fullscreen", "You exited full screen. This has been reported to the school.");
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (e.key === "F12" || e.key === "F11" || e.key === "PrintScreen" || (ctrl && ["c", "v", "x", "u", "s", "p", "a", "f"].includes(k)) || (ctrl && e.shiftKey && ["i", "j", "c"].includes(k)) || e.altKey) {
+        e.preventDefault();
+        if (e.key === "PrintScreen") navigator.clipboard?.writeText("").catch(() => {});
+      }
+    };
+    const onPop = () => {
+      history.pushState(null, "", location.href);
+      report("back_button", "Going back is not allowed during the exam. This has been reported.");
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    history.pushState(null, "", location.href);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("blur", onBlur);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    document.addEventListener("keydown", onKey, true);
+    for (const ev of ["contextmenu", "copy", "cut", "paste", "dragstart", "selectstart"]) {
+      document.addEventListener(ev, block, true);
+    }
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("fullscreenchange", onFullscreen);
+      document.removeEventListener("keydown", onKey, true);
+      for (const ev of ["contextmenu", "copy", "cut", "paste", "dragstart", "selectstart"]) {
+        document.removeEventListener(ev, block, true);
+      }
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [phase, attemptId]);
+
+  // Leave fullscreen once the exam is over.
+  useEffect(() => {
+    if ((phase === "done" || phase === "instructions") && document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }, [phase]);
+
+  const returnToExam = async () => {
+    try {
+      await document.documentElement.requestFullscreen?.();
+    } catch {
+      /* ignore */
+    }
+    setWarning(null);
+  };
+
   const formatTime = (s: number) => {
     const h = Math.floor(s / 3600);
     const m = Math.floor((s % 3600) / 60);
@@ -300,6 +406,11 @@ function ExamTake() {
             <strong>⚠ Important:</strong> Once you start, the timer cannot be paused.
             Your answers are saved automatically. When time expires, the exam auto-submits.
             Submission is final — you cannot retake the exam.
+          </div>
+          <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-4 text-xs text-red-800">
+            <strong>Exam rules:</strong> The exam opens in full screen. Do not leave the screen, switch apps or tabs,
+            press back, or copy/paste. Every attempt is reported to school management. After 3 warnings your exam is
+            submitted automatically.
           </div>
           <button
             onClick={handleStart}
@@ -368,7 +479,23 @@ function ExamTake() {
     const timeColor = timeLeft < 60 ? "text-red-500" : timeLeft < 300 ? "text-amber-500" : "text-ink-navy";
 
     return (
-      <div className="flex h-full flex-col lg:flex-row gap-4">
+      <div className="fixed inset-0 z-[100] select-none overflow-y-auto bg-parchment p-3 lg:p-6" style={{ WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
+      {warning && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-ink-navy/95 p-6">
+          <div className="max-w-sm rounded-3xl bg-white p-8 text-center shadow-xl">
+            <ShieldAlert className="mx-auto size-10 text-red-500" />
+            <h2 className="mt-3 font-serif text-xl text-ink-navy">Warning {Math.min(violations || 1, MAX_VIOLATIONS)} of {MAX_VIOLATIONS}</h2>
+            <p className="mt-2 text-sm text-slate-600">{warning}</p>
+            <p className="mt-2 text-xs text-slate-500">After {MAX_VIOLATIONS} warnings your exam is submitted automatically.</p>
+            {violations < MAX_VIOLATIONS && (
+              <button onClick={returnToExam} className="mt-5 w-full rounded-xl bg-ink-navy py-3 text-sm font-medium text-white">
+                Return to exam
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      <div className="flex min-h-full flex-col gap-4 lg:flex-row">
         {/* Sidebar: question navigator */}
         <aside className="lg:w-64 shrink-0 rounded-2xl border border-brass-gold/20 bg-white p-4">
           <div className="mb-3 flex items-center justify-between">
@@ -498,6 +625,7 @@ function ExamTake() {
             </div>
           </div>
         </div>
+      </div>
       </div>
     );
   }

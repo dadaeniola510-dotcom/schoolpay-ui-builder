@@ -696,7 +696,7 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
     const sb = svcClient();
     const { data: exam } = await sb
       .from("exams")
-      .select("id, school_id, campus_id, status, created_by, results_published, scheduled_start, scheduled_end, approved_at")
+      .select("id, school_id, campus_id, class_id, status, created_by, results_published, scheduled_start, scheduled_end, approved_at")
       .eq("id", data.examId)
       .limit(1)
       .maybeSingle();
@@ -729,11 +729,25 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
         .eq("exam_id", exam.id);
       if (!qCount) return { ok: false, error: "Add at least one question before making the exam available." };
 
-      const { count: aCount } = await sb
+      let { count: aCount } = await sb
         .from("exam_assignments")
         .select("id", { count: "exact", head: true })
         .eq("exam_id", exam.id);
-      if (!aCount) return { ok: false, error: "Assign the exam to at least one pupil first." };
+      // Per-class release: an exam tied to a class is given to that class's pupils on start.
+      if (!aCount && exam.class_id) {
+        const { data: classPupils } = await sb
+          .from("pupils")
+          .select("id")
+          .eq("school_id", exam.school_id)
+          .eq("class_id", exam.class_id)
+          .eq("active", true);
+        const rows = (classPupils ?? []).map((p) => ({ exam_id: exam.id, pupil_id: p.id }));
+        if (rows.length > 0) {
+          await sb.from("exam_assignments").upsert(rows, { onConflict: "exam_id,pupil_id", ignoreDuplicates: true });
+          aCount = rows.length;
+        }
+      }
+      if (!aCount) return { ok: false, error: exam.class_id ? "There are no active pupils in this exam's class." : "Assign the exam to at least one pupil first." };
 
       if (exam.scheduled_start && exam.scheduled_end && new Date(exam.scheduled_end) <= new Date(exam.scheduled_start)) {
         return { ok: false, error: "The end time must be after the start time." };
@@ -750,6 +764,12 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
 
     // Going back to draft withdraws the approval: edits need a fresh review.
     const patch: Record<string, unknown> = { status: data.status };
+    if (data.status === "active") {
+      // The principal pressing Start means "now": a future timetable slot must not block pupils.
+      const now = new Date();
+      if (!exam.scheduled_start || new Date(exam.scheduled_start) > now) patch["scheduled_start"] = now.toISOString();
+      if (exam.scheduled_end && new Date(exam.scheduled_end) <= now) patch["scheduled_end"] = null;
+    }
     if (data.status === "draft") Object.assign(patch, { approved_at: null, approved_by: null, submitted_at: null, approval_note: null });
     const { error } = await sb.from("exams").update(patch).eq("id", exam.id);
     if (error) return { ok: false, error: "Could not change the exam status. Please try again." };
@@ -1070,6 +1090,165 @@ export const addQuestionServer = createServerFn({ method: "POST" })
 
     await recalcExamTotals(sb, data.examId);
     return { ok: true, questionId: question.id };
+  });
+
+export const addQuestionsBulkServer = createServerFn({ method: "POST" })
+  .validator(
+    (input: {
+      examId: string;
+      questions: {
+        questionText: string;
+        questionType: "mcq" | "true_false" | "short_answer";
+        marks: number;
+        explanation: string | null;
+        options: { text: string; isCorrect: boolean }[];
+      }[];
+    }) => input,
+  )
+  .handler(async ({ data }): Promise<{ ok: true; added: number; skipped: { index: number; reason: string }[] } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const check = await loadManageableExam(sb, auth.user, data.examId);
+    if (!check.ok) return check;
+    if (check.exam.status !== "draft") {
+      return { ok: false, error: "Questions can only be changed while the exam is a draft." };
+    }
+    const list = data.questions ?? [];
+    if (list.length === 0) return { ok: true, added: 0, skipped: [] };
+    if (list.length > 50) return { ok: false, error: "Too many questions in one batch." };
+
+    const skipped: { index: number; reason: string }[] = [];
+    const valid: { q: (typeof list)[number]; text: string; marks: number; options: { text: string; isCorrect: boolean }[] }[] = [];
+    list.forEach((q, index) => {
+      const text = (q.questionText ?? "").trim();
+      if (!text) return void skipped.push({ index, reason: "Empty question" });
+      if (text.length > 2000) return void skipped.push({ index, reason: "Question too long" });
+      if (!["mcq", "true_false", "short_answer"].includes(q.questionType)) return void skipped.push({ index, reason: "Invalid type" });
+      const marks = Number(q.marks);
+      if (!Number.isInteger(marks) || marks < 1 || marks > 100) return void skipped.push({ index, reason: "Invalid marks" });
+      let options: { text: string; isCorrect: boolean }[] = [];
+      if (q.questionType === "true_false") {
+        const t = (q.options ?? []).find((o) => o.isCorrect)?.text?.trim().toLowerCase() !== "false";
+        options = [
+          { text: "True", isCorrect: t },
+          { text: "False", isCorrect: !t },
+        ];
+      } else if (q.questionType === "mcq") {
+        options = (q.options ?? [])
+          .map((o) => ({ text: (o.text ?? "").trim(), isCorrect: !!o.isCorrect }))
+          .filter((o) => o.text.length > 0);
+        if (options.length < 2 || options.length > 8) return void skipped.push({ index, reason: "Needs 2 to 8 options" });
+        if (options.filter((o) => o.isCorrect).length !== 1) return void skipped.push({ index, reason: "Needs exactly one correct option" });
+      }
+      valid.push({ q, text, marks, options });
+    });
+    if (valid.length === 0) return { ok: true, added: 0, skipped };
+
+    const { data: last } = await sb
+      .from("exam_questions")
+      .select("question_order")
+      .eq("exam_id", data.examId)
+      .order("question_order", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    let order = (last?.question_order ?? -1) + 1;
+
+    const { data: inserted, error } = await sb
+      .from("exam_questions")
+      .insert(
+        valid.map((v) => ({
+          exam_id: data.examId,
+          question_text: v.text,
+          question_type: v.q.questionType,
+          marks: v.marks,
+          question_order: order++,
+          explanation: v.q.explanation?.trim() || null,
+        })),
+      )
+      .select("id, question_order");
+    if (error || !inserted) return { ok: false, error: "Failed to save the questions. Please try again." };
+
+    // Inserted rows come back unordered: match by question_order.
+    const byOrder = new Map(inserted.map((r) => [r.question_order as number, r.id as string]));
+    const startOrder = order - valid.length;
+    const optionRows: { question_id: string; option_text: string; option_order: number; is_correct: boolean }[] = [];
+    valid.forEach((v, i) => {
+      const qid = byOrder.get(startOrder + i);
+      if (!qid) return;
+      v.options.forEach((o, oi) => optionRows.push({ question_id: qid, option_text: o.text, option_order: oi, is_correct: o.isCorrect }));
+    });
+    if (optionRows.length > 0) {
+      const { error: optErr } = await sb.from("exam_options").insert(optionRows);
+      if (optErr) {
+        await sb.from("exam_questions").delete().in("id", inserted.map((r) => r.id));
+        return { ok: false, error: "Failed to save the options. Please try again." };
+      }
+    }
+    await recalcExamTotals(sb, data.examId);
+    return { ok: true, added: valid.length, skipped };
+  });
+
+/** Records an exam-integrity event (left fullscreen, switched tab…) and alerts school management. */
+export const logExamEventServer = createServerFn({ method: "POST" })
+  .validator((input: { attemptId: string; type: string; detail?: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true; violations: number; autoSubmit: boolean } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const pupil = await resolvePupil(sb, auth.user.userId);
+    if (!pupil) return { ok: false, error: "Student record not found." };
+    const { data: attempt } = await sb
+      .from("exam_attempts")
+      .select("id, exam_id, pupil_id, status")
+      .eq("id", data.attemptId)
+      .eq("pupil_id", pupil.id)
+      .maybeSingle();
+    if (!attempt) return { ok: false, error: "Attempt not found." };
+    if (attempt.status !== "in_progress") return { ok: true, violations: 0, autoSubmit: false };
+    const { data: exam } = await sb.from("exams").select("id, title, school_id, campus_id").eq("id", attempt.exam_id).maybeSingle();
+    if (!exam) return { ok: false, error: "Exam not found." };
+    const { data: pRow } = await sb.from("pupils").select("first_name, last_name").eq("id", pupil.id).maybeSingle();
+    const pupilName = `${pRow?.first_name ?? ""} ${pRow?.last_name ?? ""}`.trim() || "A pupil";
+
+    const type = String(data.type ?? "").replace(/[^a-z_]/g, "").slice(0, 40) || "violation";
+    await sb.from("exam_events").insert({
+      exam_id: attempt.exam_id,
+      attempt_id: attempt.id,
+      pupil_id: pupil.id,
+      event_type: `violation_${type}`,
+      metadata: { detail: (data.detail ?? "").slice(0, 200) },
+    });
+    const { count } = await sb
+      .from("exam_events")
+      .select("id", { count: "exact", head: true })
+      .eq("attempt_id", attempt.id)
+      .like("event_type", "violation_%");
+    const violations = count ?? 1;
+
+    try {
+      const { data: staff } = await sb
+        .from("user_roles")
+        .select("user_id, role, campus_id")
+        .eq("school_id", exam.school_id)
+        .in("role", ["principal", "owner"]);
+      const ids = (staff ?? [])
+        .filter((r) => r.role === "owner" || !r.campus_id || r.campus_id === exam.campus_id)
+        .map((r) => r.user_id as string);
+      const { notifyUsers } = await import("./messaging.server");
+      await notifyUsers({
+        schoolId: exam.school_id,
+        userIds: ids,
+        category: "exam",
+        title: `Exam alert: ${pupilName}`,
+        body: `${pupilName} left the exam screen (${type.replace(/_/g, " ")}) during "${exam.title}". Warning ${violations} of 3.`,
+        link: "/principal/exams",
+        dedupeKey: `exam-violation-${attempt.id}-${violations}`,
+      });
+    } catch {
+      /* alerts are best-effort */
+    }
+    return { ok: true, violations, autoSubmit: violations >= 3 };
   });
 
 export const deleteQuestionServer = createServerFn({ method: "POST" })
