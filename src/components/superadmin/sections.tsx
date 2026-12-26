@@ -62,6 +62,8 @@ import {
 import { markInReviewServer, approveSchoolServer, rejectSchoolServer, suspendSchoolServer, reactivateSchoolServer, confirmSubscriptionPaymentServer } from "@/lib/approve.server";
 import { grantCreditsServer, type SchoolInsight } from "@/lib/platform-admin.server";
 import { usePlatformOverview } from "./overview";
+import { getAuditLogServer, listStaffServer } from "@/lib/platform-payments.server";
+import { updateAdminServer, deleteAdminServer } from "@/lib/admin.server";
 import { uploadSharedLibraryFileServer } from "@/lib/shared-library.server";
 import { naira, koboToNaira, formatDate, formatDateTime } from "@/lib/dashboard-utils";
 import { Chip, DocThumb, EmptyState, Panel, SectionHeader, statusTone } from "./shared";
@@ -487,13 +489,16 @@ export function PlatformTotals() {
 /* ----------------------------------- Audit Log ----------------------------------- */
 
 export function AuditLog() {
-  const { data: auditLog, loading } = useAuditLog(100);
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof getAuditLogServer>> | null>(null);
   const [query, setQuery] = useState("");
+  useEffect(() => {
+    getAuditLogServer({ data: { limit: 200 } }).then(setRows).catch(() => setRows({ ok: false, error: "Could not load the audit log." }));
+  }, []);
 
-  const rows = (auditLog ?? []).filter((r) => {
-    if (!query.trim()) return true;
-    return `${r.actor ?? ""} ${r.action ?? ""} ${r.entity ?? ""}`.toLowerCase().includes(query.toLowerCase());
-  });
+  const list = rows && rows.ok ? rows.rows : [];
+  const filtered = list.filter((r) =>
+    !query.trim() || `${r.actor} ${r.action} ${r.entity ?? ""} ${r.school ?? ""}`.toLowerCase().includes(query.toLowerCase()),
+  );
 
   return (
     <div className="animate-load-in">
@@ -502,34 +507,38 @@ export function AuditLog() {
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search actor, action…" className="pl-9" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search person, action or school…" className="pl-9" />
           </div>
         </div>
-        {loading ? (
+        {!rows ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">Loading…</p>
-        ) : rows.length === 0 ? (
+        ) : !rows.ok ? (
+          <p className="px-4 py-6 text-sm text-destructive">{rows.error}</p>
+        ) : filtered.length === 0 ? (
           <EmptyState title="No entries" body="Nothing was recorded yet." />
         ) : (
-          <table className="w-full">
-            <thead>
-              <tr>
-                <th className={th}>Timestamp</th>
-                <th className={th}>Actor</th>
-                <th className={th}>Action</th>
-                <th className={th}>Entity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r, i) => (
-                <tr key={r.id ?? i} className={rowBorder}>
-                  <td className={cn(td, "num whitespace-nowrap text-muted-foreground")}>{formatDateTime(r.created_at)}</td>
-                  <td className={cn(td, "num")}>{r.actor ?? "—"}</td>
-                  <td className={td}>{r.action ?? "—"}</td>
-                  <td className={cn(td, "text-muted-foreground")}>{r.entity ?? "—"}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px]">
+              <thead>
+                <tr>
+                  <th className={th}>When</th>
+                  <th className={th}>Who</th>
+                  <th className={th}>What happened</th>
+                  <th className={th}>School</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {filtered.map((r) => (
+                  <tr key={r.id} className={rowBorder}>
+                    <td className={cn(td, "num whitespace-nowrap text-muted-foreground")}>{formatDateTime(r.at)}</td>
+                    <td className={cn(td, "font-medium")}>{r.actor}</td>
+                    <td className={td}>{r.action}</td>
+                    <td className={cn(td, "text-muted-foreground")}>{r.school ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Panel>
     </div>
@@ -793,7 +802,7 @@ export function SubscriptionPayments() {
         ) : pending.length === 0 ? (
           <EmptyState title="All caught up" body="Every submitted payment has been confirmed." />
         ) : (
-          <table className="w-full">
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px]">
             <thead>
               <tr>
                 <th className={th}>School</th>
@@ -816,7 +825,7 @@ export function SubscriptionPayments() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Panel>
 
@@ -825,7 +834,7 @@ export function SubscriptionPayments() {
         {confirmed.length === 0 ? (
           <EmptyState title="No confirmations yet" body="Payments you confirm above appear here." />
         ) : (
-          <table className="w-full">
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px]">
             <thead>
               <tr>
                 <th className={th}>School</th>
@@ -844,7 +853,7 @@ export function SubscriptionPayments() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </Panel>
     </div>
@@ -854,7 +863,39 @@ export function SubscriptionPayments() {
 /* ----------------------- Manage Staff Accounts (Super Admin only) ----------------------- */
 
 export function ManageStaff() {
-  const { data: staff, loading, reload } = useSuperAdmins();
+  const [staffRes, setStaffRes] = useState<Awaited<ReturnType<typeof listStaffServer>> | null>(null);
+  const reload = () => { listStaffServer().then(setStaffRes).catch(() => setStaffRes({ ok: false, error: "Could not load staff." })); };
+  useEffect(reload, []);
+  const loading = !staffRes;
+  const staff = staffRes && staffRes.ok ? staffRes.staff : [];
+  const [editing, setEditing] = useState<(typeof staff)[number] | null>(null);
+  const [deleting, setDeleting] = useState<(typeof staff)[number] | null>(null);
+  const [eName, setEName] = useState("");
+  const [eRole, setERole] = useState<"admin" | "super_admin">("admin");
+  const [ePass, setEPass] = useState("");
+  const [eBusy, setEBusy] = useState(false);
+  const canManage = !!(staffRes && staffRes.ok && staffRes.canManage);
+  const myId = staffRes && staffRes.ok ? staffRes.me : "";
+  async function saveEdit() {
+    if (!editing) return;
+    setEBusy(true);
+    const r = await updateAdminServer({ data: { userId: editing.userId, name: eName, role: eRole, ...(ePass ? { password: ePass } : {}) } });
+    setEBusy(false);
+    if (!r.ok) return toast.error(r.error);
+    toast.success("Account updated");
+    setEditing(null);
+    reload();
+  }
+  async function confirmDelete() {
+    if (!deleting) return;
+    setEBusy(true);
+    const r = await deleteAdminServer({ data: { userId: deleting.userId } });
+    setEBusy(false);
+    if (!r.ok) return toast.error(r.error);
+    toast.success("Account deleted");
+    setDeleting(null);
+    reload();
+  }
   const { data: allSchools } = useSchools();
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
@@ -950,31 +991,88 @@ export function ManageStaff() {
       <Panel className="overflow-hidden">
         {loading ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">Loading…</p>
-        ) : (staff ?? []).length === 0 ? (
+        ) : staff.length === 0 ? (
           <EmptyState title="No staff accounts" body="Create the first platform account to get started." />
         ) : (
-          <table className="w-full">
-            <thead>
-              <tr>
-                <th className={th}>Email</th>
-                <th className={th}>Added</th>
-                <th className={cn(th, "text-right")}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(staff ?? []).map((s) => (
-                <tr key={s.user_id} className={rowBorder}>
-                  <td className={cn(td, "num text-muted-foreground")}>{s.email}</td>
-                  <td className={cn(td, "num text-muted-foreground")}>{formatDate(s.created_at.slice(0, 10))}</td>
-                  <td className={cn(td, "text-right")}>
-                    <Button variant="outline" size="sm" disabled><Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit</Button>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px]">
+              <thead>
+                <tr>
+                  <th className={th}>Name</th>
+                  <th className={th}>Role</th>
+                  <th className={th}>Added</th>
+                  <th className={cn(th, "text-right")}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {staff.map((s) => (
+                  <tr key={s.userId} className={rowBorder}>
+                    <td className={td}>
+                      <p className="font-medium">{s.name ?? "—"}{s.userId === myId ? <span className="ml-2 text-xs text-muted-foreground">(you)</span> : null}</p>
+                      <p className="text-xs text-muted-foreground">{s.email}</p>
+                    </td>
+                    <td className={td}><Chip tone={s.role === "super_admin" ? "gold" : "slate"}>{s.role === "super_admin" ? "Super Admin" : "Admin"}</Chip></td>
+                    <td className={cn(td, "num whitespace-nowrap text-muted-foreground")}>{formatDate(s.createdAt.slice(0, 10))}</td>
+                    <td className={cn(td, "text-right")}>
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" disabled={!canManage} onClick={() => { setEditing(s); setEName(s.name ?? ""); setERole(s.role); setEPass(""); }}>
+                          <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
+                        </Button>
+                        <Button variant="outline" size="sm" className="text-destructive" disabled={!canManage || s.userId === myId} onClick={() => setDeleting(s)}>
+                          <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Delete
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Panel>
+
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit account</DialogTitle>
+            <DialogDescription>{editing?.email}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="e-name">Full name</Label>
+              <Input id="e-name" value={eName} onChange={(e) => setEName(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Role</Label>
+              <RadioGroup value={eRole} onValueChange={(v) => setERole(v as "admin" | "super_admin")}>
+                <div className="flex items-center gap-2"><RadioGroupItem value="admin" id="er-admin" /><Label htmlFor="er-admin" className="text-sm font-normal">Admin</Label></div>
+                <div className="flex items-center gap-2"><RadioGroupItem value="super_admin" id="er-super" /><Label htmlFor="er-super" className="text-sm font-normal">Super Admin</Label></div>
+              </RadioGroup>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="e-pass">New password</Label>
+              <Input id="e-pass" type="password" value={ePass} onChange={(e) => setEPass(e.target.value)} placeholder="Leave empty to keep the current password" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditing(null)} disabled={eBusy}>Cancel</Button>
+            <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90" onClick={saveEdit} disabled={eBusy}>{eBusy ? "Saving…" : "Save changes"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete this account?</DialogTitle>
+            <DialogDescription>{deleting?.name ?? deleting?.email} will lose all platform access immediately. This can't be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleting(null)} disabled={eBusy}>Cancel</Button>
+            <Button variant="destructive" onClick={confirmDelete} disabled={eBusy}>{eBusy ? "Deleting…" : "Delete account"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

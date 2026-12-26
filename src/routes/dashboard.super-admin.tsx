@@ -11,6 +11,8 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Flag,
+  Landmark,
   TrendingUp,
 } from "lucide-react";
 
@@ -21,6 +23,7 @@ import { DeleteAccountDialog } from "@/components/dashboard/DeleteAccountDialog"
 import { useAuth } from "@/lib/auth-context";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
+import { FlaggedReversals, PaymentSettings } from "@/components/superadmin/platform-pages";
 import { DashboardHome } from "@/components/superadmin/overview";
 import {
   AllSchools,
@@ -59,6 +62,8 @@ const nav = [
   { key: "schools", label: "Schools", icon: School },
   { key: "totals", label: "Platform Totals", icon: TrendingUp },
   { key: "payments", label: "Subscriptions", icon: CreditCard },
+  { key: "paysettings", label: "Payment Settings", icon: Landmark },
+  { key: "reversals", label: "Flagged Reversals", icon: Flag },
   { key: "audit", label: "Audit Log", icon: ScrollText },
   { key: "library", label: "Shared Library", icon: BookOpen },
   { key: "settings", label: "Settings", icon: Settings },
@@ -243,6 +248,8 @@ function SuperAdminDashboard() {
           {active === "audit" && <AuditLog />}
           {active === "library" && <SharedLibrary />}
           {active === "payments" && <SubscriptionPayments />}
+          {active === "paysettings" && <PaymentSettings />}
+          {active === "reversals" && <FlaggedReversals />}
           {active === "staff" && <ManageStaff />}
           {active === "settings" && <SettingsPanel />}
         </main>

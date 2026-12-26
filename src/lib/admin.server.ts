@@ -96,3 +96,54 @@ export const createAdminServer = createServerFn({ method: "POST" })
 
     return { ok: true, userId: user.id };
   });
+
+async function requireStrictSuperAdmin() {
+  const auth = await requireSuperAdmin();
+  if (!auth.ok) return auth;
+  if (auth.user.role !== "super_admin") return { ok: false as const, error: "Only a Super Admin can manage staff accounts." };
+  return auth;
+}
+
+export const updateAdminServer = createServerFn({ method: "POST" })
+  .validator((d: { userId: string; name?: string; role?: "admin" | "super_admin"; password?: string }) => d)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireStrictSuperAdmin();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    if (data.password !== undefined && data.password !== "") {
+      if (data.password.length < 8) return { ok: false, error: "Password must be at least 8 characters." };
+      const { error } = await sb.auth.admin.updateUserById(data.userId, { password: data.password });
+      if (error) return { ok: false, error: error.message };
+    }
+    if (data.name?.trim()) {
+      await sb.from("profiles").update({ full_name: data.name.trim() }).eq("id", data.userId);
+    }
+    if (data.role) {
+      if (data.userId === auth.user.userId && data.role !== "super_admin") {
+        return { ok: false, error: "You can't remove your own Super Admin access." };
+      }
+      await sb.from("user_roles").delete().eq("user_id", data.userId).in("role", ["admin", "super_admin"]);
+      const { error } = await sb.from("user_roles").insert({ user_id: data.userId, role: data.role, school_id: null });
+      if (error) return { ok: false, error: error.message };
+    }
+    await sb.from("audit_log").insert({ actor: auth.user.userId, action: "Admin account updated", entity: "staff", entity_id: data.userId });
+    return { ok: true };
+  });
+
+export const deleteAdminServer = createServerFn({ method: "POST" })
+  .validator((d: { userId: string }) => d)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireStrictSuperAdmin();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (data.userId === auth.user.userId) return { ok: false, error: "You can't delete your own account here." };
+    const sb = svcClient();
+    const { data: supers } = await sb.from("user_roles").select("user_id").eq("role", "super_admin");
+    const target = (supers ?? []).some((r: any) => r.user_id === data.userId);
+    if (target && (supers ?? []).length <= 1) return { ok: false, error: "This is the only Super Admin and can't be deleted." };
+    await sb.from("super_admins").delete().eq("user_id", data.userId);
+    await sb.from("user_roles").delete().eq("user_id", data.userId).in("role", ["admin", "super_admin"]);
+    const { error } = await sb.auth.admin.deleteUser(data.userId);
+    if (error) return { ok: false, error: error.message };
+    await sb.from("audit_log").insert({ actor: auth.user.userId, action: "Admin account deleted", entity: "staff", entity_id: data.userId });
+    return { ok: true };
+  });
