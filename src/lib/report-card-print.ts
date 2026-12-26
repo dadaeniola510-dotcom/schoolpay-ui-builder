@@ -1,3 +1,4 @@
+import { printHtml } from "./export-utils";
 import type { ReportCardData } from "./report-card.server";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -59,19 +60,5 @@ export function reportCardHtml(c: ReportCardData): string {
 
 /** Opens the browser's print sheet for the card. Choose "Save as PDF" to download it. */
 export function printReportCard(c: ReportCardData): void {
-  const iframe = document.createElement("iframe");
-  iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
-  document.body.appendChild(iframe);
-  const doc = iframe.contentDocument;
-  if (!doc) return;
-  doc.open();
-  doc.write(reportCardHtml(c));
-  doc.close();
-  const go = () => {
-    iframe.contentWindow?.focus();
-    iframe.contentWindow?.print();
-    setTimeout(() => iframe.remove(), 60_000);
-  };
-  if (doc.readyState === "complete") setTimeout(go, 200);
-  else iframe.onload = () => setTimeout(go, 200);
+  printHtml(reportCardHtml(c));
 }

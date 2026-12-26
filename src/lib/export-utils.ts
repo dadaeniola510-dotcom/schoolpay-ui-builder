@@ -35,6 +35,27 @@ export function printTable(opts: { title: string; subtitle?: string; headers: st
   </style></head><body><h1>${esc(opts.title)}</h1><p>${esc(opts.subtitle ?? "")}</p>
   <table><thead><tr>${opts.headers.map((h, i) => `<th class="${right.has(i) ? "r" : ""}">${esc(h)}</th>`).join("")}</tr></thead>
   <tbody>${opts.rows.map((r) => `<tr>${r.map((c, i) => `<td class="${right.has(i) ? "r" : ""}">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></body></html>`;
+  printHtml(html);
+}
+
+/**
+ * Prints an HTML document. A new tab is the most reliable route on phones
+ * (Chrome on Android ignores print() inside hidden frames); falls back to a frame.
+ */
+export function printHtml(html: string): void {
+  const w = window.open("", "_blank");
+  if (w) {
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    const go = () => {
+      w.focus();
+      w.print();
+    };
+    if (w.document.readyState === "complete") setTimeout(go, 300);
+    else w.onload = () => setTimeout(go, 300);
+    return;
+  }
   const frame = document.createElement("iframe");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
   document.body.appendChild(frame);
@@ -46,6 +67,6 @@ export function printTable(opts: { title: string; subtitle?: string; headers: st
   setTimeout(() => {
     frame.contentWindow?.focus();
     frame.contentWindow?.print();
-    setTimeout(() => frame.remove(), 1500);
-  }, 250);
+    setTimeout(() => frame.remove(), 60_000);
+  }, 300);
 }

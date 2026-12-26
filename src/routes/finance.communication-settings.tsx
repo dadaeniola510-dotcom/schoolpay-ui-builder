@@ -1,12 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { CommunicationSettings } from "@/components/communication/CommunicationSettings";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
+// Finance staff no longer manage communication channels (owner and principal do).
 export const Route = createFileRoute("/finance/communication-settings")({
-  head: () => ({
-    meta: [
-      { title: "Communication Settings · Finance — SchoolPay Lite" },
-      { name: "description", content: "Configure SMS, Email and WhatsApp reminder channels." },
-    ],
-  }),
-  component: () => <CommunicationSettings />,
+  beforeLoad: () => {
+    throw redirect({ to: "/finance" });
+  },
 });

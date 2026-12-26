@@ -100,7 +100,7 @@ function FinanceReports() {
   const collected = rows.reduce((s, r) => s + r.paid, 0);
   const outstandingTotal = rows.reduce((s, r) => s + r.owed, 0);
   const fullyPaid = rows.filter((r) => r.status === "Paid").length;
-  const owing = rows.filter((r) => r.status === "Owing").length;
+  const owing = rows.filter((r) => r.owed > 0).length;
 
   const chartData = classList.map((c) => ({
     className: c.name.replace("Primary ", "P").replace("JSS", "J").replace("SS", "S"),
@@ -124,7 +124,7 @@ function FinanceReports() {
         <StatCard label="Collected this term" value={<Money value={collected} />} tone="emerald" />
         <StatCard label="Outstanding" value={<Money value={outstandingTotal} />} tone="gold" />
         <StatCard label="Pupils fully paid" value={fullyPaid} tone="navy" />
-        <StatCard label="Pupils owing" value={owing} tone="navy" />
+        <StatCard label="Pupils still owing" value={owing} tone="navy" hint="Including part-paid" />
       </div>
 
       <div className="mt-6">

@@ -168,7 +168,7 @@ function FinanceCredits() {
             const name = pupilName(p);
             return (
               <SectionCard key={credit.id}>
-                <div className="p-5">
+                <div>
                   <div className="flex items-start gap-4">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-navy/10 text-sm font-semibold text-navy">
                       {initials(name)}
