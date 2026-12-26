@@ -11,6 +11,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useAsync, useSchoolSubscription } from "@/lib/supabase-data";
 import { AI_PREMIUM_YEARLY, FOUNDING_LICENCE_PRICE, INCLUDED_SUPPORT_MONTHS, LICENCE_PRICE, formatNaira } from "@/lib/pricing";
 import { getAiSettingsServer } from "@/lib/ai-settings.server";
+import { getTransferOptionServer, reportTransferServer } from "@/lib/platform-payments.server";
 import { getBillingSummary } from "@/lib/licence-billing.server";
 import {
   initializeAiPremiumPayment,
@@ -59,6 +60,22 @@ export function SubscriptionPaymentPage({ readOnly = false }: { readOnly?: boole
     });
     if (!r.ok) { setAiBusy(false); toast.error(r.error); return; }
     window.location.href = r.authorizationUrl;
+  }
+  const [transfer, setTransfer] = useState<Awaited<ReturnType<typeof getTransferOptionServer>> | null>(null);
+  const [trfBusy, setTrfBusy] = useState(false);
+  const [trfRef, setTrfRef] = useState<string | null>(null);
+  useEffect(() => {
+    if (readOnly) return;
+    void getTransferOptionServer().then(setTransfer).catch(() => setTransfer(null));
+  }, [readOnly]);
+  async function reportTransfer() {
+    if (!schoolId) return;
+    setTrfBusy(true);
+    const r = await reportTransferServer({ data: { schoolId } });
+    setTrfBusy(false);
+    if (!r.ok) return toast.error(r.error);
+    setTrfRef(r.reference);
+    toast.success("Thank you. We will confirm your transfer shortly.");
   }
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState<"success" | "failed" | null>(null);
@@ -239,6 +256,32 @@ export function SubscriptionPaymentPage({ readOnly = false }: { readOnly?: boole
           </>
         )}
       </div>
+
+      {/* 2b. Bank transfer (only when the platform has switched it on) */}
+      {transfer && transfer.enabled && !readOnly ? (
+        <div className="rounded-2xl border border-hairline bg-card p-5 shadow-sm sm:p-6">
+          <p className="text-sm font-semibold">Prefer to pay by bank transfer?</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Transfer the exact amount above, then tell us. We confirm it and activate your school.
+          </p>
+          <dl className="mt-4 grid gap-3 rounded-xl bg-secondary/40 p-4 text-sm sm:grid-cols-3">
+            <div><dt className="text-xs text-muted-foreground">Bank</dt><dd className="font-medium">{transfer.bankName}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Account number</dt><dd className="numeric font-medium">{transfer.accountNumber}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Account name</dt><dd className="font-medium">{transfer.accountName}</dd></div>
+          </dl>
+          {transfer.instructions ? <p className="mt-3 text-xs text-muted-foreground">{transfer.instructions}</p> : null}
+          {trfRef ? (
+            <p className="mt-4 rounded-xl bg-emerald-soft/40 px-4 py-3 text-sm text-emerald">
+              Reported. Use <span className="numeric font-semibold">{trfRef}</span> as your transfer narration. We'll activate your school once the money is confirmed.
+            </p>
+          ) : (
+            <Button variant="outline" className="mt-4 w-full sm:w-auto" onClick={reportTransfer} disabled={trfBusy}>
+              {trfBusy ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : null}
+              I have paid by transfer
+            </Button>
+          )}
+        </div>
+      ) : null}
 
       {/* 3. Premium AI */}
       <div className="rounded-2xl border border-hairline bg-card p-5 shadow-sm sm:p-6">
