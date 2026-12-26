@@ -7,7 +7,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
+import { randomBytes } from "node:crypto";
 import { requireSuperAdmin } from "./auth-guard.server";
+import { passwordEmail, sendSimpleEmail } from "./simple-email.server";
+import { canonicalUrl } from "./url";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -20,12 +23,11 @@ function svcClient() {
 export type CreateAdminInput = {
   name: string;
   email: string;
-  password: string;
   role: "admin" | "super_admin";
 };
 
 export type CreateAdminResult =
-  | { ok: true; userId: string }
+  | { ok: true; userId: string; emailSent: boolean }
   | { ok: false; error: string };
 
 export const createAdminServer = createServerFn({ method: "POST" })
@@ -40,7 +42,8 @@ export const createAdminServer = createServerFn({ method: "POST" })
     // 1. Create auth user (auto-confirmed, no email sent)
     const { data: userData, error: createError } = await sb.auth.admin.createUser({
       email: data.email,
-      password: data.password,
+      // Nobody knows this password: the new admin chooses their own from the emailed link.
+      password: randomBytes(24).toString("base64url"),
       email_confirm: true,
       user_metadata: { full_name: data.name, role: data.role },
     });
@@ -94,7 +97,25 @@ export const createAdminServer = createServerFn({ method: "POST" })
       { onConflict: "id" },
     );
 
-    return { ok: true, userId: user.id };
+    let emailSent = false;
+    const { data: link } = await sb.auth.admin.generateLink({
+      type: "recovery",
+      email: data.email,
+      options: { redirectTo: canonicalUrl("/reset-password") },
+    });
+    const actionLink = (link as any)?.properties?.action_link as string | undefined;
+    if (actionLink) {
+      const mail = passwordEmail({
+        name: data.name.split(" ")[0] ?? "there",
+        schoolName: "SchoolPay Lite",
+        link: actionLink,
+        kind: "welcome",
+        inviter: "The SchoolPay Lite team",
+      });
+      emailSent = (await sendSimpleEmail({ to: data.email, ...mail })).ok;
+    }
+
+    return { ok: true, userId: user.id, emailSent };
   });
 
 async function requireStrictSuperAdmin() {

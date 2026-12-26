@@ -900,7 +900,6 @@ export function ManageStaff() {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [role, setRole] = useState<"admin" | "super_admin">("admin");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -909,20 +908,20 @@ export function ManageStaff() {
     setError(null);
     if (!name.trim()) { setError("Enter the admin's full name."); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError("Enter a valid email."); return; }
-    if (password.length < 8) { setError("Password must be at least 8 characters."); return; }
 
     setBusy(true);
     try {
       const { createAdminServer } = await import("@/lib/admin.server");
       const result = await createAdminServer({
-        data: { name: name.trim(), email: email.trim(), password, role },
+        data: { name: name.trim(), email: email.trim(), role },
       });
       if (!result.ok) {
         setError(result.error);
         return;
       }
-      toast.success("Admin account created", { description: `${name} (${role})` });
-      setName(""); setEmail(""); setPassword(""); setRole("admin");
+      if (result.emailSent) toast.success("Invitation sent", { description: `${name} will get an email to choose their own password.` });
+      else toast.warning("Account created, but the email didn't go out", { description: "Ask them to use “Forgot password” on the login page." });
+      setName(""); setEmail(""); setRole("admin");
       setCreateOpen(false);
       reload();
     } catch (err: any) {
@@ -940,14 +939,14 @@ export function ManageStaff() {
           <Dialog open={createOpen} onOpenChange={(v) => { setCreateOpen(v); if (!v) setError(null); }}>
             <DialogTrigger asChild>
               <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90">
-                <Plus className="mr-2 h-4 w-4" /> Create Admin
+                <Plus className="mr-2 h-4 w-4" /> Invite Admin
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Create Platform Admin</DialogTitle>
                 <DialogDescription>
-                  Create a new admin account. They can sign in via the staff login page.
+                  Invite a new admin. They get an email to set their own password, then sign in on the staff login page.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-2">
@@ -959,10 +958,7 @@ export function ManageStaff() {
                   <Label htmlFor="admin-email">Email</Label>
                   <Input id="admin-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@schoolpay.ng" />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="admin-password">Password</Label>
-                  <Input id="admin-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Minimum 8 characters" />
-                </div>
+                <p className="text-xs text-muted-foreground">We email them a secure link so they choose their own password. You never see or set it.</p>
                 <div className="space-y-1.5">
                   <Label>Role</Label>
                   <RadioGroup value={role} onValueChange={(v) => setRole(v as "admin" | "super_admin")}>
@@ -981,7 +977,7 @@ export function ManageStaff() {
               <DialogFooter>
                 <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={busy}>Cancel</Button>
                 <Button onClick={handleCreate} disabled={busy} className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90">
-                  {busy ? "Creating…" : "Create admin"}
+                  {busy ? "Sending…" : "Send invitation"}
                 </Button>
               </DialogFooter>
             </DialogContent>

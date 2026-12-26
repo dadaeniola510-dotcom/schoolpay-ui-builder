@@ -73,22 +73,24 @@ function OwnerStaff() {
   const [showForm, setShowForm] = useState(false);
   const [finName, setFinName] = useState("");
   const [finEmail, setFinEmail] = useState("");
-  const [finPassword, setFinPassword] = useState("");
   const [creating, setCreating] = useState(false);
 
   async function createFinanceStaff() {
     if (!schoolId) return;
     if (!finName.trim()) { toast.error("Enter the staff member's full name."); return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(finEmail.trim())) { toast.error("Enter a valid email."); return; }
-    if (finPassword.length < 8) { toast.error("Password must be at least 8 characters."); return; }
     setCreating(true);
     const r = await createFinanceStaffServer({
-      data: { fullName: finName.trim(), email: finEmail.trim(), password: finPassword, schoolId },
+      data: { fullName: finName.trim(), email: finEmail.trim(), schoolId },
     });
     setCreating(false);
     if (!r.ok) { toast.error(r.error); return; }
-    toast.success("Finance staff account created", { description: `${finName.trim()} can now sign in.` });
-    setFinName(""); setFinEmail(""); setFinPassword(""); setShowForm(false);
+    if (r.emailSent) {
+      toast.success("Invitation sent", { description: `${finName.trim()} will get an email to choose their own password.` });
+    } else {
+      toast.warning("Account created, but the email didn't go out", { description: "Ask them to use “Forgot password” on the login page with this email." });
+    }
+    setFinName(""); setFinEmail(""); setShowForm(false);
     reloadStaff();
   }
 
@@ -112,7 +114,7 @@ function OwnerStaff() {
 
       <SectionCard
         title="Finance staff"
-        description="Create a bursary officer account. They can record payments and issue receipts."
+        description="Invite a bursary officer. They can record payments and issue receipts."
         className="mb-6"
       >
         {!showForm ? (
@@ -130,17 +132,16 @@ function OwnerStaff() {
                 <Label htmlFor="fin-email">Email</Label>
                 <Input id="fin-email" type="email" value={finEmail} onChange={(e) => setFinEmail(e.target.value)} placeholder="name@school.edu.ng" />
               </div>
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="fin-password">Temporary password</Label>
-                <Input id="fin-password" type="text" value={finPassword} onChange={(e) => setFinPassword(e.target.value)} placeholder="At least 8 characters — the staff member can change it later" />
-              </div>
+              <p className="text-xs text-muted-foreground sm:col-span-2">
+                We email them a secure link so they choose their own password. You never see or set it.
+              </p>
             </div>
             <div className="flex gap-2">
               <Button onClick={createFinanceStaff} disabled={creating}>
                 {creating ? <Loader2 className="size-4 animate-spin" /> : null}
-                {creating ? "Creating…" : "Create account"}
+                {creating ? "Sending…" : "Send invitation"}
               </Button>
-              <Button variant="outline" onClick={() => { setShowForm(false); setFinName(""); setFinEmail(""); setFinPassword(""); }}>
+              <Button variant="outline" onClick={() => { setShowForm(false); setFinName(""); setFinEmail(""); }}>
                 Cancel
               </Button>
             </div>

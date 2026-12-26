@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { UserRoundPlus, FileBarChart, Settings, ListChecks, ShieldQuestion, MessageSquare, Wallet } from "lucide-react";
+import { UserRoundPlus, FileBarChart, Settings, ListChecks, ShieldQuestion, Wallet } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
 import { RoleGuard } from "@/components/dashboard/RoleGuard";
@@ -17,7 +17,6 @@ const nav: NavItem[] = [
   { label: "Fee Overrides", to: "/finance/fee-overrides", icon: FileBarChart },
   { label: "Payment Reports", to: "/finance/reports", icon: Settings },
   { label: "School Costs", to: "/finance/licence-fees", icon: Wallet },
-  { label: "Communication Settings", to: "/finance/communication-settings", icon: MessageSquare },
   { label: "Account Settings", to: "/finance/settings", icon: Settings },
 ];
 
