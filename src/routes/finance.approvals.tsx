@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { CheckCircle2, XCircle, HelpCircle, Loader2, ExternalLink, Inbox, RotateCcw } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
-import { SectionCard, EmptyState, Pill, Money } from "@/components/dashboard/primitives";
+import { StatCard, SectionCard, EmptyState, Pill, Money } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -76,11 +76,13 @@ function FinanceApprovals() {
   const [classFilter, setClassFilter] = useState("all");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [noteFor, setNoteFor] = useState<string | null>(null);
+  const [noteKind, setNoteKind] = useState<"reject" | "clarify">("reject");
   const [note, setNote] = useState("");
   const [reverseId, setReverseId] = useState<string | null>(null);
   const [reverseReason, setReverseReason] = useState("");
 
   const { data: declarations, loading, reload } = useSchoolDeclarations(schoolId, tab);
+  const { data: pendingAll, reload: reloadPending } = useSchoolDeclarations(schoolId, "pending");
   const { data: pupils } = useSchoolPupils(schoolId);
   const { data: classes } = useClasses(schoolId);
   const { data: invoices, reload: reloadInvoices } = useInvoices(schoolId);
@@ -151,6 +153,7 @@ function FinanceApprovals() {
       }`,
     );
     reload();
+    reloadPending();
     reloadInvoices();
   }
 
@@ -166,6 +169,7 @@ function FinanceApprovals() {
     else {
       toast.success("Payment rejected.");
       reload();
+      reloadPending();
     }
   }
 
@@ -179,8 +183,9 @@ function FinanceApprovals() {
     setNote("");
     if (!res.ok) toast.error(res.error);
     else {
-      toast.success("Clarification requested.");
+      toast.success("Clarification requested. The parent has been asked for more details.");
       reload();
+      reloadPending();
     }
   }
 
@@ -218,178 +223,182 @@ function FinanceApprovals() {
     reloadInvoices();
   }
 
+  const pendingCount = (pendingAll ?? []).length;
+  const pendingTotal = (pendingAll ?? []).reduce((t, d) => t + koboToNaira(d.amount_kobo), 0);
+  const initials = (n: string) => n.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Payment approvals" description="Review payments parents submitted for approval." />
+      <PageHeader
+        title="Payment approvals"
+        description="Parents who paid by cash or bank transfer declare it here. Check it against your records, then approve."
+      />
 
-      <div className="flex flex-wrap gap-2">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <StatCard label="Waiting for review" value={pendingCount} tone="gold" hint={pendingCount === 1 ? "payment to check" : "payments to check"} />
+        <StatCard label="Value waiting" value={<Money value={pendingTotal} />} tone="navy" hint="Not counted as collected until approved" />
+      </div>
+
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {TABS.map((t) => (
           <button
             key={t}
-            onClick={() => setTab(t)}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-              tab === t ? "bg-navy text-parchment" : "bg-white text-navy border border-slate/20 hover:bg-slate/5"
+            onClick={() => { setTab(t); setNoteFor(null); setReverseId(null); }}
+            className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+              tab === t ? "bg-navy text-parchment shadow-sm" : "border border-hairline bg-card text-foreground hover:bg-secondary"
             }`}
           >
             {TAB_LABELS[t]}
+            {t === "pending" && pendingCount > 0 ? (
+              <span className={`ml-2 rounded-full px-1.5 py-0.5 text-[11px] ${tab === t ? "bg-parchment/20" : "bg-gold-soft text-gold"}`}>{pendingCount}</span>
+            ) : null}
           </button>
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row">
         <Input
-          placeholder="Search parent or reference…"
+          placeholder="Search pupil or reference"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="max-w-xs border-slate/30 bg-white"
+          className="bg-card sm:max-w-xs"
         />
         <select
           value={classFilter}
           onChange={(e) => setClassFilter(e.target.value)}
-          className="rounded-lg border border-slate/30 bg-white px-3 py-2 text-sm text-navy"
+          className="h-9 rounded-md border border-input bg-card px-3 text-sm sm:w-48"
         >
           <option value="all">All classes</option>
           {(classes ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
+            <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
       </div>
 
       {loading ? (
-        <div className="flex items-center gap-2 py-10 text-sm text-slate">
+        <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading…
         </div>
       ) : list.length === 0 ? (
         <EmptyState
           icon={Inbox}
           title={`No ${TAB_LABELS[tab].toLowerCase()} payments`}
-          description="Parent-submitted payments will appear here."
+          description={tab === "pending" ? "You're all caught up. New declarations from parents will show here." : "Nothing here yet."}
         />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {list.map((d) => {
             const p = pupilById.get(d.pupil_id);
             const inv = invoiceByPupil.get(d.pupil_id);
             const balance = inv ? outstanding(inv.total, inv.paid) : 0;
+            const amount = koboToNaira(d.amount_kobo);
             const isBusy = busyId === d.id;
+            const parent = parentMap?.get(d.declared_by) ?? "—";
+            const name = pupilName(p);
             return (
               <SectionCard key={d.id}>
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-medium text-navy">{pupilName(p)}</p>
-                      <Pill tone="slate">{classNameById.get(p?.class_id ?? "") ?? "—"}</Pill>
-                      <StatusPill status={d.status} />
+                <div className="p-5">
+                  <div className="flex items-start gap-4">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-navy/10 text-sm font-semibold text-navy">
+                      {initials(name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-base font-semibold text-foreground">{name}</p>
+                        <StatusPill status={d.status} />
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{classNameById.get(p?.class_id ?? "") ?? "No class"} · Paid by {parent}</p>
                     </div>
-                    <p className="font-mono text-xs text-slate">
-                      {formatDate(d.payment_date)} · {methodLabel(d.method)} · Ref {d.reference ?? "—"}
-                    </p>
-                    <p className="text-xs text-slate">
-                      Parent: {parentMap?.get(d.declared_by) ?? "—"}
-                    </p>
-                    {d.note && <p className="text-xs text-slate">Note: {d.note}</p>}
-                    {d.review_note && <p className="text-xs text-slate">Finance: {d.review_note}</p>}
-                    {d.proof_url && (
-                      <a href={d.proof_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-navy underline">
-                        Proof <ExternalLink className="h-3 w-3" />
-                      </a>
-                    )}
+                    <div className="text-right">
+                      <Money value={amount} className="text-xl font-semibold text-foreground" />
+                      <p className="mt-0.5 text-xs text-muted-foreground">declared</p>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <Money value={koboToNaira(d.amount_kobo)} className="text-lg font-mono text-navy" />
-                    <p className="text-xs text-slate">Outstanding: ₦{balance.toLocaleString()}</p>
-                  </div>
+
+                  <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-secondary/50 p-4 text-sm sm:grid-cols-4">
+                    <div><dt className="text-xs text-muted-foreground">Payment date</dt><dd className="mt-0.5 font-medium">{formatDate(d.payment_date)}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">Method</dt><dd className="mt-0.5 font-medium">{methodLabel(d.method)}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">Reference</dt><dd className="numeric mt-0.5 break-all font-medium">{d.reference ?? "None given"}</dd></div>
+                    <div><dt className="text-xs text-muted-foreground">Pupil still owes</dt><dd className="mt-0.5 font-medium">₦{balance.toLocaleString("en-NG")}</dd></div>
+                  </dl>
+
+                  {(d.note || d.review_note || d.proof_url) && (
+                    <div className="mt-3 space-y-1.5 text-sm">
+                      {d.note ? <p className="text-muted-foreground"><span className="font-medium text-foreground">Parent's note:</span> {d.note}</p> : null}
+                      {d.review_note ? <p className="text-muted-foreground"><span className="font-medium text-foreground">Finance note:</span> {d.review_note}</p> : null}
+                      {d.proof_url ? (
+                        <a href={d.proof_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-hairline px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary">
+                          View proof of payment <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : null}
+                    </div>
+                  )}
+
+                  {(tab === "pending" || tab === "needs_clarification") && (
+                    <div className="mt-4 space-y-3 border-t border-hairline pt-4">
+                      {noteFor === d.id && (
+                        <div className="space-y-1.5 rounded-xl border border-hairline bg-card p-3">
+                          <Label className="text-foreground">
+                            {noteKind === "reject" ? "Why are you rejecting this?" : "What do you need from the parent?"}
+                          </Label>
+                          <Textarea
+                            value={note}
+                            onChange={(e) => setNote(e.target.value)}
+                            rows={2}
+                            placeholder={noteKind === "reject" ? "e.g. We could not find this transfer on the bank statement" : "e.g. Please upload the bank receipt or confirm the date"}
+                          />
+                          <div className="flex gap-2 pt-1">
+                            <Button
+                              size="sm"
+                              variant={noteKind === "reject" ? "destructive" : "default"}
+                              disabled={isBusy || (noteKind === "clarify" && !note.trim())}
+                              onClick={() => (noteKind === "reject" ? reject(d) : clarify(d))}
+                            >
+                              {isBusy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                              {noteKind === "reject" ? "Reject payment" : "Send request"}
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => setNoteFor(null)}>Cancel</Button>
+                          </div>
+                        </div>
+                      )}
+                      {noteFor !== d.id && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" className="bg-emerald text-white hover:bg-emerald/90" disabled={isBusy} onClick={() => approve(d)}>
+                            {isBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
+                            Approve ₦{amount.toLocaleString("en-NG")}
+                          </Button>
+                          <Button size="sm" variant="outline" disabled={isBusy} onClick={() => { setNoteKind("clarify"); setNoteFor(d.id); setNote(""); }}>
+                            <HelpCircle className="mr-1.5 h-4 w-4" /> Ask for details
+                          </Button>
+                          <Button size="sm" variant="outline" className="text-destructive" disabled={isBusy} onClick={() => { setNoteKind("reject"); setNoteFor(d.id); setNote(""); }}>
+                            <XCircle className="mr-1.5 h-4 w-4" /> Reject
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {tab === "approved" && d.approved_payment_id && (
+                    <div className="mt-4 space-y-3 border-t border-hairline pt-4">
+                      {reverseId === d.id && (
+                        <div className="space-y-1.5 rounded-xl border border-hairline bg-card p-3">
+                          <Label className="text-foreground">Reason for reversal</Label>
+                          <Textarea value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} rows={2} placeholder="Why is this payment being reversed?" />
+                          <p className="text-xs text-muted-foreground">
+                            The original payment is kept on record. If its fee credit was already used, the reversal is flagged for review instead.
+                          </p>
+                        </div>
+                      )}
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" className="text-destructive" disabled={isBusy} onClick={() => reverse(d)}>
+                          <RotateCcw className="mr-1.5 h-4 w-4" />
+                          {reverseId === d.id ? "Confirm reversal" : "Reverse payment"}
+                        </Button>
+                        {reverseId === d.id ? <Button size="sm" variant="ghost" onClick={() => setReverseId(null)}>Cancel</Button> : null}
+                      </div>
+                    </div>
+                  )}
                 </div>
-
-                {(tab === "pending" || tab === "needs_clarification") && (
-                  <div className="mt-4 space-y-3 border-t border-slate/12 pt-4">
-                    {noteFor === d.id && (
-                      <div className="space-y-1.5">
-                        <Label className="text-navy">Reason / note (optional)</Label>
-                        <Textarea
-                          value={note}
-                          onChange={(e) => setNote(e.target.value)}
-                          rows={2}
-                          className="border-slate/30 bg-white"
-                          placeholder="e.g. Reference not found on bank statement"
-                        />
-                      </div>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        className="rounded-xl bg-emerald text-white hover:bg-emerald/90"
-                        disabled={isBusy}
-                        onClick={() => approve(d)}
-                      >
-                        {isBusy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1 h-4 w-4" />}
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="rounded-xl border-slate/30 text-navy"
-                        disabled={isBusy}
-                        onClick={() => {
-                          setNoteFor(d.id);
-                          setNote("");
-                          clarify(d);
-                        }}
-                      >
-                        <HelpCircle className="mr-1 h-4 w-4" /> Request clarification
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="rounded-xl border-destructive/40 text-destructive"
-                        disabled={isBusy}
-                        onClick={() => {
-                          if (noteFor !== d.id) {
-                            setNoteFor(d.id);
-                            setNote("");
-                            return;
-                          }
-                          reject(d);
-                        }}
-                      >
-                        <XCircle className="mr-1 h-4 w-4" /> {noteFor === d.id ? "Confirm reject" : "Reject"}
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
-                {tab === "approved" && d.approved_payment_id && (
-                  <div className="mt-4 space-y-3 border-t border-slate/12 pt-4">
-                    {reverseId === d.id && (
-                      <div className="space-y-1.5">
-                        <Label className="text-navy">Reason for reversal</Label>
-                        <Textarea
-                          value={reverseReason}
-                          onChange={(e) => setReverseReason(e.target.value)}
-                          rows={2}
-                          className="border-slate/30 bg-white"
-                          placeholder="Why is this payment being reversed?"
-                        />
-                        <p className="text-xs text-slate">
-                          The original payment is preserved. If its fee credit was already used, the
-                          reversal will be flagged for review instead of applied.
-                        </p>
-                      </div>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="rounded-xl border-destructive/40 text-destructive"
-                      disabled={isBusy}
-                      onClick={() => reverse(d)}
-                    >
-                      <RotateCcw className="mr-1 h-4 w-4" />
-                      {reverseId === d.id ? "Confirm reverse" : "Reverse payment"}
-                    </Button>
-                  </div>
-                )}
               </SectionCard>
             );
           })}

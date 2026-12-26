@@ -11,10 +11,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Wallet, Loader2, Inbox, ArrowRight } from "lucide-react";
+import { Loader2, Inbox, ArrowRight } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
-import { SectionCard, EmptyState, Pill, Money } from "@/components/dashboard/primitives";
+import { StatCard, SectionCard, EmptyState, Money } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -127,131 +127,119 @@ function FinanceCredits() {
     reloadAllocations();
   }
 
+  const totalRemaining = list.reduce((t, c) => t + koboToNaira(c.remaining_amount_kobo), 0);
+  const initials = (n: string) => n.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Fee credits"
-        description="Unused credits from overpayments and reversals. Apply them toward outstanding invoices."
+        description="Money a parent paid beyond what they owed, or money from a reversed payment. Apply it to that pupil's unpaid fees."
       />
 
+      <div className="grid gap-4 sm:grid-cols-2">
+        <StatCard label="Credit available" value={<Money value={totalRemaining} />} tone="emerald" hint="Held for pupils, not yet applied" />
+        <StatCard label="Pupils with credit" value={new Set(list.map((c) => c.pupil_id)).size} tone="navy" hint={`${list.length} credit${list.length === 1 ? "" : "s"} in total`} />
+      </div>
+
       {loading ? (
-        <div className="flex items-center gap-2 py-10 text-sm text-slate">
+        <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading…
         </div>
       ) : list.length === 0 ? (
         <EmptyState
           icon={Inbox}
-          title="No available credits"
-          description="Credits appear here when a payment overpays an invoice or is reversed."
+          title="No credits right now"
+          description="A credit appears here when a payment is more than the pupil owed, or when a payment is reversed."
         />
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {list.map((credit) => {
             const p = pupilById.get(credit.pupil_id);
             const pupilInvoices = invoicesByPupil.get(credit.pupil_id) ?? [];
             const target = pupilInvoices[0];
+            const original = koboToNaira(credit.original_amount_kobo);
             const remainingNaira = koboToNaira(credit.remaining_amount_kobo);
+            const used = Math.max(0, original - remainingNaira);
+            const usedPct = original > 0 ? Math.min(100, Math.round((used / original) * 100)) : 0;
             const invOutstanding = target ? outstanding(koboToNaira(target.total_kobo), koboToNaira(target.paid_kobo)) : 0;
             const defaultAmt = Math.min(remainingNaira, invOutstanding);
             const isOpen = openId === credit.id;
+            const name = pupilName(p);
             return (
               <SectionCard key={credit.id}>
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-medium text-navy">{pupilName(p)}</p>
-                      <Pill tone="gold">
-                        <Wallet className="h-3 w-3" /> Credit
-                      </Pill>
+                <div className="p-5">
+                  <div className="flex items-start gap-4">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-navy/10 text-sm font-semibold text-navy">
+                      {initials(name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-base font-semibold text-foreground">{name}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Credit created {formatDate(credit.created_at)}</p>
                     </div>
-                    <p className="font-mono text-xs text-slate">
-                      Created {formatDate(credit.created_at)} · Original ₦{koboToNaira(credit.original_amount_kobo).toLocaleString()}
-                    </p>
-                    {(allocations ?? []).filter((a) => a.fee_credit_id === credit.id).length > 0 && (
-                      <p className="text-xs text-slate">
-                        Allocated so far: ₦
-                        {koboToNaira(
-                          (allocations ?? [])
-                            .filter((a) => a.fee_credit_id === credit.id)
-                            .reduce((s, a) => s + a.amount_kobo, 0),
-                        ).toLocaleString()}
-                      </p>
-                    )}
+                    <div className="text-right">
+                      <Money value={remainingNaira} className="text-xl font-semibold text-emerald" />
+                      <p className="mt-0.5 text-xs text-muted-foreground">available</p>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-2">
-                    <Money value={remainingNaira} className="text-lg font-mono text-navy" />
-                    <span className="text-xs text-slate">remaining</span>
-                  </div>
-                </div>
 
-                {!isOpen ? (
-                  <div className="mt-4 border-t border-slate/12 pt-4">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="rounded-xl border-slate/30 text-navy"
-                      disabled={pupilInvoices.length === 0}
-                      onClick={() => {
-                        setOpenId(credit.id);
-                        setAmount(defaultAmt > 0 ? String(defaultAmt) : "");
-                      }}
-                    >
-                      <ArrowRight className="mr-1 h-4 w-4" />
-                      {pupilInvoices.length === 0 ? "No outstanding invoice" : "Apply to invoice"}
-                    </Button>
+                  <div className="mt-4">
+                    <div className="h-2 overflow-hidden rounded-full bg-secondary">
+                      <div className="h-full rounded-full bg-emerald" style={{ width: `${100 - usedPct}%` }} />
+                    </div>
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      ₦{original.toLocaleString("en-NG")} originally · ₦{used.toLocaleString("en-NG")} already applied
+                    </p>
                   </div>
-                ) : (
-                  <div className="mt-4 space-y-3 border-t border-slate/12 pt-4">
-                    {target ? (
-                      <div className="space-y-1.5">
-                        <Label className="text-navy">
-                          Apply toward invoice {target.reference ?? target.id.slice(0, 8)}
-                        </Label>
-                        <p className="text-xs text-slate">
-                          Outstanding: ₦{invOutstanding.toLocaleString()} · Status: {target.status ?? "unpaid"}
+
+                  <div className="mt-4 border-t border-hairline pt-4">
+                    {!isOpen ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-sm text-muted-foreground">
+                          {target ? `Owes ₦${invOutstanding.toLocaleString("en-NG")} this term` : "Nothing owed right now, so there is nothing to apply it to."}
                         </p>
-                        <div className="flex flex-wrap items-end gap-2">
+                        <Button
+                          size="sm"
+                          disabled={!target}
+                          onClick={() => {
+                            setOpenId(credit.id);
+                            setAmount(defaultAmt > 0 ? String(defaultAmt) : "");
+                          }}
+                        >
+                          <ArrowRight className="mr-1.5 h-4 w-4" /> Apply to fees
+                        </Button>
+                      </div>
+                    ) : target ? (
+                      <div className="space-y-3 rounded-xl bg-secondary/50 p-4">
+                        <p className="text-sm">
+                          Apply toward <span className="font-medium">{name}'s</span> unpaid fees (₦{invOutstanding.toLocaleString("en-NG")} owed).
+                        </p>
+                        <div className="flex flex-wrap items-end gap-3">
                           <div className="space-y-1">
-                            <Label className="text-xs text-slate">Amount (₦)</Label>
+                            <Label className="text-xs text-muted-foreground">Amount (₦)</Label>
                             <Input
                               type="number"
                               min={1}
                               max={remainingNaira}
                               value={amount}
                               onChange={(e) => setAmount(e.target.value)}
-                              className="w-40 border-slate/30 bg-white"
+                              className="w-40 bg-card"
                               placeholder={String(defaultAmt)}
                             />
                           </div>
-                          <Button
-                            size="sm"
-                            className="rounded-xl bg-emerald text-white hover:bg-emerald/90"
-                            disabled={busy}
-                            onClick={() => apply(credit)}
-                          >
-                            {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                          <Button size="sm" className="bg-emerald text-white hover:bg-emerald/90" disabled={busy} onClick={() => apply(credit)}>
+                            {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
                             Apply credit
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="rounded-xl text-slate"
-                            onClick={() => setOpenId(null)}
-                          >
-                            Cancel
-                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setOpenId(null)}>Cancel</Button>
                         </div>
-                        {amount && Number(amount) > remainingNaira && (
-                          <p className="text-xs text-destructive">
-                            Enter ₦{remainingNaira.toLocaleString()} or less.
-                          </p>
-                        )}
+                        {amount && Number(amount) > remainingNaira ? (
+                          <p className="text-xs text-destructive">The most you can apply is ₦{remainingNaira.toLocaleString("en-NG")}.</p>
+                        ) : null}
                       </div>
-                    ) : (
-                      <p className="text-xs text-slate">This pupil has no outstanding invoice.</p>
-                    )}
+                    ) : null}
                   </div>
-                )}
+                </div>
               </SectionCard>
             );
           })}
