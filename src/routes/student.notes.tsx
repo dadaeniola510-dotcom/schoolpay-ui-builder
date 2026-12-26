@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BookOpen, Download, Search } from "lucide-react";
+import { BookOpen, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { EmptyState, PageHeader } from "@/components/student/StudentShell";
+import { NoteViewer } from "@/components/student/NoteViewer";
 import { useAuth } from "@/lib/auth-context";
 import { useNotes, useSubjects, useSharedLibraryFiles, type NoteRow } from "@/lib/supabase-data";
 
@@ -31,7 +32,7 @@ const NOTE_TABS: ReadonlyArray<readonly [Tab, string]> = [
   ["shared", "Shared Library"],
 ];
 
-function NoteCard({ note, subjectName }: { note: NoteRow; subjectName: string | null }) {
+function NoteCard({ note, subjectName, onRead }: { note: NoteRow; subjectName: string | null; onRead: (title: string, url: string) => void }) {
   return (
     <article className="surface-card flex flex-col p-5">
       {subjectName && (
@@ -50,23 +51,13 @@ function NoteCard({ note, subjectName }: { note: NoteRow; subjectName: string | 
       </p>
       <div className="mt-4 flex gap-2">
         {note.file_url && (
-          <a
-            href={note.file_url}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={() => onRead(note.title, note.file_url!)}
             className="rounded-lg bg-ink-navy px-3.5 py-2 text-sm font-medium text-parchment transition-opacity hover:opacity-90"
           >
             Read notes
-          </a>
-        )}
-        {note.file_url && (
-          <a
-            href={note.file_url}
-            download
-            className="inline-flex items-center gap-1.5 rounded-lg border border-hairline px-3.5 py-2 text-sm text-ink-navy transition-colors hover:bg-parchment"
-          >
-            <Download className="size-3.5" /> Download
-          </a>
+          </button>
         )}
       </div>
     </article>
@@ -82,6 +73,7 @@ function NotesPage() {
   const sharedNotes = (sharedFiles ?? []).filter((file) => file.kind === "note");
 
   const [tab, setTab] = useState<Tab>("school");
+  const [viewing, setViewing] = useState<{ title: string; url: string } | null>(null);
   const [query, setQuery] = useState("");
 
   const subjectMap = useMemo(() => {
@@ -149,7 +141,7 @@ function NotesPage() {
             action={<button onClick={() => setQuery("")} className="rounded-lg bg-ink-navy px-4 py-2 text-sm font-medium text-parchment">Clear search</button>} />
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((n) => <NoteCard key={n.id} note={n} subjectName={subjectMap.get(n.subject_id ?? "") ?? null} />)}
+            {filtered.map((n) => <NoteCard key={n.id} note={n} onRead={(t, u) => setViewing({ title: t, url: u })} subjectName={subjectMap.get(n.subject_id ?? "") ?? null} />)}
           </div>
         )
       ) : sharedLoading ? (
@@ -166,13 +158,13 @@ function NotesPage() {
               <h3 className="mt-3 font-display text-lg leading-snug text-ink-navy">{file.title}</h3>
               <p className="mt-3 font-mono text-xs text-slate">{new Date(file.created_at).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</p>
               <div className="mt-4 flex gap-2">
-                <a href={file.file_url} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-ink-navy px-3.5 py-2 text-sm font-medium text-parchment hover:opacity-90">Read notes</a>
-                <a href={file.file_url} download className="inline-flex items-center gap-1.5 rounded-lg border border-hairline px-3.5 py-2 text-sm text-ink-navy hover:bg-parchment"><Download className="size-3.5" /> Download</a>
+                <button type="button" onClick={() => setViewing({ title: file.title, url: file.file_url })} className="rounded-lg bg-ink-navy px-3.5 py-2 text-sm font-medium text-parchment hover:opacity-90">Read notes</button>
               </div>
             </article>
           ))}
         </div>
       )}
+      {viewing && <NoteViewer title={viewing.title} url={viewing.url} onClose={() => setViewing(null)} />}
     </>
   );
 }

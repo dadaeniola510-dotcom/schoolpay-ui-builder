@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { CalendarDays, List, LayoutGrid, Plus, Loader2 } from "lucide-react";
+import { CalendarDays, List, LayoutGrid, Plus, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, Pill } from "@/components/dashboard/primitives";
@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
 import { useCalendarEvents, type CalendarEventRow } from "@/lib/supabase-data";
 import { createCalendarEvent } from "@/lib/calendar-events.server";
-import { formatDate } from "@/lib/dashboard-utils";
+import { EventAgenda, EVENT_KINDS, styleFor } from "@/components/calendar/EventViews";
 
 export const Route = createFileRoute("/principal/calendar")({
   head: () => ({
@@ -61,13 +61,15 @@ function CalendarPage() {
   const [eventType, setEventType] = useState<EventType>("Event");
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const [offset, setOffset] = useState(0);
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
 
   const list = events ?? [];
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
+  const shown = new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1);
+  const year = shown.getFullYear();
+  const month = shown.getMonth();
 
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const firstWeekday = new Date(year, month, 1).getDay();
@@ -77,15 +79,17 @@ function CalendarPage() {
     list.forEach((ev) => {
       const start = new Date(ev.starts_at);
       const end = ev.ends_at ? new Date(ev.ends_at) : start;
-      if (start.getMonth() !== month && end.getMonth() !== month) return;
-      const from = start.getMonth() === month ? start.getDate() : 1;
-      const to = end.getMonth() === month ? end.getDate() : daysInMonth;
+      const first = new Date(year, month, 1).getTime();
+      const last = new Date(year, month + 1, 0, 23, 59).getTime();
+      if (end.getTime() < first || start.getTime() > last) return;
+      const from = start.getTime() >= first ? start.getDate() : 1;
+      const to = end.getTime() <= last ? end.getDate() : daysInMonth;
       for (let d = from; d <= to; d++) {
         map.set(d, [...(map.get(d) ?? []), ev]);
       }
     });
     return map;
-  }, [list, month, daysInMonth]);
+  }, [list, month, year, daysInMonth]);
 
   const sorted = [...list].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
 
@@ -94,6 +98,7 @@ function CalendarPage() {
     setEventType("Event");
     setStartsAt("");
     setEndsAt("");
+    setStartTime("");
     setDescription("");
   }
 
@@ -106,11 +111,11 @@ function CalendarPage() {
       return;
     }
     if (!startsAt) {
-      toast.error("Please select a start date and time.");
+      toast.error("Please pick the date.");
       return;
     }
-    if (endsAt && new Date(endsAt) < new Date(startsAt)) {
-      toast.error("End date cannot be before the start date.");
+    if (endsAt && endsAt < startsAt) {
+      toast.error("The last day cannot be before the first day.");
       return;
     }
 
@@ -120,8 +125,8 @@ function CalendarPage() {
         data: {
           title: title.trim(),
           type: eventType,
-          startsAt: new Date(startsAt).toISOString(),
-          endsAt: endsAt ? new Date(endsAt).toISOString() : null,
+          startsAt: new Date(`${startsAt}T${startTime || "00:00"}:00`).toISOString(),
+          endsAt: endsAt ? new Date(`${endsAt}T23:59:00`).toISOString() : null,
           description: description.trim() || null,
           schoolId: session?.schoolId ?? "",
           userId: session?.userId ?? "",
@@ -166,111 +171,65 @@ function CalendarPage() {
             </div>
             <Dialog open={dialogOpen} onOpenChange={handleDialogChange}>
               <DialogTrigger asChild>
-                <Button size="sm"><Plus className="mr-1 size-3.5" /> New event</Button>
+                <Button size="sm"><Plus className="mr-1 size-3.5" /> Add event</Button>
               </DialogTrigger>
               <DialogContent>
-                <DialogHeader><DialogTitle>Create event</DialogTitle></DialogHeader>
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  {/* Title */}
+                <DialogHeader><DialogTitle>Add to school calendar</DialogTitle></DialogHeader>
+                <form onSubmit={handleSubmit} className="space-y-5">
                   <div>
-                    <label className="block text-sm font-medium text-foreground" htmlFor="event-title">
-                      Event title
-                    </label>
-                    <Input
-                      id="event-title"
-                      type="text"
-                      value={title}
-                      onChange={(e) => setTitle(e.target.value)}
-                      placeholder="e.g. Mid-term break"
-                      className="mt-1.5"
-                      disabled={saving}
-                    />
+                    <label className="block text-sm font-medium text-foreground" htmlFor="event-title">What is happening?</label>
+                    <Input id="event-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Mid-term break, Maths exam, PTA meeting" className="mt-1.5" disabled={saving} />
                   </div>
 
-                  {/* Type */}
                   <div>
-                    <label className="block text-sm font-medium text-foreground" htmlFor="event-type">
-                      Type
-                    </label>
-                    <Select
-                      value={eventType}
-                      onValueChange={(v) => setEventType(v as EventType)}
-                      disabled={saving}
-                    >
-                      <SelectTrigger id="event-type" className="mt-1.5">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {EVENT_TYPES.map((t) => (
-                          <SelectItem key={t} value={t}>{t}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <p className="text-sm font-medium text-foreground">What kind is it?</p>
+                    <div className="mt-1.5 grid grid-cols-2 gap-2">
+                      {EVENT_KINDS.map((k) => {
+                        const on = eventType === k.value;
+                        const st = styleFor(k.value);
+                        return (
+                          <button
+                            key={k.value}
+                            type="button"
+                            disabled={saving}
+                            onClick={() => setEventType(k.value as EventType)}
+                            className={cn("flex items-center gap-2 rounded-xl border p-2.5 text-left transition", on ? "border-navy bg-navy/5 ring-1 ring-navy" : "border-hairline hover:bg-secondary/50")}
+                          >
+                            <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", st.chip)}><k.icon className="size-4" /></span>
+                            <span className="min-w-0">
+                              <span className="block text-sm font-medium leading-tight">{k.label}</span>
+                              <span className="block truncate text-[11px] text-muted-foreground">{k.hint}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  {/* Start date/time */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-sm font-medium text-foreground" htmlFor="event-start">Date</label>
+                      <Input id="event-start" type="date" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className="mt-1.5" disabled={saving} />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-foreground" htmlFor="event-time">Time <span className="font-normal text-muted-foreground">(if any)</span></label>
+                      <Input id="event-time" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="mt-1.5" disabled={saving} />
+                    </div>
+                  </div>
                   <div>
-                    <label className="block text-sm font-medium text-foreground" htmlFor="event-start">
-                      Start date & time
-                    </label>
-                    <Input
-                      id="event-start"
-                      type="datetime-local"
-                      value={startsAt}
-                      onChange={(e) => setStartsAt(e.target.value)}
-                      className="mt-1.5"
-                      disabled={saving}
-                    />
+                    <label className="block text-sm font-medium text-foreground" htmlFor="event-end">Last day <span className="font-normal text-muted-foreground">(only if it lasts more than one day)</span></label>
+                    <Input id="event-end" type="date" value={endsAt} min={startsAt || undefined} onChange={(e) => setEndsAt(e.target.value)} className="mt-1.5" disabled={saving} />
                   </div>
 
-                  {/* End date/time */}
                   <div>
-                    <label className="block text-sm font-medium text-foreground" htmlFor="event-end">
-                      End date & time <span className="text-muted-foreground">(optional)</span>
-                    </label>
-                    <Input
-                      id="event-end"
-                      type="datetime-local"
-                      value={endsAt}
-                      onChange={(e) => setEndsAt(e.target.value)}
-                      className="mt-1.5"
-                      disabled={saving}
-                    />
+                    <label className="block text-sm font-medium text-foreground" htmlFor="event-desc">Note for teachers and parents <span className="font-normal text-muted-foreground">(optional)</span></label>
+                    <Textarea id="event-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. School resumes on Monday 5 January" className="mt-1.5" rows={3} disabled={saving} />
                   </div>
 
-                  {/* Description */}
-                  <div>
-                    <label className="block text-sm font-medium text-foreground" htmlFor="event-desc">
-                      Description <span className="text-muted-foreground">(optional)</span>
-                    </label>
-                    <Textarea
-                      id="event-desc"
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Additional details about this event"
-                      className="mt-1.5"
-                      rows={3}
-                      disabled={saving}
-                    />
-                  </div>
-
-                  <DialogFooter>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => handleDialogChange(false)}
-                      disabled={saving}
-                    >
-                      Cancel
-                    </Button>
+                  <DialogFooter className="gap-2">
+                    <Button type="button" variant="outline" onClick={() => handleDialogChange(false)} disabled={saving}>Cancel</Button>
                     <Button type="submit" disabled={saving}>
-                      {saving ? (
-                        <>
-                          <Loader2 className="mr-1.5 size-4 animate-spin" /> Creating…
-                        </>
-                      ) : (
-                        "Create event"
-                      )}
+                      {saving ? (<><Loader2 className="mr-1.5 size-4 animate-spin" /> Saving…</>) : "Add to calendar"}
                     </Button>
                   </DialogFooter>
                 </form>
@@ -287,7 +246,16 @@ function CalendarPage() {
           <EmptyState icon={CalendarDays} title="No events scheduled" description="Create a new event to populate the calendar." />
         </SectionCard>
       ) : view === "month" ? (
-        <SectionCard title={monthLabel(year, month)}>
+        <SectionCard
+          title={monthLabel(year, month)}
+          actions={
+            <div className="flex items-center gap-1">
+              <Button variant="outline" size="sm" onClick={() => setOffset((o) => o - 1)} aria-label="Previous month"><ChevronLeft className="size-4" /></Button>
+              <Button variant="outline" size="sm" onClick={() => setOffset(0)}>Today</Button>
+              <Button variant="outline" size="sm" onClick={() => setOffset((o) => o + 1)} aria-label="Next month"><ChevronRight className="size-4" /></Button>
+            </div>
+          }
+        >
           <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (<div key={d} className="py-1">{d}</div>))}
           </div>
@@ -298,22 +266,14 @@ function CalendarPage() {
               const dayEvents = eventsByDay.get(day) ?? [];
               return (
                 <div key={day} className="min-h-[86px] rounded-lg border border-hairline p-1.5">
-                  <div className="numeric text-xs text-muted-foreground">{day}</div>
+                  <div className={cn("numeric text-xs", day === new Date().getDate() && offset === 0 ? "inline-flex size-5 items-center justify-center rounded-full bg-navy text-navy-foreground" : "text-muted-foreground")}>{day}</div>
                   <div className="mt-1 space-y-1">
                     {dayEvents.slice(0, 2).map((ev) => {
                       const type = ev.type ?? "Event";
-                      const tone = typeTone[type] ?? "gold";
                       return (
                         <div
                           key={ev.id}
-                          className={cn(
-                            "block w-full truncate rounded px-1 py-0.5 text-left text-[10px] font-medium",
-                            tone === "emerald" && "bg-emerald-soft text-emerald",
-                            tone === "danger" && "bg-destructive/10 text-destructive",
-                            tone === "navy" && "bg-navy/10 text-navy",
-                            tone === "slate" && "bg-secondary text-muted-foreground",
-                            tone === "gold" && "bg-gold-soft text-gold-foreground",
-                          )}
+                          className={cn("block w-full truncate rounded px-1 py-0.5 text-left text-[10px] font-medium", styleFor(type).chip)}
                           title={ev.title}
                         >
                           {ev.title}
@@ -328,29 +288,7 @@ function CalendarPage() {
           </div>
         </SectionCard>
       ) : (
-        <SectionCard title="All events">
-          <div className="space-y-2.5">
-            {sorted.map((ev) => {
-              const type = ev.type ?? "Event";
-              const evDesc = ev.description;
-              return (
-                <div key={ev.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-hairline px-3.5 py-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium">{ev.title}</span>
-                      <Pill tone={typeTone[type] ?? "gold"}>{type}</Pill>
-                    </div>
-                    {evDesc && <p className="mt-0.5 text-xs text-muted-foreground">{evDesc}</p>}
-                    <div className="numeric mt-1 text-xs text-muted-foreground">
-                      {formatDate(ev.starts_at.slice(0, 10))}
-                      {ev.ends_at ? ` → ${formatDate(ev.ends_at.slice(0, 10))}` : ""}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </SectionCard>
+        <EventAgenda events={list} />
       )}
     </div>
   );

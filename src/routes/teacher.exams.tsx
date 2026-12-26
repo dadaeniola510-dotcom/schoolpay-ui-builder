@@ -23,6 +23,7 @@ import {
   submitExamForApprovalServer,
   reviewExamServer,
   addQuestionServer,
+  addQuestionsBulkServer,
   deleteQuestionServer,
   getExamQuestionsStaffServer,
 } from "@/lib/exam.server";
@@ -30,7 +31,7 @@ import { useSchoolExams, useExamAttempts, type ExamRow, type ExamQuestionWithOpt
 import { useAuth } from "@/lib/auth-context";
 import { parseQuestions } from "@/lib/question-parser";
 import { importQuestionsFromPdfServer, type DraftQuestion } from "@/lib/exam-import.server";
-import { useCampuses, type CampusRow } from "@/lib/supabase-data";
+import { useCampuses, useClasses, type CampusRow, type ClassRow } from "@/lib/supabase-data";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/teacher/exams")({
@@ -52,6 +53,9 @@ export function ExamManagement() {
   const { data: exams, loading, error: listError, reload } = useSchoolExams();
   const canPublish = session?.role !== "teacher";
   const { data: campuses } = useCampuses(session?.schoolId ?? null);
+  const { data: classes } = useClasses(session?.schoolId ?? null);
+  const classList = classes ?? [];
+  const className = (id: string | null) => classList.find((c) => c.id === id)?.name ?? null;
   const [tab, setTab] = useState<string>("all");
   const [showCreate, setShowCreate] = useState(false);
   const [selectedExam, setSelectedExam] = useState<ExamRow | null>(null);
@@ -147,6 +151,11 @@ export function ExamManagement() {
                     <span className="flex items-center gap-1"><Clock className="size-3.5" /> {exam.duration_minutes} min</span>
                     <span className="flex items-center gap-1"><FileQuestion className="size-3.5" /> {exam.total_questions} Q</span>
                     <span className="flex items-center gap-1"><GraduationCap className="size-3.5" /> {exam.total_marks} marks</span>
+                    {className(exam.class_id) ? (
+                      <span className="rounded-md bg-ink-navy/10 px-2 py-0.5 font-medium text-ink-navy">{className(exam.class_id)}</span>
+                    ) : (
+                      <span className="rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-700">No class set</span>
+                    )}
                     {exam.results_published && <span className="text-emerald-600">Results published</span>}
                     {campusList.length > 1 && exam.campus_id && (
                       <span className="text-slate-400">
@@ -215,19 +224,21 @@ export function ExamManagement() {
                   {((exam.status === "draft" && exam.approved_at) || exam.status === "scheduled") && (
                     <button
                       onClick={async () => {
+                        const who = className(exam.class_id) ?? "all assigned pupils";
+                        if (!confirm(`Start "${exam.title}" now for ${who}? Pupils in ${className(exam.class_id) ?? "the assigned list"} will be able to begin immediately.`)) return;
                         const res = await setExamStatusServer({ data: { examId: exam.id, status: "active" } });
-                        if (res.ok) { toast.success("Exam is now available to students"); reload(); }
+                        if (res.ok) { toast.success(`Exam started for ${who}`); reload(); }
                         else toast.error(res.error);
                       }}
                       className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-emerald-700"
                     >
-                      <Play className="mr-1 inline size-3.5" /> Make Available
+                      <Play className="mr-1 inline size-3.5" /> {className(exam.class_id) ? `Start for ${className(exam.class_id)}` : "Start exam"}
                     </button>
                   )}
                   {exam.status === "active" && (
                     <button
                       onClick={async () => {
-                        if (!confirm("Close this exam? Students will no longer be able to start it.")) return;
+                        if (!confirm("Close this exam? Pupils will no longer be able to start it.")) return;
                         const res = await setExamStatusServer({ data: { examId: exam.id, status: "closed" } });
                         if (res.ok) { toast.success("Exam closed"); reload(); }
                         else toast.error(res.error);
@@ -263,13 +274,14 @@ export function ExamManagement() {
           onCreated={() => reload()}
           schoolId={session?.schoolId ?? null}
           campuses={campusList}
+          classes={classList}
           isCampusRestricted={isCampusRestricted}
           userCampusId={session?.campusId ?? null}
         />
       )}
 
       {/* Exam detail modal */}
-      {selectedExam && <ExamDetailModal exam={selectedExam} onClose={() => setSelectedExam(null)} />}
+      {selectedExam && <ExamDetailModal exam={selectedExam} className={className(selectedExam.class_id)} onClose={() => setSelectedExam(null)} />}
     </div>
   );
 }
@@ -283,6 +295,7 @@ function CreateExamModal({
   onCreated,
   schoolId,
   campuses,
+  classes,
   isCampusRestricted,
   userCampusId,
 }: {
@@ -290,6 +303,7 @@ function CreateExamModal({
   onCreated: () => void;
   schoolId: string | null;
   campuses: CampusRow[];
+  classes: ClassRow[];
   isCampusRestricted: boolean;
   userCampusId: string | null;
 }) {
@@ -310,15 +324,19 @@ function CreateExamModal({
     ? userCampusId
     : campuses.find((c) => c.is_main_campus)?.id ?? campuses[0]?.id ?? "";
   const [campusId, setCampusId] = useState<string>(defaultCampusId ?? "");
+  const [classId, setClassId] = useState<string>("");
+  const effectiveCampus = isCampusRestricted ? userCampusId : campusId || null;
+  const classChoices = classes.filter((c) => !c.campus_id || !effectiveCampus || c.campus_id === effectiveCampus);
 
   const handleCreate = async () => {
     if (!title.trim() || !schoolId) return;
+    if (!classId) { toast.error("Choose the class this exam is for."); return; }
     setSaving(true);
     const res = await createExamServer({
       data: {
         schoolId,
         campusId: isCampusRestricted ? userCampusId : campusId || null,
-        classId: null,
+        classId,
         subjectId: null,
         termId: null,
         title: title.trim(),
@@ -369,6 +387,20 @@ function CreateExamModal({
               </select>
             </div>
           )}
+          <div>
+            <label className="text-xs font-medium text-slate-600">Class *</label>
+            <select
+              value={classId}
+              onChange={(e) => setClassId(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brass-gold focus:outline-none"
+            >
+              <option value="">Select the class taking this exam</option>
+              {classChoices.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-400">Only this class will be able to take the exam when you press Start.</p>
+          </div>
           <div>
             <label className="text-xs font-medium text-slate-600">Exam Title *</label>
             <input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brass-gold focus:outline-none" placeholder="e.g. First Term Mathematics Assessment" />
@@ -425,7 +457,7 @@ function CreateExamModal({
 // EXAM DETAIL MODAL (questions + attempts + assign)
 // ============================================================================
 
-function ExamDetailModal({ exam, onClose }: { exam: ExamRow; onClose: () => void }) {
+function ExamDetailModal({ exam, onClose, className }: { exam: ExamRow; onClose: () => void; className?: string | null }) {
   const [view, setView] = useState<"questions" | "results" | "assign">("questions");
   const [questions, setQuestions] = useState<ExamQuestionWithOptions[] | null>(null);
   const [qError, setQError] = useState<string | null>(null);
@@ -546,7 +578,7 @@ function ExamDetailModal({ exam, onClose }: { exam: ExamRow; onClose: () => void
           </div>
         )}
 
-        {view === "assign" && <AssignPanel examId={exam.id} />}
+        {view === "assign" && <AssignPanel examId={exam.id} classId={exam.class_id} className={className ?? null} />}
 
         <div className="mt-6 flex justify-end">
           <button onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-slate-500">Close</button>
@@ -556,27 +588,31 @@ function ExamDetailModal({ exam, onClose }: { exam: ExamRow; onClose: () => void
   );
 }
 
-function AssignPanel({ examId }: { examId: string }) {
+function AssignPanel({ examId, classId, className }: { examId: string; classId: string | null; className: string | null }) {
   const [assigning, setAssigning] = useState(false);
 
-  const handleAssignAll = async () => {
+  const handleAssign = async () => {
     setAssigning(true);
-    const res = await assignExamServer({ data: { examId, classId: null, pupilIds: null } });
+    const res = await assignExamServer({ data: { examId, classId, pupilIds: null } });
     setAssigning(false);
-    if (res.ok) toast.success(`Assigned to ${res.count} students`);
+    if (res.ok) toast.success(`Assigned to ${res.count} pupil${res.count === 1 ? "" : "s"}`);
     else toast.error(res.error);
   };
 
   return (
     <div className="mt-4 space-y-3">
-      <p className="text-sm text-slate-600">Assign this exam to all active students on the exam's campus.</p>
+      <p className="text-sm text-slate-600">
+        {className
+          ? `This exam is for ${className}. Pupils in ${className} are added automatically when you press Start, so you only need this to add late joiners.`
+          : "This exam has no class set. This assigns every active pupil on the exam's campus."}
+      </p>
       <button
-        onClick={handleAssignAll}
+        onClick={handleAssign}
         disabled={assigning}
         className="flex items-center gap-1.5 rounded-xl bg-ink-navy px-4 py-2.5 text-sm font-medium text-white transition hover:bg-ink-navy/90 disabled:opacity-40"
       >
         {assigning ? <Loader2 className="size-4 animate-spin" /> : <Users className="size-4" />}
-        Assign to All Students
+        {className ? `Assign to ${className} now` : "Assign to all pupils"}
       </button>
     </div>
   );
@@ -788,27 +824,53 @@ function PdfImport({ examId, onAdded }: { examId: string; onAdded: () => void })
 
   const needAnswer = drafts?.filter((q) => q.type !== "short_answer" && q.correctIndex < 0).length ?? 0;
 
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+
   const saveAll = async () => {
     if (!drafts || needAnswer > 0) return;
     setSaving(true);
-    let added = 0;
-    for (const q of drafts) {
-      const options =
+    const toSave = drafts;
+    const payload = toSave.map((q) => ({
+      questionText: q.text,
+      questionType: q.type,
+      marks: q.marks,
+      explanation: q.explanation || null,
+      options:
         q.type === "mcq"
           ? q.options.map((t, i) => ({ text: t, isCorrect: i === q.correctIndex }))
           : q.type === "true_false"
             ? [{ text: q.correctIndex === 1 ? "False" : "True", isCorrect: true }]
-            : [];
-      const r = await addQuestionServer({
-        data: { examId, questionText: q.text, questionType: q.type, marks: q.marks, explanation: q.explanation || null, options },
-      });
-      if (r.ok) added++;
-      else { toast.error(r.error); break; }
+            : [],
+    }));
+    const CHUNK = 20;
+    let added = 0;
+    let processed = 0;
+    const failed: DraftQuestion[] = [];
+    setProgress({ done: 0, total: payload.length });
+    try {
+      for (let i = 0; i < payload.length; i += CHUNK) {
+        const slice = payload.slice(i, i + CHUNK);
+        const r = await addQuestionsBulkServer({ data: { examId, questions: slice } });
+        if (!r.ok) {
+          toast.error(r.error);
+          failed.push(...toSave.slice(i));
+          break;
+        }
+        added += r.added;
+        const skippedIdx = new Set(r.skipped.map((x) => x.index));
+        slice.forEach((_, k) => { if (skippedIdx.has(k)) failed.push(toSave[i + k]!); });
+        processed = Math.min(i + CHUNK, payload.length);
+        setProgress({ done: processed, total: payload.length });
+      }
+    } catch {
+      toast.error("Connection problem. The questions already added are saved; add the rest again.");
+      failed.push(...toSave.slice(processed));
     }
     setSaving(false);
+    setProgress(null);
     if (added > 0) { toast.success(`${added} question${added === 1 ? "" : "s"} added`); onAdded(); }
-    if (added === drafts.length) setDrafts(null);
-    else setDrafts(drafts.slice(added));
+    setDrafts(failed.length === 0 ? null : failed);
+    if (failed.length > 0) toast.error(`${failed.length} question${failed.length === 1 ? "" : "s"} could not be added and are still listed below.`);
   };
 
   return (
@@ -888,11 +950,19 @@ function PdfImport({ examId, onAdded }: { examId: string; onAdded: () => void })
               </div>
             </div>
           ))}
+          {saving && progress ? (
+            <div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                <div className="h-full rounded-full bg-emerald-500 transition-all duration-300" style={{ width: `${Math.max(4, Math.round((progress.done / progress.total) * 100))}%` }} />
+              </div>
+              <p className="mt-1 text-xs text-slate-500">Saving {progress.done} of {progress.total} questions. Please keep this page open.</p>
+            </div>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={saveAll} disabled={saving || needAnswer > 0 || drafts.length === 0} className="flex items-center gap-1.5 rounded-xl bg-ink-navy px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50">
-              {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} Add {drafts.length} question{drafts.length === 1 ? "" : "s"}
+              {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />} {saving && progress ? `Adding ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…` : `Add ${drafts.length} question${drafts.length === 1 ? "" : "s"}`}
             </button>
-            <button type="button" onClick={() => setDrafts(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-600">Cancel</button>
+            <button type="button" disabled={saving} onClick={() => setDrafts(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-600">Cancel</button>
           </div>
         </div>
       ) : null}

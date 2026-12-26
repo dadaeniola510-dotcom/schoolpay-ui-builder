@@ -81,3 +81,25 @@ export const uploadTeacherNoteServer = createServerFn({ method: "POST" })
     }
     return { ok: true as const, fileUrl, title };
   });
+
+/** Uploads one homework attachment (photo of the question or a PDF) and returns its public URL. */
+export const uploadHomeworkFileServer = createServerFn({ method: "POST" })
+  .validator((input: { schoolId: string; fileName: string; mimeType: string; fileBase64: string }) => input)
+  .handler(async ({ data }) => {
+    const auth = await requireTeacher(data.schoolId);
+    if (!auth.ok) return { ok: false as const, error: auth.error };
+    if (!["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(data.mimeType)) {
+      return { ok: false as const, error: "Attach a photo (JPG, PNG) or a PDF." };
+    }
+    const buffer = Buffer.from(data.fileBase64 ?? "", "base64");
+    if (!buffer.length) return { ok: false as const, error: "The selected file is empty." };
+    if (buffer.length > 5 * 1024 * 1024) {
+      return { ok: false as const, error: "Each file must be 5 MB or smaller." };
+    }
+    const sb = svcClient();
+    const safeName = data.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
+    const path = `${auth.user.schoolId}/${Date.now()}_${auth.user.userId}_${safeName}`;
+    const { error } = await sb.storage.from("homework-files").upload(path, buffer, { contentType: data.mimeType, upsert: false });
+    if (error) return { ok: false as const, error: `Upload failed: ${error.message}` };
+    return { ok: true as const, url: sb.storage.from("homework-files").getPublicUrl(path).data.publicUrl };
+  });

@@ -5,6 +5,7 @@
  * logged-in parent's linked pupils and maps them to the `Child` shape
  * that the existing parent pages already consume.
  */
+import { sourceLabel } from "@/components/homework/HomeworkDetails";
 import { holidayDates, schoolDays, ymd } from "@/lib/school-days";
 import { getSupabase } from "./supabase";
 import { useAsync } from "./supabase-data";
@@ -345,6 +346,8 @@ export function useParentChildren(
               title: h.title,
               due: h.due_on ? fmtDate(h.due_on) : "No due date",
               status: overdue ? "Overdue" : "Pending",
+              detail: [h.given_in_class ? "Given in class" : "", sourceLabel(h) ?? ""].filter(Boolean).join(" · "),
+              questions: h.questions ?? "",
             } as Child["assignments"][number];
           }),
         sd?.currentTerm ?? null,

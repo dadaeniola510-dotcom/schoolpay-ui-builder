@@ -32,8 +32,8 @@ const nav: NavEntry[] = [
   { to: "/student/notes", label: "Notes", icon: BookOpen },
   { to: "/student/exams", label: "Exams", icon: ClipboardList },
   { to: "/student/ai-assistant", label: "AI Study Assistant", icon: Bot },
-  { to: "/student/past-questions", label: "Past Questions", icon: FileQuestion, soon: true },
-  { to: "/student/calculator", label: "Calculator", icon: Calculator, soon: true },
+  { to: "/student/past-questions", label: "Past Questions", icon: FileQuestion },
+  { to: "/student/calculator", label: "Calculator", icon: Calculator },
   { to: "/student/settings", label: "Settings", icon: Settings },
 ];
 

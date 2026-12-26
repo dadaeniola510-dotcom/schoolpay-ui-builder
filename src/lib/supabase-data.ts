@@ -640,6 +640,11 @@ export type HomeworkRow = {
   created_by: string | null;
   created_at: string;
   published: boolean;
+  source_type?: string | null;
+  source_ref?: string | null;
+  questions?: string | null;
+  given_in_class?: boolean | null;
+  attachment_urls?: string[] | null;
 };
 
 export type NoteRow = {

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState, Mono, PageHeader, Panel } from "@/components/teacher/Shell";
@@ -18,6 +19,8 @@ import { useAuth } from "@/lib/auth-context";
 import { useClasses, useHomework, useSubjects, useTeacherFlags } from "@/lib/supabase-data";
 import { getSupabase } from "@/lib/supabase";
 import { formatDate } from "@/lib/dashboard-utils";
+import { uploadHomeworkFileServer } from "@/lib/teacher-notes.server";
+import { HomeworkDetails, SOURCE_OPTIONS } from "@/components/homework/HomeworkDetails";
 
 export const Route = createFileRoute("/teacher/homework")({
   head: () => ({
@@ -41,7 +44,7 @@ function HomeworkPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
   const { data: classes } = useClasses(schoolId);
-  const { data: homework, loading } = useHomework(schoolId);
+  const { data: homework, loading, reload: reloadHomework } = useHomework(schoolId);
   const { data: allSubjects } = useSubjects(schoolId);
   const flags = useTeacherFlags(schoolId, session?.userId ?? null);
 
@@ -56,6 +59,39 @@ function HomeworkPage() {
   const [dueDate, setDueDate] = useState("");
   const [classId, setClassId] = useState("");
   const [publishNow, setPublishNow] = useState(true);
+  const [givenInClass, setGivenInClass] = useState(false);
+  const [sourceType, setSourceType] = useState<string>("");
+  const [sourceRef, setSourceRef] = useState("");
+  const [questions, setQuestions] = useState("");
+  const [files, setFiles] = useState<{ name: string; url: string }[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const sourceOpt = SOURCE_OPTIONS.find((o) => o.value === sourceType);
+
+  async function addFiles(list: FileList | null) {
+    if (!list || !schoolId) return;
+    const picked = Array.from(list);
+    if (files.length + picked.length > 4) {
+      toast.error("You can attach up to 4 files.");
+      return;
+    }
+    setUploading(true);
+    for (const f of picked) {
+      if (f.size > 5 * 1024 * 1024) {
+        toast.error(`${f.name} is over 5 MB.`);
+        continue;
+      }
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      const res = await uploadHomeworkFileServer({ data: { schoolId, fileName: f.name, mimeType: f.type, fileBase64: btoa(bin) } });
+      if (res.ok) setFiles((cur) => [...cur, { name: f.name, url: res.url }]);
+      else toast.error(res.error);
+    }
+    setUploading(false);
+    if (fileInput.current) fileInput.current.value = "";
+  }
 
   // Scope to assigned class only (or all classes if no class assigned but has subjects)
   const allClasses = classes ?? [];
@@ -93,7 +129,11 @@ function HomeworkPage() {
   async function publish() {
     const cls = classList.find((c) => c.id === classId);
     if (!title.trim() || !dueDate || !cls) {
-      toast.error("Add a title and a due date before publishing.");
+      toast.error("Add a title, choose the class and set a due date.");
+      return;
+    }
+    if (!questions.trim() && files.length === 0 && !sourceRef.trim() && !description.trim()) {
+      toast.error("Tell pupils what the work is: type the questions, say where to find them, or attach a photo.");
       return;
     }
     if (assignedSubjects.length > 0 && !subjectId) {
@@ -105,6 +145,7 @@ function HomeworkPage() {
       toast.error("Database not configured.");
       return;
     }
+    setSaving(true);
     const { error } = await sb.from("homework").insert({
       school_id: schoolId,
       class_id: classId,
@@ -114,11 +155,23 @@ function HomeworkPage() {
       due_on: dueDate,
       created_by: session.userId,
       published: publishNow,
+      source_type: sourceType || null,
+      source_ref: sourceRef.trim() || null,
+      questions: questions.trim() || null,
+      given_in_class: givenInClass,
+      attachment_urls: files.map((f) => f.url),
     });
+    setSaving(false);
     if (error) {
       toast.error(error.message);
       return;
     }
+    setQuestions("");
+    setSourceType("");
+    setSourceRef("");
+    setGivenInClass(false);
+    setFiles([]);
+    reloadHomework();
     setTitle("");
     setDescription("");
     setDueDate("");
@@ -142,101 +195,122 @@ function HomeworkPage() {
       />
 
       <Panel title="New assignment" className="mt-6">
-        <div className="grid gap-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-6">
+          {/* 1. Basics */}
+          <section className="grid gap-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-muted">1 · The basics</h3>
             <div>
-              <Label htmlFor="hw-title" className="text-xs text-slate-muted">
-                Title
-              </Label>
-              <Input
-                id="hw-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Long division practice"
-                className="mt-2 bg-parchment/60"
-              />
+              <Label htmlFor="hw-title" className="text-xs text-slate-muted">Title</Label>
+              <Input id="hw-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Quadratic equations, Exercise 3B" className="mt-2 bg-parchment/60" />
             </div>
-            <div>
-              <Label className="text-xs text-slate-muted">Class</Label>
-              <Select value={classId} onValueChange={setClassId}>
-                <SelectTrigger className="mt-2 bg-parchment/60">
-                  <SelectValue placeholder="Select class…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {classList.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label className="text-xs text-slate-muted">Class</Label>
+                <Select value={classId} onValueChange={setClassId}>
+                  <SelectTrigger className="mt-2 bg-parchment/60"><SelectValue placeholder="Select class…" /></SelectTrigger>
+                  <SelectContent>
+                    {classList.map((c) => (<SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {assignedSubjects.length > 0 ? (
+                <div>
+                  <Label className="text-xs text-slate-muted">Subject</Label>
+                  <Select value={subjectId} onValueChange={setSubjectId}>
+                    <SelectTrigger className="mt-2 bg-parchment/60"><SelectValue placeholder="Select subject…" /></SelectTrigger>
+                    <SelectContent>
+                      {assignedSubjects.map((s) => (<SelectItem key={s.id} value={s.id}>{s.name}{s.code ? ` (${s.code})` : ""}</SelectItem>))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
             </div>
-          </div>
-          <div>
-            <Label htmlFor="hw-desc" className="text-xs text-slate-muted">
-              Instructions
-            </Label>
+            <button
+              type="button"
+              onClick={() => setGivenInClass((v) => !v)}
+              className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${givenInClass ? "border-ink-navy bg-ink-navy/5" : "border-hairline bg-parchment/40"}`}
+            >
+              <span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border text-[11px] ${givenInClass ? "border-ink-navy bg-ink-navy text-parchment" : "border-slate-300 bg-white"}`}>{givenInClass ? "✓" : ""}</span>
+              <span>
+                <span className="block text-sm font-medium text-ink-navy">I already gave this assignment in class</span>
+                <span className="block text-xs text-slate-muted">Pupils and parents will see "Already given in class", so this is a record and a reminder.</span>
+              </span>
+            </button>
+          </section>
+
+          {/* 2. Where is the work */}
+          <section className="grid gap-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-muted">2 · Where will pupils find the work?</h3>
+            <div className="flex flex-wrap gap-2">
+              {SOURCE_OPTIONS.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => setSourceType(sourceType === o.value ? "" : o.value)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition ${sourceType === o.value ? "border-ink-navy bg-ink-navy text-parchment" : "border-hairline bg-parchment/50 text-ink-navy"}`}
+                >
+                  <o.icon className="size-3.5" /> {o.label}
+                </button>
+              ))}
+            </div>
+            {sourceOpt && sourceOpt.placeholder ? (
+              <Input value={sourceRef} onChange={(e) => setSourceRef(e.target.value)} placeholder={sourceOpt.placeholder} className="bg-parchment/60" />
+            ) : null}
+          </section>
+
+          {/* 3. The questions */}
+          <section className="grid gap-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-muted">3 · The questions</h3>
             <Textarea
-              id="hw-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What should the pupils do, and what should they bring to class?"
-              className="mt-2 min-h-24 bg-parchment/60"
+              value={questions}
+              onChange={(e) => setQuestions(e.target.value)}
+              placeholder={"Type the full assignment here, e.g.\n1. Solve x² − 5x + 6 = 0\n2. Find the roots of 2x² + 3x − 2 = 0"}
+              className="min-h-40 bg-parchment/60"
             />
-          </div>
-          {assignedSubjects.length > 0 ? (
             <div>
-              <Label className="text-xs text-slate-muted">Subject</Label>
-              <Select value={subjectId} onValueChange={setSubjectId}>
-                <SelectTrigger className="mt-2 bg-parchment/60">
-                  <SelectValue placeholder="Select subject…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {assignedSubjects.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name}{s.code ? ` (${s.code})` : ""}
-                    </SelectItem>
+              <input ref={fileInput} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => addFiles(e.target.files)} />
+              <Button type="button" variant="outline" size="sm" disabled={uploading || files.length >= 4} onClick={() => fileInput.current?.click()}>
+                {uploading ? <Loader2 className="mr-1.5 size-4 animate-spin" /> : <Paperclip className="mr-1.5 size-4" />}
+                {uploading ? "Uploading…" : "Attach photo or PDF"}
+              </Button>
+              <span className="ml-2 text-xs text-slate-muted">Photo of the textbook page or board, up to 4 files, 5 MB each.</span>
+              {files.length > 0 ? (
+                <ul className="mt-2 flex flex-wrap gap-2">
+                  {files.map((f) => (
+                    <li key={f.url} className="inline-flex items-center gap-1.5 rounded-lg bg-parchment px-2.5 py-1 text-xs text-ink-navy">
+                      <span className="max-w-40 truncate">{f.name}</span>
+                      <button type="button" aria-label="Remove file" onClick={() => setFiles((cur) => cur.filter((x) => x.url !== f.url))}><X className="size-3.5" /></button>
+                    </li>
                   ))}
-                </SelectContent>
-              </Select>
+                </ul>
+              ) : null}
             </div>
-          ) : null}
-          <div className="flex flex-wrap items-end justify-between gap-4">
+          </section>
+
+          {/* 4. Extra instructions + due + visibility */}
+          <section className="grid gap-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-muted">4 · Extra instructions and deadline</h3>
             <div>
-              <Label htmlFor="hw-due" className="text-xs text-slate-muted">
-                Due date
-              </Label>
-              <Input
-                id="hw-due"
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="mt-2 w-[180px] bg-parchment/60"
-              />
+              <Label htmlFor="hw-desc" className="text-xs text-slate-muted">Instructions <span className="text-slate-muted/70">(optional)</span></Label>
+              <Textarea id="hw-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Show all working. Submit in your assignment notebook." className="mt-2 min-h-20 bg-parchment/60" />
             </div>
-            <div className="flex flex-col gap-2">
-              <Label className="text-xs text-slate-muted">Visibility</Label>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setPublishNow(true)}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${publishNow ? "bg-ink-navy text-parchment" : "bg-parchment/60 text-slate-muted"}`}
-                >
-                  Publish now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPublishNow(false)}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${!publishNow ? "bg-ink-navy text-parchment" : "bg-parchment/60 text-slate-muted"}`}
-                >
-                  Save as draft
-                </button>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <Label htmlFor="hw-due" className="text-xs text-slate-muted">Due date</Label>
+                <Input id="hw-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="mt-2 w-[180px] bg-parchment/60" />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label className="text-xs text-slate-muted">Visibility</Label>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setPublishNow(true)} className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${publishNow ? "bg-ink-navy text-parchment" : "bg-parchment/60 text-slate-muted"}`}>Publish now</button>
+                  <button type="button" onClick={() => setPublishNow(false)} className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${!publishNow ? "bg-ink-navy text-parchment" : "bg-parchment/60 text-slate-muted"}`}>Save as draft</button>
+                </div>
               </div>
             </div>
-            <Button onClick={publish} className="bg-ink-navy hover:bg-ink-navy-soft">
-              {publishNow ? "Publish homework" : "Save draft"}
+            <Button onClick={publish} disabled={saving || uploading} className="w-full bg-ink-navy hover:bg-ink-navy-soft sm:w-auto sm:self-end">
+              {saving ? "Saving…" : publishNow ? "Publish homework" : "Save draft"}
             </Button>
-          </div>
+          </section>
         </div>
       </Panel>
 
@@ -272,6 +346,7 @@ function HomeworkPage() {
                 {h.body ? (
                   <p className="mt-3 text-sm leading-relaxed text-slate-muted">{h.body}</p>
                 ) : null}
+                <HomeworkDetails h={h} />
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-[11px] text-slate-muted">
                     Set on <Mono>{formatDate(h.created_at.slice(0, 10))}</Mono>

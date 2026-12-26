@@ -8,9 +8,9 @@
  * Principals with a campus assignment are restricted to their campus:
  * the campus selector is hidden and new classes are created on their campus.
  */
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { School, Plus, Pencil, Archive, Check, X } from "lucide-react";
+import { School, Plus, Pencil, Archive, ArchiveRestore, Trash2, Check, X } from "lucide-react";
 
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, Pill } from "@/components/dashboard/primitives";
@@ -26,7 +26,14 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/lib/auth-context";
 import { useClasses, useCampuses, type ClassRow, type CampusRow } from "@/lib/supabase-data";
-import { createClassServer, renameClassServer, archiveClassServer } from "@/lib/classes-management.server";
+import {
+  createClassServer,
+  renameClassServer,
+  archiveClassServer,
+  listArchivedClassesServer,
+  restoreClassServer,
+  deleteClassServer,
+} from "@/lib/classes-management.server";
 
 function campusName(campuses: CampusRow[], campusId: string | null): string {
   if (!campusId) return "—";
@@ -117,6 +124,34 @@ export function ClassesManager() {
     reload();
   }
 
+  const [archived, setArchived] = useState<{ id: string; name: string; campus_id: string | null }[]>([]);
+  const loadArchived = useCallback(async () => {
+    if (!schoolId) return;
+    const r = await listArchivedClassesServer({ data: { schoolId } });
+    if (r.ok) setArchived(r.classes);
+  }, [schoolId]);
+  useEffect(() => {
+    loadArchived();
+  }, [loadArchived]);
+
+  async function restoreClass(id: string, name: string) {
+    if (!schoolId) return;
+    const r = await restoreClassServer({ data: { schoolId, classId: id } });
+    if (!r.ok) return toast.error("Could not restore class", { description: r.error });
+    toast.success("Class restored", { description: name });
+    reload();
+    loadArchived();
+  }
+
+  async function deleteClass(id: string, name: string) {
+    if (!schoolId) return;
+    if (!confirm(`Permanently delete "${name}"? This cannot be undone.`)) return;
+    const r = await deleteClassServer({ data: { schoolId, classId: id } });
+    if (!r.ok) return toast.error("Could not delete class", { description: r.error });
+    toast.success("Class deleted", { description: name });
+    loadArchived();
+  }
+
   async function archiveClass(c: ClassRow) {
     if (!schoolId) return;
     const result = await archiveClassServer({
@@ -128,6 +163,7 @@ export function ClassesManager() {
     }
     toast.success("Class archived", { description: c.name });
     reload();
+    loadArchived();
   }
 
   return (
@@ -286,6 +322,28 @@ export function ClassesManager() {
           )}
         </SectionCard>
       </div>
+
+      {archived.length > 0 && (
+        <div className="mt-5">
+          <SectionCard title="Archived classes" description="Restore a class to use it again, or delete it for good (only possible when it has no pupils or records).">
+            <div className="grid gap-2">
+              {archived.map((c) => (
+                <div key={c.id} className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-secondary/30 px-4 py-3">
+                  <p className="min-w-0 truncate text-sm font-medium text-foreground">{c.name}</p>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={() => restoreClass(c.id, c.name)}>
+                      <ArchiveRestore className="size-4" /> Restore
+                    </Button>
+                    <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" onClick={() => deleteClass(c.id, c.name)} aria-label={`Delete ${c.name}`}>
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </SectionCard>
+        </div>
+      )}
     </div>
   );
 }

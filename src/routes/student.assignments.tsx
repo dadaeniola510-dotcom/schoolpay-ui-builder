@@ -5,6 +5,7 @@ import { EmptyState, PageHeader } from "@/components/student/StudentShell";
 import { useAuth } from "@/lib/auth-context";
 import { useStudent } from "@/components/student/context";
 import { useHomework } from "@/lib/supabase-data";
+import { HomeworkDetails } from "@/components/homework/HomeworkDetails";
 
 export const Route = createFileRoute("/student/assignments")({
   head: () => ({
@@ -90,6 +91,7 @@ function AssignmentsPage() {
                   <p className="text-xs text-deep-emerald">{daysAway(a.due_on)}</p>
                 </div>
               </div>
+              <HomeworkDetails h={a} />
             </li>
           ))}
         </ul>
