@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/lib/auth-context";
 import { useSchoolPupils, useClasses, useInvoices, type PupilRow, type InvoiceRow } from "@/lib/supabase-data";
 import { koboToNaira, outstanding } from "@/lib/dashboard-utils";
+import { downloadCsv, printTable } from "@/lib/export-utils";
 
 export const Route = createFileRoute("/finance/reports")({
   head: () => ({
@@ -77,6 +78,25 @@ function FinanceReports() {
     });
   }, [rows, classFilter, statusFilter, query]);
 
+  const tableHeaders = ["Pupil", "Student ID", "Class", "Fee total (NGN)", "Paid (NGN)", "Outstanding (NGN)", "Status"];
+  const tableRows = filtered.map((r) => [pupilName(r.pupil), r.pupil.admission_no ?? "", r.className, r.feeTotal, r.paid, r.owed, r.status]);
+  const stamp = new Date().toISOString().slice(0, 10);
+  function exportCsv() {
+    if (tableRows.length === 0) return toast.error("Nothing to export with the current filters.");
+    downloadCsv(`payment-report-${stamp}`, tableHeaders, tableRows);
+    toast.success(`Exported ${tableRows.length} pupils`);
+  }
+  function printReport() {
+    if (tableRows.length === 0) return toast.error("Nothing to print with the current filters.");
+    printTable({
+      title: "Payment report",
+      subtitle: `${new Date().toLocaleDateString("en-NG", { dateStyle: "long" })} · Collected ₦${collected.toLocaleString("en-NG")} · Outstanding ₦${outstandingTotal.toLocaleString("en-NG")}`,
+      headers: tableHeaders,
+      rows: tableRows.map((r) => [r[0], r[1], r[2], `₦${Number(r[3]).toLocaleString("en-NG")}`, `₦${Number(r[4]).toLocaleString("en-NG")}`, `₦${Number(r[5]).toLocaleString("en-NG")}`, r[6]]),
+      rightAlign: [3, 4, 5],
+    });
+  }
+
   const collected = rows.reduce((s, r) => s + r.paid, 0);
   const outstandingTotal = rows.reduce((s, r) => s + r.owed, 0);
   const fullyPaid = rows.filter((r) => r.status === "Paid").length;
@@ -94,8 +114,8 @@ function FinanceReports() {
         description="Collections and outstanding balances for this term."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => toast("Export coming soon.")}><Download /> Export CSV</Button>
-            <Button variant="outline" size="sm" onClick={() => toast("Print coming soon.")}><Printer /> Print</Button>
+            <Button variant="outline" size="sm" onClick={exportCsv}><Download /> Export CSV</Button>
+            <Button variant="outline" size="sm" onClick={printReport}><Printer /> Print</Button>
           </div>
         }
       />

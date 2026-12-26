@@ -3,7 +3,10 @@
  */
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
 import { requireAuth } from "./auth-guard.server";
+import { passwordEmail, sendSimpleEmail } from "./simple-email.server";
+import { canonicalUrl } from "./url";
 
 function svcClient() {
   const url = process.env["SUPABASE_URL"] ?? "";
@@ -16,12 +19,11 @@ function svcClient() {
 export type CreateFinanceStaffInput = {
   fullName: string;
   email: string;
-  password: string;
   schoolId: string;
 };
 
 export type CreateFinanceStaffResult =
-  | { ok: true; userId: string }
+  | { ok: true; userId: string; emailSent: boolean }
   | { ok: false; error: string };
 
 /**
@@ -40,15 +42,16 @@ export const createFinanceStaffServer = createServerFn({ method: "POST" })
     ) {
       return { ok: false, error: "Only the school owner can add staff." };
     }
-    if (!data.fullName?.trim() || (data.password ?? "").length < 8) {
-      return { ok: false, error: "Enter a name and a password of at least 8 characters." };
+    if (!data.fullName?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((data.email ?? "").trim())) {
+      return { ok: false, error: "Enter the staff member's name and a valid email address." };
     }
     const sb = svcClient();
 
     // 1. Create auth user (auto-confirmed, no email sent)
     const { data: userData, error: createError } = await sb.auth.admin.createUser({
       email: data.email.trim(),
-      password: data.password,
+      // Nobody knows this password: the staff member chooses their own from the emailed link.
+      password: randomBytes(24).toString("base64url"),
       email_confirm: true,
       user_metadata: {
         full_name: data.fullName.trim(),
@@ -101,5 +104,25 @@ export const createFinanceStaffServer = createServerFn({ method: "POST" })
         .eq("id", user.id);
     }
 
-    return { ok: true, userId: user.id };
+    // 4. Email a one-time link so the staff member chooses their own password.
+    let emailSent = false;
+    const { data: link } = await sb.auth.admin.generateLink({
+      type: "recovery",
+      email: data.email.trim(),
+      options: { redirectTo: canonicalUrl("/reset-password") },
+    });
+    const actionLink = (link as any)?.properties?.action_link as string | undefined;
+    if (actionLink) {
+      const { data: school } = await sb.from("schools").select("name").eq("id", data.schoolId).maybeSingle();
+      const mail = passwordEmail({
+        name: data.fullName.trim().split(" ")[0] ?? "there",
+        schoolName: school?.name ?? "your school",
+        link: actionLink,
+        kind: "welcome",
+        inviter: "The school owner",
+      });
+      emailSent = (await sendSimpleEmail({ to: data.email.trim(), ...mail })).ok;
+    }
+
+    return { ok: true, userId: user.id, emailSent };
   });

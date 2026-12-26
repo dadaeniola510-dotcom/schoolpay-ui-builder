@@ -24,11 +24,11 @@ export async function sendSimpleEmail(input: {
   }
 }
 
-export function passwordEmail(opts: { name: string; schoolName: string; link: string; kind: "welcome" | "reset" }) {
+export function passwordEmail(opts: { name: string; schoolName: string; link: string; kind: "welcome" | "reset"; inviter?: string }) {
   const welcome = opts.kind === "welcome";
   const subject = welcome ? `Set up your ${opts.schoolName} login` : `Reset your ${opts.schoolName} password`;
   const lead = welcome
-    ? `Your teacher has added you to ${opts.schoolName} on SchoolPay Lite. Tap the button to choose your own password.`
+    ? `${opts.inviter ?? "Your teacher"} has added you to ${opts.schoolName} on SchoolPay Lite. Tap the button to choose your own password.`
     : `Your teacher approved your request. Tap the button to choose a new password.`;
   const text = `Hello ${opts.name},\n\n${lead}\n\n${opts.link}\n\nThis link works once and expires soon. If you did not ask for this, ignore this email.\n\n— SchoolPay Lite`;
   const html = `<!DOCTYPE html><html><body style="font-family:Inter,system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#1a1a2e;"><h2>${subject}</h2><p>Hello ${opts.name},</p><p>${lead}</p><p style="margin:24px 0;"><a href="${opts.link}" style="display:inline-block;background:#1a1a2e;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;">Choose my password</a></p><p style="font-size:13px;color:#777;">This link works once and expires soon. If you did not ask for this, ignore this email.</p></body></html>`;
