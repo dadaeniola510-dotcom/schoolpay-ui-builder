@@ -114,6 +114,8 @@ function SchoolPage() {
                       Due {a.due}
                       {a.score ? ` · ${a.score}` : ""}
                     </p>
+                    {a.detail ? <p className="mt-1.5 text-xs text-slate">{a.detail}</p> : null}
+                    {a.questions ? <p className="mt-2 line-clamp-4 whitespace-pre-wrap rounded-lg bg-parchment/60 p-2.5 text-xs text-navy">{a.questions}</p> : null}
                   </div>
                 ))}
               </div>

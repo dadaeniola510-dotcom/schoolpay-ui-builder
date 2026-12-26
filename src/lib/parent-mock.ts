@@ -44,6 +44,8 @@ export type Assignment = {
   due: string;
   status: "Submitted" | "Pending" | "Graded" | "Overdue";
   score?: string;
+  detail?: string;
+  questions?: string;
 };
 
 export type CalendarEvent = {
