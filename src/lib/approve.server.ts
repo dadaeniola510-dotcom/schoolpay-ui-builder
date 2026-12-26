@@ -8,7 +8,6 @@ import { applyBillingPayment, quoteBilling } from "./licence-billing.server";
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 
-import type { PricingTier } from "./pricing";
 import { seedDefaultClasses } from "./classes.server";
 import { requireSuperAdmin } from "./auth-guard.server";
 
@@ -86,7 +85,8 @@ async function recordReview(
 export type ApproveInput = {
   schoolId: string;
   decision: "approved" | "provisional";
-  tier: PricingTier;
+  /** Verification checks the reviewer ticked (recorded with the decision). */
+  checks?: string[];
   notes?: string;
 };
 
@@ -111,11 +111,26 @@ export const approveSchoolServer = createServerFn({ method: "POST" })
     const status = "active";
     const { error } = await sb
       .from("schools")
-      .update({ status, plan: data.tier.toLowerCase() })
+      .update({ status })
       .eq("id", data.schoolId);
     if (error) return { ok: false, error: error.message };
 
-    await recordReview(sb, data.schoolId, auth.user.userId, data.decision, data.notes ?? null);
+    // School size is worked out from the real pupil count, so nothing is assigned here.
+    const note = [
+      data.checks && data.checks.length > 0 ? `Verified: ${data.checks.join(", ")}.` : null,
+      data.notes?.trim() || null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    await recordReview(sb, data.schoolId, auth.user.userId, data.decision, note || null);
+    await sb.from("audit_log").insert({
+      actor: auth.user.userId,
+      school_id: data.schoolId,
+      action: data.decision === "provisional" ? "School approved provisionally" : "School approved",
+      entity: "school",
+      entity_id: data.schoolId,
+      meta: { checks: data.checks ?? [], note: data.notes ?? null },
+    });
 
     // Seed default Nigerian class structure (Creche → SS 3) for this school.
     // Idempotent — skips classes that already exist by name.
@@ -140,6 +155,14 @@ export const rejectSchoolServer = createServerFn({ method: "POST" })
     if (error) return { ok: false, error: error.message };
     // The reason is shown to the owner on their status page.
     await recordReview(sb, data.schoolId, auth.user.userId, "rejected", data.reason || data.notes || null);
+    await sb.from("audit_log").insert({
+      actor: auth.user.userId,
+      school_id: data.schoolId,
+      action: "School rejected",
+      entity: "school",
+      entity_id: data.schoolId,
+      meta: { reason: data.reason, note: data.notes ?? null },
+    });
     return { ok: true };
   });
 
@@ -172,6 +195,7 @@ export const suspendSchoolServer = createServerFn({ method: "POST" })
       .update({ status: "suspended" })
       .eq("id", data.schoolId);
     if (error) return { ok: false, error: error.message };
+    await sb.from("audit_log").insert({ actor: auth.user.userId, school_id: data.schoolId, action: "School suspended", entity: "school", entity_id: data.schoolId });
     return { ok: true };
   });
 
@@ -186,6 +210,7 @@ export const reactivateSchoolServer = createServerFn({ method: "POST" })
       .update({ status: "active" })
       .eq("id", data.schoolId);
     if (error) return { ok: false, error: error.message };
+    await sb.from("audit_log").insert({ actor: auth.user.userId, school_id: data.schoolId, action: "School reactivated", entity: "school", entity_id: data.schoolId });
     return { ok: true };
   });
 
@@ -225,6 +250,7 @@ export const confirmSubscriptionPaymentServer = createServerFn({ method: "POST" 
       reference: payment.reference,
     });
     if (!applied.ok) return { ok: false, error: applied.error };
+    await sb.from("audit_log").insert({ actor: auth.user.userId, school_id: payment.school_id, action: "Bank transfer confirmed", entity: "payment", entity_id: payment.id, meta: { reference: payment.reference } });
 
     return { ok: true };
   });

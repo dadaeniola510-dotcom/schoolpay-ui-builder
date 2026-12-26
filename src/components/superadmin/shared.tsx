@@ -72,14 +72,9 @@ export function Chip({
 }
 
 export function statusTone(status: string): keyof typeof chipTones {
-  if (status === "Active" || status === "Approved") return "emerald";
-  if (status === "Trial" || status === "New" || status === "Pending") return "gold";
-  return "slate";
-}
-
-export function tierTone(tier: string): keyof typeof chipTones {
-  if (tier === "Verified") return "emerald";
-  if (tier === "Provisional") return "gold";
+  const v = status.toLowerCase();
+  if (v === "active" || v === "approved" || v === "success") return "emerald";
+  if (v === "pending" || v === "new" || v === "provisional") return "gold";
   return "slate";
 }
 

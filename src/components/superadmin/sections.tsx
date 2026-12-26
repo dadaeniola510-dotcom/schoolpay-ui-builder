@@ -60,9 +60,18 @@ import {
   type SharedLibraryFileRow,
 } from "@/lib/supabase-data";
 import { markInReviewServer, approveSchoolServer, rejectSchoolServer, suspendSchoolServer, reactivateSchoolServer, confirmSubscriptionPaymentServer } from "@/lib/approve.server";
+import { grantCreditsServer, type SchoolInsight } from "@/lib/platform-admin.server";
+import { usePlatformOverview } from "./overview";
 import { uploadSharedLibraryFileServer } from "@/lib/shared-library.server";
 import { naira, koboToNaira, formatDate, formatDateTime } from "@/lib/dashboard-utils";
-import { Chip, DocThumb, EmptyState, Panel, SectionHeader, statusTone, tierTone } from "./shared";
+import { Chip, DocThumb, EmptyState, Panel, SectionHeader, statusTone } from "./shared";
+
+const VERIFICATION_CHECKS = [
+  "CAC / business registration",
+  "Ministry of Education approval",
+  "Owner phone number reached",
+  "School address confirmed",
+];
 
 const th = "px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground";
 const td = "px-4 py-3 text-sm text-foreground align-middle";
@@ -74,7 +83,7 @@ export function PendingApprovals() {
   const { data: schools, loading, reload } = usePendingApprovals();
   const [selectedId, setSelectedId] = useState<string>("");
   const [notes, setNotes] = useState("");
-  const [tier, setTier] = useState("");
+  const [checks, setChecks] = useState<string[]>([]);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -96,7 +105,7 @@ export function PendingApprovals() {
       data: {
         schoolId: school.id,
         decision,
-        tier: (tier || school.plan || "Starter") as any,
+        checks,
         ...(notes ? { notes } : {}),
       },
     });
@@ -106,7 +115,7 @@ export function PendingApprovals() {
       return;
     }
     setNotes("");
-    setTier("");
+    setChecks([]);
     setFeedback(null);
     setSelectedId("");
     reload();
@@ -159,7 +168,7 @@ export function PendingApprovals() {
                   >
                     <p className="text-sm font-medium text-foreground">{s.name}</p>
                     <p className="num mt-1 text-xs text-muted-foreground">
-                      {s.pupil_cap ? `${s.pupil_cap} pupils` : "—"} · {s.plan ?? "—"}
+                      {s.pupil_cap ? `~${s.pupil_cap} pupils` : "Pupil count not given"}
                     </p>
                   </button>
                 </li>
@@ -184,8 +193,7 @@ export function PendingApprovals() {
                 ["Phone", school.phone ?? "—"],
                 ["Address", school.address ?? "—"],
                 ["Estimated pupils", school.pupil_cap != null ? String(school.pupil_cap) : "—"],
-                ["Plan selected", school.plan ?? "—"],
-                ["School type", school.school_type ?? "—"],
+                                ["School type", school.school_type ?? "—"],
                 ["Structure", school.structure === "multi" ? "Multi-campus" : school.structure === "single" ? "Single school" : "—"],
                 ["State", school.state ?? "—"],
                 ["Existing website", school.existing_website_url ?? "—"],
@@ -252,30 +260,45 @@ export function PendingApprovals() {
             )}
 
             <div className="mt-6 border-t border-border pt-5">
-              <Label htmlFor="tier-select" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Assign tier</Label>
-              <Select value={tier} onValueChange={setTier}>
-                <SelectTrigger id="tier-select" className="mt-2 w-full sm:w-56">
-                  <SelectValue placeholder={school.plan ?? "Select tier…"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {["Starter", "Small", "Medium", "Large", "Custom"].map((t) => (
-                    <SelectItem key={t} value={t}>{t}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Verification checklist</p>
+              <p className="mt-1 text-xs text-muted-foreground">Tick what you have confirmed. This is saved with your decision.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {VERIFICATION_CHECKS.map((c) => {
+                  const on = checks.includes(c);
+                  return (
+                    <label
+                      key={c}
+                      className={cn(
+                        "flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors",
+                        on ? "border-deep-emerald/40 bg-deep-emerald/5" : "border-border hover:bg-parchment/60",
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-[var(--deep-emerald,#1f6f5c)]"
+                        checked={on}
+                        onChange={() => setChecks((prev) => (on ? prev.filter((x) => x !== c) : [...prev, c]))}
+                      />
+                      {c}
+                    </label>
+                  );
+                })}
+              </div>
             </div>
             <div className="mt-6 border-t border-border pt-5">
-              <Label htmlFor="call-notes" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Verification call notes</Label>
-              <Textarea id="call-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Who you spoke to, what was confirmed…" className="mt-2 min-h-28" />
+              <Label htmlFor="call-notes" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Review notes</Label>
+              <p className="mt-1 text-xs text-muted-foreground">Internal record of the review. The owner sees this only if you reject.</p>
+              <Textarea id="call-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Summary of the verification: contact reached, details confirmed, anything outstanding." className="mt-2 min-h-28" />
             </div>
             <div className="mt-6 border-t border-border pt-5">
-              <Label htmlFor="reject-reason" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rejection reason (only if rejecting)</Label>
-              <Input id="reject-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. CAC certificate not legible" className="mt-2" />
+              <Label htmlFor="reject-reason" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Reason for rejection</Label>
+              <p className="mt-1 text-xs text-muted-foreground">Only needed if you reject. This message is shown to the school owner.</p>
+              <Input id="reject-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. The CAC certificate is not legible. Please upload a clearer copy." className="mt-2" />
             </div>
             {feedback ? <p className="mt-3 text-xs text-destructive">{feedback}</p> : null}
             <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-border pt-5">
-              <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90" disabled={busy} onClick={() => handleApprove("approved")}>Approve</Button>
-              <Button variant="outline" disabled={busy} onClick={() => handleApprove("provisional")}>Approve Provisionally</Button>
+              <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90" disabled={busy} onClick={() => handleApprove("approved")}>Approve school</Button>
+              <Button variant="outline" disabled={busy} onClick={() => handleApprove("provisional")}>Approve provisionally</Button>
               <Button className="ml-auto bg-slate text-primary-foreground hover:bg-slate/90" disabled={busy} onClick={handleReject}>Reject</Button>
             </div>
           </Panel>
@@ -290,10 +313,14 @@ export function PendingApprovals() {
 /* ---------------------------------- All Schools ---------------------------------- */
 
 export function AllSchools() {
-  const { data: schools, loading, reload } = useSchools();
+  const { overview, loading, reload } = usePlatformOverview();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [grantFor, setGrantFor] = useState<SchoolInsight | null>(null);
+  const [credits, setCredits] = useState("50");
+  const [reason, setReason] = useState("");
+  const [granting, setGranting] = useState(false);
 
   async function toggleSuspend(schoolId: string, isSuspended: boolean) {
     setBusyId(schoolId);
@@ -309,17 +336,27 @@ export function AllSchools() {
     }
   }
 
+  async function grant() {
+    if (!grantFor) return;
+    setGranting(true);
+    const res = await grantCreditsServer({ data: { schoolId: grantFor.id, credits: Number(credits), reason } });
+    setGranting(false);
+    if (!res.ok) return toast.error(res.error);
+    toast.success(`${credits} credits added to ${grantFor.name}`);
+    setGrantFor(null);
+    setReason("");
+    reload();
+  }
+
   const rows = useMemo(() => {
-    return (schools ?? [])
-      .filter((s) => (s.name ?? "").toLowerCase().includes(query.toLowerCase()))
-      .filter((s) => status === "all" || s.status === status)
-      .slice()
-      .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
-  }, [schools, query, status]);
+    return (overview?.insights ?? [])
+      .filter((s) => s.name.toLowerCase().includes(query.toLowerCase()))
+      .filter((s) => status === "all" || s.status === status);
+  }, [overview, query, status]);
 
   return (
     <div className="animate-load-in">
-      <SectionHeader title="All Schools" description="Every school on the platform, across all tiers." />
+      <SectionHeader title="All Schools" description="Every school on the platform: size, licence, messaging credits and status." />
       <Panel className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
           <div className="relative min-w-56 flex-1">
@@ -327,12 +364,13 @@ export function AllSchools() {
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search schools" className="pl-9" />
           </div>
           <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All statuses</SelectItem>
               <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="trial">Trial</SelectItem>
+              <SelectItem value="pending">Awaiting approval</SelectItem>
               <SelectItem value="suspended">Suspended</SelectItem>
+              <SelectItem value="rejected">Rejected</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -341,40 +379,73 @@ export function AllSchools() {
         ) : rows.length === 0 ? (
           <EmptyState title="No schools match" body="Try a different search term or clear the filters." />
         ) : (
-          <table className="w-full">
-            <thead>
-              <tr>
-                <th className={th}>Name</th>
-                <th className={th}>Status</th>
-                <th className={th}>Plan</th>
-                <th className={cn(th, "text-right")}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((s) => (
-                <tr key={s.id} className={cn(rowBorder, "transition-colors hover:bg-parchment/70")}>
-                  <td className={td}>
-                    <p className="font-medium">{s.name}</p>
-                    <p className="num text-xs text-muted-foreground">{s.id}</p>
-                  </td>
-                  <td className={td}><Chip tone={statusTone(s.status ?? "")}>{s.status ?? "—"}</Chip></td>
-                  <td className={td}><Chip tone={tierTone(s.plan ?? "")}>{s.plan ?? "—"}</Chip></td>
-                  <td className={cn(td, "text-right")}>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busyId === s.id}
-                      onClick={() => toggleSuspend(s.id, s.status === "suspended")}
-                    >
-                      {busyId === s.id ? "…" : s.status === "suspended" ? "Reactivate" : "Suspend"}
-                    </Button>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px]">
+              <thead>
+                <tr>
+                  <th className={th}>School</th>
+                  <th className={th}>Status</th>
+                  <th className={th}>Pupils</th>
+                  <th className={th}>Licence</th>
+                  <th className={th}>Support until</th>
+                  <th className={th}>Credits</th>
+                  <th className={cn(th, "text-right")}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((s) => (
+                  <tr key={s.id} className={cn(rowBorder, "transition-colors hover:bg-parchment/70")}>
+                    <td className={td}>
+                      <p className="font-medium">{s.name}{s.founding ? <span className="ml-2 text-[10px] font-semibold uppercase text-brass-gold">Founding</span> : null}</p>
+                      <p className="text-xs text-muted-foreground">{s.state ?? "—"} · {s.paystackConnected ? "Paystack connected" : "Paystack not connected"}</p>
+                    </td>
+                    <td className={td}><Chip tone={statusTone(s.status)}>{s.status}</Chip></td>
+                    <td className={cn(td, "num")}>{s.pupils} <span className="text-xs text-muted-foreground">({s.size})</span></td>
+                    <td className={td}><Chip tone={s.licencePaid ? "emerald" : "gold"}>{s.licencePaid ? "Paid" : "Not paid"}</Chip></td>
+                    <td className={cn(td, "num text-muted-foreground")}>{s.supportEndsOn ? formatDate(s.supportEndsOn.slice(0, 10)) : "—"}</td>
+                    <td className={cn(td, "num")}>{s.credits}</td>
+                    <td className={cn(td, "text-right")}>
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setGrantFor(s)}>Add credits</Button>
+                        {s.status === "active" || s.status === "suspended" ? (
+                          <Button variant="outline" size="sm" disabled={busyId === s.id} onClick={() => toggleSuspend(s.id, s.status === "suspended")}>
+                            {busyId === s.id ? "…" : s.status === "suspended" ? "Reactivate" : "Suspend"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Panel>
+
+      <Dialog open={!!grantFor} onOpenChange={(o) => !o && setGrantFor(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add messaging credits</DialogTitle>
+            <DialogDescription>{grantFor?.name} · current balance {grantFor?.credits ?? 0} credits. This is recorded in the audit log.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="g-credits">Credits</Label>
+              <Input id="g-credits" type="number" min={1} max={5000} value={credits} onChange={(e) => setCredits(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="g-reason">Reason</Label>
+              <Input id="g-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Pilot school goodwill credits" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setGrantFor(null)} disabled={granting}>Cancel</Button>
+            <Button className="bg-brass-gold text-accent-foreground hover:bg-brass-gold/90" onClick={grant} disabled={granting || !reason.trim()}>
+              {granting ? "Adding…" : "Add credits"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -382,20 +453,21 @@ export function AllSchools() {
 /* -------------------------------- Platform Totals -------------------------------- */
 
 export function PlatformTotals() {
-  const { data: schools } = useSchools();
-  const { data: payments } = useSchoolPayments(null);
-
-  const totalSchools = (schools ?? []).length;
-  const totalRevenue = (payments ?? []).filter((p) => p.status === "success" && p.payment_type === "subscription").reduce((s, p) => s + koboToNaira(p.amount_kobo), 0);
-  const activeTrials = (schools ?? []).filter((s) => s.status === "trial").length;
-
+  const { overview, loading } = usePlatformOverview();
+  if (loading || !overview) {
+    return (
+      <div className="animate-load-in">
+        <SectionHeader title="Platform Totals" description="Everything moving through SchoolPay Lite, at a glance." />
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      </div>
+    );
+  }
   const stats = [
-    { label: "Total Schools", value: String(totalSchools), trend: null as string | null },
-    { label: "Total Revenue", value: naira(totalRevenue), trend: null },
-    { label: "Active Trials", value: String(activeTrials), trend: null },
-    { label: "Total Payments", value: String((payments ?? []).length), trend: null },
+    { label: "Schools", value: String(overview.schools.total), sub: `${overview.schools.active} active · ${overview.schools.pending} awaiting approval` },
+    { label: "Pupils", value: overview.pupils.toLocaleString("en-NG"), sub: "Across all schools" },
+    { label: "Licences paid", value: String(overview.licencesPaid), sub: naira(overview.licenceRevenueKobo / 100) + " collected" },
+    { label: "Premium AI", value: naira(overview.aiRevenueKobo / 100), sub: "Collected to date" },
   ];
-
   return (
     <div className="animate-load-in">
       <SectionHeader title="Platform Totals" description="Everything moving through SchoolPay Lite, at a glance." />
@@ -404,7 +476,7 @@ export function PlatformTotals() {
           <Panel key={s.label} className="p-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{s.label}</p>
             <p className="num mt-3 text-2xl font-semibold text-foreground">{s.value}</p>
-            <p className="mt-2 text-xs text-muted-foreground">{totalSchools === 0 ? "No activity yet" : "Live data"}</p>
+            <p className="mt-2 text-xs text-muted-foreground">{s.sub}</p>
           </Panel>
         ))}
       </div>
