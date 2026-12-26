@@ -40,7 +40,7 @@ export const Route = createFileRoute("/dashboard/super-admin")({
       {
         name: "description",
         content:
-          "Platform control for SchoolPay Lite: school approvals, verification tiers, subscription payments, audit log and staff accounts.",
+          "Platform control for SchoolPay Lite: school approvals, licence payments, platform totals, audit log and staff accounts.",
       },
       { property: "og:title", content: "Super Admin — SchoolPay Lite" },
       {
