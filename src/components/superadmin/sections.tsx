@@ -1,3 +1,4 @@
+import { SignedLink } from "@/components/SignedLink";
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDown,
@@ -627,15 +628,12 @@ export function SharedLibrary() {
               {formatDate(f.created_at.slice(0, 10))}
             </span>
           </div>
-          <a
-            href={f.file_url}
-            target="_blank"
-            rel="noreferrer"
+          <SignedLink
+            url={f.file_url}
             className="shrink-0 rounded-lg border border-border p-2 text-muted-foreground transition-colors hover:bg-parchment hover:text-foreground"
-            aria-label={`Download ${f.title}`}
           >
             <Download className="h-4 w-4" />
-          </a>
+          </SignedLink>
         </div>
       </Panel>
     );

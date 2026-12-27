@@ -526,6 +526,29 @@ export const submitExamServer = createServerFn({ method: "POST" })
 // GET EXAM FOR STUDENT (no correct answers)
 // ============================================================================
 
+/** Deterministic shuffle: the same pupil gets the same order every time (resume-safe), pupils differ. */
+function seededShuffle<T>(items: T[], seedText: string): T[] {
+  let h = 1779033703 ^ seedText.length;
+  for (let i = 0; i < seedText.length; i++) {
+    h = Math.imul(h ^ seedText.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  let a = h >>> 0;
+  const rand = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
+}
+
 export const getExamForStudentServer = createServerFn({ method: "POST" })
   .validator((input: { examId: string }) => input)
   .handler(async ({ data }): Promise<{ ok: true; payload: StudentExamPayload } | { ok: false; error: string }> => {
@@ -610,8 +633,24 @@ export const getExamForStudentServer = createServerFn({ method: "POST" })
           status: exam.status,
         },
         // Explanations often give the answer away, so they are never sent during the exam.
-        questions: (questions ?? []).map((q) => ({ ...q, explanation: null })),
-        options: options ?? [],
+        questions: (exam.randomize_questions
+          ? seededShuffle(questions ?? [], `${pupil.id}:${exam.id}:q`).map((q, i) => ({ ...q, question_order: i }))
+          : questions ?? []
+        ).map((q) => ({ ...q, explanation: null })),
+        options: (() => {
+          const all = options ?? [];
+          if (!exam.randomize_options) return all;
+          const typeOf = new Map((questions ?? []).map((q) => [q.id, q.question_type]));
+          const byQ = new Map<string, typeof all>();
+          for (const o of all) byQ.set(o.question_id, [...(byQ.get(o.question_id) ?? []), o]);
+          const out: typeof all = [];
+          for (const [qid, list] of byQ) {
+            if (typeOf.get(qid) === "mcq") {
+              out.push(...seededShuffle(list, `${pupil.id}:${qid}:o`).map((o, i) => ({ ...o, option_order: i })));
+            } else out.push(...list);
+          }
+          return out;
+        })(),
       },
     };
   });
@@ -1245,6 +1284,18 @@ export const logExamEventServer = createServerFn({ method: "POST" })
         link: "/principal/exams",
         dedupeKey: `exam-violation-${attempt.id}-${violations}`,
       });
+      // Email the principal on the first warning and when the exam is auto-submitted.
+      if (violations === 1 || violations >= 3) {
+        const { sendSimpleEmail } = await import("./simple-email.server");
+        const principals = (staff ?? []).filter((r) => r.role === "principal" && (!r.campus_id || r.campus_id === exam.campus_id));
+        const subject = violations >= 3 ? `Exam auto-submitted: ${pupilName}` : `Exam alert: ${pupilName} left the exam screen`;
+        const text = `${pupilName} ${violations >= 3 ? "reached 3 warnings and the exam was submitted automatically" : "left the exam screen"} during "${exam.title}" (${type.replace(/_/g, " ")}).`;
+        for (const r of principals) {
+          const { data: u } = await sb.auth.admin.getUserById(r.user_id as string);
+          const to = u?.user?.email;
+          if (to) await sendSimpleEmail({ to, subject, text, html: `<p>${text}</p><p>Open SchoolPay Lite to review.</p>` });
+        }
+      }
     } catch {
       /* alerts are best-effort */
     }

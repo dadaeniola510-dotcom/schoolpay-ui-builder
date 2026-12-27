@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, X } from "lucide-react";
 
+import { useSignedUrl } from "@/lib/use-signed-url";
+
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
 const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -36,14 +38,16 @@ function kindOf(url: string): Kind {
 }
 
 /** Reads a note inside the app: pages are drawn on screen, with no download or open-in-new-tab buttons. */
-export function NoteViewer({ title, url, onClose }: { title: string; url: string; onClose: () => void }) {
-  const kind = kindOf(url);
+export function NoteViewer({ title, url: rawUrl, onClose }: { title: string; url: string; onClose: () => void }) {
+  const kind = kindOf(rawUrl);
+  const signedUrl = useSignedUrl(rawUrl);
+  const url = signedUrl ?? "";
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"loading" | "ready" | "fallback">(kind === "pdf" ? "loading" : "ready");
   const [progress, setProgress] = useState("");
 
   useEffect(() => {
-    if (kind !== "pdf") return;
+    if (kind !== "pdf" || !url) return;
     let cancelled = false;
     (async () => {
       try {
@@ -100,8 +104,8 @@ export function NoteViewer({ title, url, onClose }: { title: string; url: string
           </div>
         )}
         {kind === "pdf" && state !== "fallback" && <div ref={host} className="mx-auto max-w-[900px] select-none" />}
-        {kind === "image" && <img src={url} alt={title} draggable={false} onContextMenu={stop} className="mx-auto max-w-full select-none rounded-lg bg-white" />}
-        {(kind === "other" || state === "fallback") && (
+        {kind === "image" && url && <img src={url} alt={title} draggable={false} onContextMenu={stop} className="mx-auto max-w-full select-none rounded-lg bg-white" />}
+        {url && (kind === "other" || state === "fallback") && (
           <iframe
             title={title}
             src={`https://docs.google.com/gview?embedded=1&url=${encodeURIComponent(url)}`}
