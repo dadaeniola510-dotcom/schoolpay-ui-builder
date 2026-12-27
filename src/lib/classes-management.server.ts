@@ -188,6 +188,7 @@ export const archiveClassServer = createServerFn({ method: "POST" })
       .eq("id", data.classId);
 
     if (archiveErr) return { ok: false, error: archiveErr.message };
+    await sb.from("audit_log").insert({ actor: auth.user.userId, school_id: data.schoolId, action: "class_archived", entity: "class", entity_id: data.classId, meta: { title: classRow.name } });
     return { ok: true };
   });
 
@@ -247,6 +248,7 @@ export const restoreClassServer = createServerFn({ method: "POST" })
     }
     const { error } = await sb.from("classes").update({ archived_at: null }).eq("id", data.classId);
     if (error) return { ok: false, error: error.message };
+    await sb.from("audit_log").insert({ actor: a.user.userId, school_id: data.schoolId, action: "class_restored", entity: "class", entity_id: data.classId });
     return { ok: true };
   });
 
@@ -281,5 +283,6 @@ export const deleteClassServer = createServerFn({ method: "POST" })
       }
       return { ok: false, error: error.message };
     }
+    await sb.from("audit_log").insert({ actor: a.user.userId, school_id: data.schoolId, action: "class_deleted", entity: "class", entity_id: data.classId, meta: { title: row.name } });
     return { ok: true };
   });

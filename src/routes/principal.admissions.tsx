@@ -6,14 +6,6 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/dashboard/DashboardShell";
 import { SectionCard, EmptyState, Pill, StatCard } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync } from "@/lib/supabase-data";
 import {
@@ -59,6 +51,11 @@ function formatDate(iso: string | null): string {
   }
 }
 
+function ago(iso: string): string {
+  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
+}
+
 function AdmissionsPage() {
   const { session } = useAuth();
   const schoolId = session?.schoolId ?? null;
@@ -71,13 +68,23 @@ function AdmissionsPage() {
   }, [schoolId]);
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<"pending" | "accepted" | "rejected" | "all">("pending");
+  const [query, setQuery] = useState("");
 
   const list = applications ?? [];
   const pending = list.filter((a) => a.status === "pending").length;
   const accepted = list.filter((a) => a.status === "accepted").length;
+  const q = query.trim().toLowerCase();
+  const shown = list.filter(
+    (a) =>
+      (filter === "all" || a.status === filter) &&
+      (!q || [a.child_first_name, a.child_last_name, a.parent_name, a.parent_phone].join(" ").toLowerCase().includes(q)),
+  );
 
   async function decide(app: AdmissionApplicationRow, decision: "accept" | "reject") {
     if (!schoolId) return;
+    const who = [app.child_first_name, app.child_last_name].filter(Boolean).join(" ");
+    if (!confirm(decision === "accept" ? `Accept ${who} and create the pupil record?` : `Reject ${who}'s application?`)) return;
     setBusyId(app.id);
     const r = await decideAdmissionApplicationServer({
       data: { schoolId, applicationId: app.id, decision },
@@ -112,94 +119,83 @@ function AdmissionsPage() {
         <StatCard label="Enrolled" value={accepted} tone="emerald" className="stagger-3" />
       </div>
 
-      <div className="mt-6">
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        {(["pending", "accepted", "rejected", "all"] as const).map((f) => (
+          <button
+            key={f}
+            onClick={() => setFilter(f)}
+            className={filter === f ? "rounded-full bg-navy px-3.5 py-1.5 text-xs font-medium text-navy-foreground" : "rounded-full border border-hairline px-3.5 py-1.5 text-xs text-muted-foreground hover:bg-secondary"}
+          >
+            {f === "all" ? "All" : f[0]!.toUpperCase() + f.slice(1)} ({f === "all" ? list.length : list.filter((a) => a.status === f).length})
+          </button>
+        ))}
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search name, parent or phone"
+          className="ml-auto h-9 min-w-48 flex-1 rounded-full border border-hairline bg-card px-4 text-sm outline-none focus:border-navy sm:max-w-xs sm:flex-none"
+        />
+      </div>
+
+      <div className="mt-4">
         {loading ? (
           <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin" /> Loading applications…
           </div>
         ) : list.length === 0 ? (
-          <SectionCard title="Applications" description="No applications yet.">
+          <SectionCard title="Applications">
             <EmptyState
               icon={ClipboardCheck}
               title="No applications yet"
               description="When parents submit the Apply Now form on your public homepage, their applications will appear here for you to review."
             />
           </SectionCard>
-        ) : (
-          <SectionCard
-            title="Applications"
-            description="Newest first. Accept to create the pupil record with a generated Student ID."
-          >
-            <div className="-mx-5 overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="border-hairline">
-                    <TableHead>Applicant</TableHead>
-                    <TableHead>Class</TableHead>
-                    <TableHead>Parent / guardian</TableHead>
-                    <TableHead>Contact</TableHead>
-                    <TableHead>Submitted</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Student ID</TableHead>
-                    <TableHead>Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {list.map((a) => (
-                    <TableRow key={a.id} className="border-hairline">
-                      <TableCell className="font-medium">
-                        {[a.child_first_name, a.child_last_name].filter(Boolean).join(" ") || "—"}
-                      </TableCell>
-                      <TableCell>{a.class_name ?? "—"}</TableCell>
-                      <TableCell>{a.parent_name}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        <div>{a.parent_phone}</div>
-                        {a.parent_email ? <div className="text-xs">{a.parent_email}</div> : null}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{formatDate(a.created_at)}</TableCell>
-                      <TableCell>
-                        <Pill tone={STATUS_TONE[a.status]}>
-                          {a.status === "pending" ? "Pending" : a.status === "accepted" ? "Accepted" : "Rejected"}
-                        </Pill>
-                      </TableCell>
-                      <TableCell className="numeric text-muted-foreground">
-                        {a.pupil_admission_no ?? "—"}
-                      </TableCell>
-                      <TableCell>
-                        {a.status === "pending" ? (
-                          <div className="flex gap-2">
-                            <Button
-                              size="sm"
-                              onClick={() => decide(a, "accept")}
-                              disabled={busyId === a.id}
-                            >
-                              {busyId === a.id ? <Loader2 className="size-3.5 animate-spin" /> : <UserCheck className="size-3.5" />}
-                              Accept
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => decide(a, "reject")}
-                              disabled={busyId === a.id}
-                            >
-                              <XCircle className="size-3.5" />
-                              Reject
-                            </Button>
-                          </div>
-                        ) : a.status === "accepted" ? (
-                          <span className="inline-flex items-center gap-1 text-xs text-emerald">
-                            <CheckCircle2 className="size-3.5" /> Enrolled
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">No further action</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+        ) : shown.length === 0 ? (
+          <SectionCard title="Applications">
+            <EmptyState icon={ClipboardCheck} title="Nothing here" description="No application matches this filter or search." />
           </SectionCard>
+        ) : (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {shown.map((a) => {
+              const child = [a.child_first_name, a.child_last_name].filter(Boolean).join(" ") || "—";
+              return (
+                <article key={a.id} className="rounded-2xl border border-hairline bg-card p-5 shadow-card">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate font-display text-lg">{child}</p>
+                      <p className="text-xs text-muted-foreground">Applying for {a.class_name ?? "—"} · {ago(a.created_at)}</p>
+                    </div>
+                    <Pill tone={STATUS_TONE[a.status]}>{a.status === "pending" ? "Pending" : a.status === "accepted" ? "Accepted" : "Rejected"}</Pill>
+                  </div>
+                  <div className="mt-3 rounded-xl bg-secondary/50 p-3 text-sm">
+                    <p className="font-medium">{a.parent_name}</p>
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                      <a href={`tel:${a.parent_phone}`} className="text-navy underline">{a.parent_phone}</a>
+                      {a.parent_email ? <a href={`mailto:${a.parent_email}`} className="text-navy underline">{a.parent_email}</a> : null}
+                    </div>
+                  </div>
+                  <div className="mt-4">
+                    {a.status === "pending" ? (
+                      <div className="flex gap-2">
+                        <Button size="sm" onClick={() => decide(a, "accept")} disabled={busyId === a.id}>
+                          {busyId === a.id ? <Loader2 className="size-3.5 animate-spin" /> : <UserCheck className="size-3.5" />} Accept and enrol
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => decide(a, "reject")} disabled={busyId === a.id}>
+                          <XCircle className="size-3.5" /> Reject
+                        </Button>
+                      </div>
+                    ) : a.status === "accepted" ? (
+                      <p className="inline-flex items-center gap-1.5 text-sm text-emerald">
+                        <CheckCircle2 className="size-4" /> Enrolled · Student ID <span className="numeric font-medium">{a.pupil_admission_no ?? "—"}</span>
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">Rejected. No further action.</p>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

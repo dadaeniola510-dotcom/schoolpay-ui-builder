@@ -1,5 +1,7 @@
 import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 import {
+  FileQuestion,
+  ScrollText,
   LayoutDashboard,
   Users,
   Wallet,
@@ -43,6 +45,7 @@ const nav: NavItem[] = [
   { label: "Teachers", to: "/principal/teachers", icon: Users },
   { label: "Classes", to: "/principal/classes", icon: School },
   { label: "Subjects", to: "/principal/subjects", icon: BookOpen },
+  { label: "Past Questions", to: "/principal/past-questions", icon: FileQuestion },
   { label: "Fee Structures", to: "/principal/fee-structures", icon: ListChecks },
   { label: "Fee Overrides", to: "/principal/fee-overrides", icon: ShieldQuestion },
   { label: "Report Cards", to: "/principal/report-cards", icon: ClipboardList },
@@ -56,6 +59,7 @@ const nav: NavItem[] = [
   { label: "School Website", to: "/principal/homepage", icon: Palette },
   { label: "Branding", to: "/principal/branding", icon: Palette },
   { label: "Website Address", to: "/principal/custom-domain", icon: Globe },
+  { label: "Activity Log", to: "/principal/activity-log", icon: ScrollText },
   { label: "Account Settings", to: "/principal/settings", icon: Settings },
 ];
 

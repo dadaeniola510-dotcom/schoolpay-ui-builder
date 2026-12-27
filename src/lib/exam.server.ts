@@ -710,6 +710,7 @@ export const publishResultsServer = createServerFn({ method: "POST" })
       event_type: data.publish ? "result_published" : "result_unpublished",
       metadata: { by: user.userId },
     });
+    await sb.from("audit_log").insert({ actor: user.userId, school_id: exam.school_id, action: data.publish ? "results_published" : "results_unpublished", entity: "exam", entity_id: data.examId });
 
     return { ok: true };
   });
@@ -818,6 +819,9 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
       event_type: `status_${data.status}`,
       metadata: { by: user.userId, from: exam.status },
     });
+    if (data.status === "active" || data.status === "closed") {
+      await sb.from("audit_log").insert({ actor: user.userId, school_id: exam.school_id, action: data.status === "active" ? "exam_started" : "exam_closed", entity: "exam", entity_id: exam.id });
+    }
     return { ok: true };
   });
 

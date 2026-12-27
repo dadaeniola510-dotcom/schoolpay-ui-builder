@@ -162,6 +162,16 @@ async function saveDay(ctx: Ctx, data: { date: string; marks: Record<string, str
               pupilId: c.pupil_id,
               dedupeKey: key,
             });
+            // Email the parent too (free, via Resend). Only for a new absence.
+            if (absent) {
+              const { data: u } = await sb.auth.admin.getUserById(p.parent_id);
+              const to = u?.user?.email;
+              if (to) {
+                const { sendSimpleEmail } = await import("./simple-email.server");
+                const text = `${name} was marked absent from school on ${nice}. If this is a mistake, please contact the school. Open SchoolPay Lite to see the attendance record.`;
+                await sendSimpleEmail({ to, subject: `${name} was marked absent today`, text, html: `<p>${text}</p>` });
+              }
+            }
           }
           await notifyUsers({
             schoolId: g.ctx.schoolId,
