@@ -1,10 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, ClipboardList } from "lucide-react";
 
 import { EmptyState, PageHeader } from "@/components/student/StudentShell";
 import { useAuth } from "@/lib/auth-context";
 import { useStudent } from "@/components/student/context";
 import { useHomework } from "@/lib/supabase-data";
+import { SubmitPanel } from "@/components/homework/SubmitPanel";
+import { getMySubmissionsServer, type MySubmission } from "@/lib/homework-submissions.server";
 import { HomeworkDetails } from "@/components/homework/HomeworkDetails";
 
 export const Route = createFileRoute("/student/assignments")({
@@ -49,6 +52,14 @@ function AssignmentsPage() {
   const { data: homework, loading } = useHomework(schoolId, true);
 
   const { pupil } = useStudent();
+  const [mine, setMine] = useState<Map<string, MySubmission>>(new Map());
+  const loadMine = useCallback(async () => {
+    const r = await getMySubmissionsServer({ data: {} });
+    if (r.ok) setMine(new Map(r.items.map((i) => [i.homeworkId, i])));
+  }, []);
+  useEffect(() => {
+    loadMine();
+  }, [loadMine]);
   // Only this pupil's class (or whole-school) homework.
   const sorted = [...(homework ?? [])]
     .filter((h) => !h.class_id || h.class_id === pupil?.class_id)
@@ -92,6 +103,7 @@ function AssignmentsPage() {
                 </div>
               </div>
               <HomeworkDetails h={a} />
+              <SubmitPanel key={a.id + (mine.get(a.id)?.submittedAt ?? "")} homeworkId={a.id} mine={mine.get(a.id) ?? null} onDone={loadMine} />
             </li>
           ))}
         </ul>

@@ -1,6 +1,7 @@
 import { BookOpen, FileText, Image as ImageIcon, MessageSquare, PenLine, School } from "lucide-react";
 
 import type { HomeworkRow } from "@/lib/supabase-data";
+import { useSignedUrl } from "@/lib/use-signed-url";
 
 export const SOURCE_OPTIONS = [
   { value: "textbook", label: "Textbook", icon: BookOpen, placeholder: "Book title, page and exercise, e.g. New General Maths, page 45, Exercise 3B" },
@@ -44,16 +45,24 @@ export function HomeworkDetails({ h }: { h: HomeworkRow }) {
       {files.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {files.map((u, i) => (
-            <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="group overflow-hidden rounded-lg border border-hairline bg-white">
-              {/\.(png|jpe?g|webp)$/i.test(u.split("?")[0]!) ? (
-                <img src={u} alt={`Attachment ${i + 1}`} className="h-24 w-24 object-cover" />
-              ) : (
-                <span className="flex h-24 w-24 flex-col items-center justify-center gap-1 text-xs text-slate-600"><FileText className="size-6" /> PDF {i + 1}</span>
-              )}
-            </a>
+            <Attachment key={u} url={u} index={i} />
           ))}
         </div>
       ) : null}
     </div>
+  );
+}
+
+export function Attachment({ url, index }: { url: string; index: number }) {
+  const signed = useSignedUrl(url);
+  const isImg = /\.(png|jpe?g|webp)$/i.test(url.split("?")[0]!);
+  return (
+    <a href={signed ?? undefined} target="_blank" rel="noopener noreferrer" aria-busy={!signed} className="group overflow-hidden rounded-lg border border-hairline bg-white">
+      {isImg && signed ? (
+        <img src={signed} alt={`Attachment ${index + 1}`} className="h-24 w-24 object-cover" />
+      ) : (
+        <span className="flex h-24 w-24 flex-col items-center justify-center gap-1 text-xs text-slate-600"><FileText className="size-6" /> {isImg ? "Photo" : "PDF"} {index + 1}</span>
+      )}
+    </a>
   );
 }

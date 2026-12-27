@@ -316,6 +316,7 @@ function CreateExamModal({
   const [scheduledEnd, setScheduledEnd] = useState("");
   const [showResults, setShowResults] = useState(false);
   const [allowReview, setAllowReview] = useState(true);
+  const [shuffle, setShuffle] = useState(true);
   const [saving, setSaving] = useState(false);
 
   // Campus: for campus-restricted users, always use their campus.
@@ -346,8 +347,8 @@ function CreateExamModal({
         passMark: passMark,
         scheduledStart: scheduledStart ? new Date(scheduledStart).toISOString() : null,
         scheduledEnd: scheduledEnd ? new Date(scheduledEnd).toISOString() : null,
-        randomizeQuestions: false,
-        randomizeOptions: false,
+        randomizeQuestions: shuffle,
+        randomizeOptions: shuffle,
         showResults,
         allowReview,
       },
@@ -433,12 +434,15 @@ function CreateExamModal({
               <input type="datetime-local" value={scheduledEnd} onChange={(e) => setScheduledEnd(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-brass-gold focus:outline-none" />
             </div>
           </div>
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
             <label className="flex items-center gap-2 text-xs text-slate-600">
               <input type="checkbox" checked={showResults} onChange={(e) => setShowResults(e.target.checked)} /> Show results immediately
             </label>
             <label className="flex items-center gap-2 text-xs text-slate-600">
               <input type="checkbox" checked={allowReview} onChange={(e) => setAllowReview(e.target.checked)} /> Allow review after submission
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              <input type="checkbox" checked={shuffle} onChange={(e) => setShuffle(e.target.checked)} /> Shuffle questions and options per pupil
             </label>
           </div>
         </div>

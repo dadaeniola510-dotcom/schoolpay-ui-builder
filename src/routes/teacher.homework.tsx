@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -20,6 +20,8 @@ import { useClasses, useHomework, useSubjects, useTeacherFlags } from "@/lib/sup
 import { getSupabase } from "@/lib/supabase";
 import { formatDate } from "@/lib/dashboard-utils";
 import { uploadHomeworkFileServer } from "@/lib/teacher-notes.server";
+import { gradeSubmissionServer, listSubmissionsServer, type StaffSubmission } from "@/lib/homework-submissions.server";
+import { Attachment } from "@/components/homework/HomeworkDetails";
 import { HomeworkDetails, SOURCE_OPTIONS } from "@/components/homework/HomeworkDetails";
 
 export const Route = createFileRoute("/teacher/homework")({
@@ -39,6 +41,75 @@ export const Route = createFileRoute("/teacher/homework")({
   }),
   component: HomeworkPage,
 });
+
+function SubmissionsPanel({ schoolId, homeworkId }: { schoolId: string; homeworkId: string }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<StaffSubmission[] | null>(null);
+  const [classSize, setClassSize] = useState(0);
+  const [edits, setEdits] = useState<Record<string, { score: string; feedback: string }>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const r = await listSubmissionsServer({ data: { schoolId, homeworkId } });
+    if (!r.ok) return setError(r.error);
+    setError(null);
+    setItems(r.items);
+    setClassSize(r.classSize);
+  }, [schoolId, homeworkId]);
+
+  async function save(s: StaffSubmission) {
+    const e = edits[s.id] ?? { score: s.score != null ? String(s.score) : "", feedback: s.feedback ?? "" };
+    const r = await gradeSubmissionServer({ data: { schoolId, submissionId: s.id, score: e.score === "" ? null : Number(e.score), feedback: e.feedback } });
+    if (!r.ok) return toast.error(r.error);
+    toast.success("Saved");
+    load();
+  }
+
+  return (
+    <div className="mt-4 border-t border-hairline pt-3">
+      <button
+        type="button"
+        onClick={() => {
+          setOpen((v) => !v);
+          if (!items) load();
+        }}
+        className="text-xs font-medium text-ink-navy underline"
+      >
+        {open ? "Hide answers" : "View pupils' answers"}{items ? ` (${items.length} of ${classSize})` : ""}
+      </button>
+      {open ? (
+        error ? (
+          <p className="mt-2 text-xs text-red-600">{error}</p>
+        ) : !items ? (
+          <p className="mt-2 text-xs text-slate-muted">Loading…</p>
+        ) : items.length === 0 ? (
+          <p className="mt-2 text-xs text-slate-muted">No pupil has submitted yet.</p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {items.map((s) => {
+              const e = edits[s.id] ?? { score: s.score != null ? String(s.score) : "", feedback: s.feedback ?? "" };
+              return (
+                <li key={s.id} className="rounded-lg border border-hairline bg-white p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-medium text-ink-navy">{s.pupilName}</p>
+                    <span className="text-[11px] text-slate-muted">{new Date(s.submittedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
+                  </div>
+                  {s.body ? <p className="mt-2 whitespace-pre-wrap text-sm">{s.body}</p> : null}
+                  {s.fileUrls.length > 0 ? <div className="mt-2 flex flex-wrap gap-2">{s.fileUrls.map((u, i) => <Attachment key={u} url={u} index={i} />)}</div> : null}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Input type="number" min={0} placeholder="Score" value={e.score} onChange={(ev) => setEdits((p) => ({ ...p, [s.id]: { ...e, score: ev.target.value } }))} className="h-9 w-24" />
+                    <Input placeholder="Feedback for the pupil" value={e.feedback} onChange={(ev) => setEdits((p) => ({ ...p, [s.id]: { ...e, feedback: ev.target.value } }))} className="h-9 min-w-40 flex-1" />
+                    <Button size="sm" onClick={() => save(s)}>Save</Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      ) : null}
+    </div>
+  );
+}
 
 function HomeworkPage() {
   const { session } = useAuth();
@@ -347,6 +418,7 @@ function HomeworkPage() {
                   <p className="mt-3 text-sm leading-relaxed text-slate-muted">{h.body}</p>
                 ) : null}
                 <HomeworkDetails h={h} />
+                {schoolId ? <SubmissionsPanel schoolId={schoolId} homeworkId={h.id} /> : null}
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-[11px] text-slate-muted">
                     Set on <Mono>{formatDate(h.created_at.slice(0, 10))}</Mono>

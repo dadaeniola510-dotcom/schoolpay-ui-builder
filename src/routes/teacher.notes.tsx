@@ -1,3 +1,4 @@
+import { SignedLink } from "@/components/SignedLink";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { UploadCloud } from "lucide-react";
@@ -163,9 +164,9 @@ function NotesPage() {
                   <p className="text-sm text-ink-navy">{n.title}</p>
                   <p className="mt-1 text-xs text-slate-muted">
                     {n.file_url ? (
-                      <a href={n.file_url} target="_blank" rel="noreferrer" className="text-brass underline">
-                        Download
-                      </a>
+                      <SignedLink url={n.file_url} className="text-brass underline">
+                        Open
+                      </SignedLink>
                     ) : null}
                     {" · uploaded "}
                     <Mono>{formatDate(n.created_at.slice(0, 10))}</Mono>
