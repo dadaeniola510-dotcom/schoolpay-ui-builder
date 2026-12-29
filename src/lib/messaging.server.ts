@@ -15,19 +15,10 @@ export function messagingSvc() {
   return createClient(m ? `https://${m[1]}.supabase.co` : url, key, { auth: { persistSession: false } });
 }
 
-export const CATEGORIES = [
-  { key: "fee_reminder", label: "Fee reminders", blurb: "Unpaid or part-paid fees." },
-  { key: "payment_receipt", label: "Payment receipts", blurb: "Sent when a payment is confirmed." },
-  { key: "absence", label: "Absence alerts", blurb: "When a pupil is marked absent." },
-  { key: "results", label: "Results published", blurb: "When report cards are released." },
-  { key: "announcement", label: "School announcements", blurb: "General notices to parents." },
-] as const;
-export type CategoryKey = (typeof CATEGORIES)[number]["key"];
+import { CATEGORIES, defaultPrefs, type CategoryKey } from "./messaging-constants";
 
-/** Safe defaults: in-app always on; paid channels OFF until the owner opts in. */
-export function defaultPrefs() {
-  return CATEGORIES.map((c) => ({ category: c.key, in_app: true, sms: false, whatsapp: false }));
-}
+export { CATEGORIES, defaultPrefs };
+export type { CategoryKey };
 
 export type Pricing = {
   nairaPerCredit: number;
@@ -111,6 +102,7 @@ export type MessagingOverview = {
   transactions: { id: string; type: string; delta: number; balanceAfter: number; createdAt: string; reference: string | null }[];
   sentToday: number;
   canEdit: boolean;
+  smsLive: boolean;
 };
 
 export const getMessagingOverviewServer = createServerFn({ method: "POST" })
@@ -166,6 +158,7 @@ export const getMessagingOverviewServer = createServerFn({ method: "POST" })
         })),
         sentToday: today.count ?? 0,
         canEdit: auth.user.role === "owner",
+        smsLive: !!process.env["TERMII_API_KEY"]?.trim() && !!process.env["TERMII_SENDER_ID"]?.trim(),
       },
     };
   });

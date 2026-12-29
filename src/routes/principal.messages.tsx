@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { SmsTab } from "@/components/communication/CommunicationSettings";
+import { MessagingHub } from "@/components/messaging/MessagingHub";
 import { WhatsAppIntegration } from "@/components/settings/WhatsAppIntegration";
 import { useAuth } from "@/lib/auth-context";
 import { getReminderStatusServer, sendFeeRemindersServer } from "@/lib/reminder-engine.server";
@@ -50,6 +50,7 @@ function MessagesPage() {
   const [unpaid, setUnpaid] = useState(0);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState<Key | null>(null);
+  const [tab, setTab] = useState<"reminders" | "sms">("reminders");
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
   const [sending, setSending] = useState(false);
   const [last, setLast] = useState<{ sent: number; failed: number; channel: string } | null>(null);
@@ -99,6 +100,23 @@ function MessagesPage() {
         }
       />
 
+      <div role="tablist" className="flex gap-1 rounded-xl border border-hairline bg-secondary/40 p-1 text-sm">
+        {([["reminders", "Fee reminders"], ["sms", "SMS & credits"]] as const).map(([k, label]) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={`flex-1 rounded-lg px-3 py-2 font-medium transition ${tab === k ? "bg-card shadow-sm" : "text-muted-foreground"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "sms" ? <MessagingHub callbackPath="/principal/messages" /> : null}
+
+      {tab === "reminders" ? (<>
       {/* Step 1 */}
       <SectionCard title="1. Choose how to reach parents" description="WhatsApp first, then SMS, then email. Email is always ready.">
         <ul className="divide-y divide-border/70">
@@ -109,7 +127,7 @@ function MessagesPage() {
               <li key={c.key}>
                 <button
                   type="button"
-                  onClick={() => { if (c.key !== "email") setOpen(c.key); }}
+                  onClick={() => { if (c.key === "sms") setTab("sms"); else if (c.key !== "email") setOpen(c.key); }}
                   className="flex w-full items-center gap-4 py-4 text-left transition hover:bg-muted/40 sm:px-2"
                 >
                   <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${on ? "bg-emerald/10 text-emerald" : "bg-muted text-muted-foreground"}`}>
@@ -119,7 +137,7 @@ function MessagesPage() {
                     <span className="block text-sm font-semibold">{c.label}</span>
                     <span className="block text-xs text-muted-foreground">{c.blurb}</span>
                   </span>
-                  {on ? <Pill tone="emerald">{c.key === "email" ? "Ready" : "Connected"}</Pill> : <Pill tone="slate">{c.key === "email" ? "Unavailable" : "Set up"}</Pill>}
+                  {on ? <Pill tone="emerald">{c.key === "email" ? "Ready" : c.key === "sms" ? "Live" : "Connected"}</Pill> : <Pill tone="slate">{c.key === "email" ? "Unavailable" : c.key === "sms" ? "Activating" : "Set up"}</Pill>}
                   {c.key === "email" ? null : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
                 </button>
               </li>
@@ -176,16 +194,17 @@ function MessagesPage() {
         ) : null}
       </SectionCard>
 
+      </>) : null}
+
       <Dialog open={open !== null} onOpenChange={(o) => { if (!o) { setOpen(null); void reload(); } }}>
         <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="font-display">
-              {open === "whatsapp" ? "WhatsApp" : open === "sms" ? "SMS" : "Email"} setup
+              {open === "whatsapp" ? "WhatsApp" : "Email"} setup
             </DialogTitle>
           </DialogHeader>
           {open === "whatsapp" ? <WhatsAppIntegration embedded /> : null}
-          {open === "sms" ? <SmsTab schoolId={schoolId} /> : null}
-          
+                    
         </DialogContent>
       </Dialog>
     </div>
