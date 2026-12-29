@@ -99,12 +99,6 @@ function Home() {
     <PublicShell>
       <Hero />
       <HowItWorks />
-      <PhotoBreak
-        src="https://images.unsplash.com/photo-1744809482817-9a9d4fc280af?auto=format&fit=crop&w=1200&q=80"
-        alt="A teacher instructing students in a classroom in Accra, Ghana"
-        heading="Built for the classroom"
-        caption="From attendance to results — everything your teachers need, in one place."
-      />
       <Features />
       <PhotoBreak
         src="https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1200&q=80"

@@ -181,6 +181,11 @@
     border-color: var(--color-border);
   }
 
+  html, body {
+    max-width: 100%;
+    overflow-x: clip; /* nothing may widen the page past the phone screen */
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);

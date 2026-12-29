@@ -1,15 +1,7 @@
 import { Link } from "@tanstack/react-router";
 
 import { Reveal } from "@/components/motion/Reveal";
-import {
-  FOUNDING_DISCOUNT_PERCENT,
-  FOUNDING_LICENCE_PRICE,
-  FOUNDING_SCHOOL_LIMIT,
-  INCLUDED_SUPPORT_MONTHS,
-  LICENCE_PRICE,
-  PRICING_TIERS,
-  formatNaira,
-} from "@/lib/pricing";
+import { INCLUDED_SUPPORT_MONTHS } from "@/lib/pricing";
 
 const INCLUDED = [
   "Fee collection, reminders and payment plans",
@@ -20,48 +12,36 @@ const INCLUDED = [
   `${INCLUDED_SUPPORT_MONTHS} months of hosting, updates and support`,
 ];
 
+const STEPS = [
+  { n: "01", title: "Register your school", body: "Free for 14 days. No credit card needed." },
+  { n: "02", title: "Enter your details", body: "Your pupil count, campuses and how you collect fees." },
+  { n: "03", title: "Get your custom price", body: "A naira price made for your school, shown before you pay anything." },
+];
+
 export function Pricing() {
   return (
     <section id="pricing" className="border-t border-border/70 bg-card">
       <div className="mx-auto w-full max-w-6xl px-5 py-20 sm:px-8 sm:py-24">
         <Reveal>
           <h2 className="max-w-2xl font-display text-3xl leading-tight font-semibold tracking-tight text-balance text-foreground sm:text-4xl">
-            One licence. Pay once. The first year is on us.
+            A price made for your school.
           </h2>
           <p className="mt-4 max-w-2xl text-lg leading-relaxed text-muted-foreground">
-            Every school pays the same one-time licence, in naira, and gets every feature. From
-            year 2, a small annual management fee that grows with your school keeps everything
-            running. Every school starts with a 14-day free trial — no credit card required.
+            A school with 80 pupils and a school with 1,200 should not pay the same. So there is no
+            one-size price list. Enter your school&apos;s details and we work out a custom price for
+            you, in naira. It is a one-time licence, not a monthly subscription.
           </p>
         </Reveal>
 
-        <Reveal delay={80}>
-          <div className="mt-6 max-w-3xl rounded-2xl border border-brass/40 bg-brass-soft/40 px-5 py-4 text-sm leading-relaxed text-foreground">
-            <strong>Founding School Program</strong> — {FOUNDING_DISCOUNT_PERCENT}% off your
-            licence and your management fee locked in for life. Limited to our first{" "}
-            {FOUNDING_SCHOOL_LIMIT} schools.
-          </div>
-        </Reveal>
-
         <div className="mt-12 grid gap-5 lg:grid-cols-5">
-          {/* Licence card */}
           <Reveal className="lg:col-span-3">
             <article className="flex h-full flex-col rounded-2xl border border-brass/50 bg-background p-6 ring-1 ring-brass/25 shadow-lift sm:p-8">
               <h3 className="font-display text-lg font-semibold text-foreground">
-                SchoolPay Lite licence
+                Every school gets everything
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                One price for every school, whatever its size.
+                No locked features. Your price depends on your size, not on what you can use.
               </p>
-              <div className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="numeric text-sm text-muted-foreground line-through">
-                  {formatNaira(LICENCE_PRICE)}
-                </span>
-                <span className="numeric text-4xl font-semibold text-foreground">
-                  {formatNaira(FOUNDING_LICENCE_PRICE)}
-                </span>
-                <span className="text-sm text-muted-foreground">one-time, founding price</span>
-              </div>
               <ul className="mt-6 space-y-3 text-sm text-muted-foreground">
                 {INCLUDED.map((p) => (
                   <li key={p} className="flex gap-3">
@@ -74,42 +54,31 @@ export function Pricing() {
                 to="/register-school"
                 className="mt-8 inline-flex items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:opacity-90"
               >
-                Start free trial
+                Get my custom price
               </Link>
             </article>
           </Reveal>
 
-          {/* Management fee by size */}
           <Reveal delay={80} className="lg:col-span-2">
             <article className="flex h-full flex-col rounded-2xl border border-border bg-background p-6 shadow-card sm:p-7">
-              <h3 className="font-display text-lg font-semibold text-foreground">
-                Annual management fee
-              </h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                From year 2, by school size. Pays for hosting, daily backups and security, support,
-                updates and the AI assistant on free models. Premium AI is an optional extra.
-              </p>
-              <dl className="mt-5 divide-y divide-border/70 text-sm">
-                {PRICING_TIERS.map((t) => (
-                  <div key={t.name} className="flex items-baseline justify-between gap-3 py-3">
-                    <dt className="text-foreground">
-                      {t.name}
-                      <span className="block text-xs text-muted-foreground">{t.pupils}</span>
-                    </dt>
-                    <dd className="numeric font-medium text-foreground">
-                      {formatNaira(t.managementFee)}
-                      {t.name === "Large" ? "+" : ""}
-                      <span className="text-xs font-normal text-muted-foreground"> /year</span>
-                    </dd>
-                  </div>
+              <h3 className="font-display text-lg font-semibold text-foreground">How it works</h3>
+              <ol className="mt-5 space-y-5">
+                {STEPS.map((s) => (
+                  <li key={s.n} className="flex gap-4">
+                    <span className="numeric text-xs text-brass">{s.n}</span>
+                    <div>
+                      <p className="text-sm font-medium text-foreground">{s.title}</p>
+                      <p className="mt-0.5 text-sm text-muted-foreground">{s.body}</p>
+                    </div>
+                  </li>
                 ))}
-              </dl>
-              <p className="mt-auto pt-4 text-xs leading-relaxed text-muted-foreground">
-                Multi-school groups and trusts:{" "}
-                <Link to="/register-school" className="underline">
-                  contact us
+              </ol>
+              <p className="mt-auto pt-5 text-xs leading-relaxed text-muted-foreground">
+                Running several schools or campuses?{" "}
+                <Link to="/contact" className="underline">
+                  Talk to us
                 </Link>{" "}
-                for tailored pricing.
+                for a group price.
               </p>
             </article>
           </Reveal>
@@ -117,9 +86,9 @@ export function Pricing() {
 
         <Reveal delay={120}>
           <p className="mt-8 text-sm text-muted-foreground">
-            All prices in naira. Your school&apos;s size is based on its real pupil count. If you
-            skip the management fee, your school keeps its data and core features. The struck-through
-            figure is the regular licence price outside the Founding School Program.
+            All prices are in naira. From year 2 a small annual management fee, based on your
+            school&apos;s size, keeps hosting, backups, support and updates running. If you skip it,
+            your school keeps its data and core features.
           </p>
         </Reveal>
       </div>

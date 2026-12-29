@@ -21,7 +21,7 @@ export function Features() {
           {HOMEPAGE_HIGHLIGHTS.map((f, i) => (
             <Reveal key={f.label} delay={i * 50}>
               <article className="flex h-full flex-col rounded-xl border border-border bg-card p-5 shadow-card transition-shadow hover:shadow-lift sm:p-6">
-                <span className="numeric text-xs text-brass">{f.label}</span>
+                <span className="numeric text-xs text-brass">{String(i + 1).padStart(2, "0")}</span>
                 <h4 className="mt-3 font-display text-base font-semibold text-foreground">{f.title}</h4>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{f.body}</p>
               </article>

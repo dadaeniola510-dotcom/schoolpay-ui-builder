@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   Clock,
@@ -471,15 +472,28 @@ function ExamTake() {
     const questions = examData.questions;
     const options = examData.options;
     const q = questions[currentQ];
-    if (!q) return null;
+    if (!q) {
+      return createPortal(
+        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 bg-parchment p-6 text-center">
+          <AlertCircle className="size-10 text-amber-500" />
+          <p className="max-w-xs text-sm text-slate-600">This exam has no questions yet. Please tell your teacher.</p>
+          <button onClick={() => navigate({ to: "/student/exams" })} className="rounded-lg bg-ink-navy px-4 py-2 text-xs text-white">
+            Back to Exams
+          </button>
+        </div>,
+        document.body,
+      );
+    }
     const qOptions = options.filter((o) => o.question_id === q.id);
     const ans = answers.get(q.id);
     const answeredCount = Array.from(answers.values()).filter((a) => a.selectedOptionId || a.answerText).length;
     const markedCount = Array.from(answers.values()).filter((a) => a.marked).length;
     const timeColor = timeLeft < 60 ? "text-red-500" : timeLeft < 300 ? "text-amber-500" : "text-ink-navy";
 
-    return (
-      <div className="fixed inset-0 z-[100] select-none overflow-y-auto bg-parchment p-3 lg:p-6" style={{ WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
+    // Portal to <body>: an ancestor with a transform/animation makes `fixed`
+    // relative to that ancestor, which collapsed the exam to a cut-off strip.
+    return createPortal(
+      <div className="fixed inset-0 z-[100] select-none overflow-y-auto bg-parchment p-3 lg:p-6" style={{ WebkitUserSelect: "none", WebkitTouchCallout: "none", height: "100dvh" }}>
       {warning && (
         <div className="fixed inset-0 z-[110] flex items-center justify-center bg-ink-navy/95 p-6">
           <div className="max-w-sm rounded-3xl bg-white p-8 text-center shadow-xl">
@@ -626,7 +640,8 @@ function ExamTake() {
           </div>
         </div>
       </div>
-      </div>
+      </div>,
+      document.body,
     );
   }
 

@@ -60,7 +60,7 @@ export const FEATURE_GROUPS: Group[] = [
       { label: "21", title: "Role-Based Access", body: "Owner, principal, finance, teacher, parent and student — each sees only what their role permits." },
       { label: "22", title: "Security & RLS", body: "Row-level security isolates every school's data. Financial records and student data are protected by policy." },
       { label: "23", title: "School Public Homepage", body: "Every school gets a public homepage at {slug}.schoolpaylite.com.ng — or a custom domain." },
-      { label: "24", title: "Subscription Management", body: "14-day free trial, then naira-priced monthly plans by pupil count. Cancel any time." },
+      { label: "24", title: "Licence & Billing", body: "14-day free trial, then a naira price worked out for your school. Enter your details to get your custom price." },
     ],
   },
 ];

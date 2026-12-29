@@ -76,7 +76,7 @@ export function ProductShowcase() {
           <div className="flex items-center justify-between">
             <div>
               <p className="font-display text-sm font-semibold text-foreground sm:text-base">Good morning, Principal</p>
-              <p className="text-xs text-muted-foreground">First Term · 2025/2026 Session</p>
+              <p className="text-xs text-muted-foreground">First Term · 2026/2027 Session</p>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald/30 bg-emerald-soft/40 px-2.5 py-1 text-xs font-medium text-emerald">
               <span className="size-1.5 rounded-full bg-emerald" /> Trial · 9 days left
