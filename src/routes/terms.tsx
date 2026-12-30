@@ -100,8 +100,8 @@ function TermsPage() {
             <h3 className="mt-4 text-base font-semibold text-foreground">One-time licence</h3>
             <p className="mt-1">
               After the trial, schools buy a one-time licence to continue using
-              the Service. The licence fee is the same for every school and is shown on
-              the homepage and in the registration flow. The licence includes the
+              the Service. The licence fee is a custom price worked out for each school from
+              the details it submits, such as its pupil count, and is confirmed before any payment. The licence includes the
               first twelve months of hosting, updates and support.
             </p>
             <h3 className="mt-4 text-base font-semibold text-foreground">Annual management fee</h3>
@@ -209,7 +209,7 @@ function TermsPage() {
               not a substitute for teacher instruction. AI-generated responses may
               contain errors; students should verify information with their
               teachers. A school that does not want its students to use the AI Study
-              Assistant can ask us at avenixlabsadmin@gmail.com to switch it off
+              Assistant can ask us at founder@schoolpaylite.com.ng to switch it off
               for the school or for specific students.
             </p>
           </section>
@@ -334,11 +334,14 @@ function TermsPage() {
               <p className="mt-2 text-sm">
                 Email:{" "}
                 <a
-                  href="mailto:avenixlabsadmin@gmail.com"
+                  href="mailto:founder@schoolpaylite.com.ng"
                   className="text-brass underline underline-offset-2 hover:text-brass/80"
                 >
-                  avenixlabsadmin@gmail.com
+                  founder@schoolpaylite.com.ng
                 </a>
+              </p>
+              <p className="text-sm text-muted-foreground">
+                If that address does not reply, write to avenixlabsadmin@gmail.com.
               </p>
               <p className="text-sm">
                 Phone:{" "}

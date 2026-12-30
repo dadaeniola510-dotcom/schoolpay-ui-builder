@@ -8,7 +8,7 @@ import {
   LayoutDashboard,
   Plus,
   Settings,
-  Wallet,
+  Wallet, CalendarClock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
@@ -49,6 +49,7 @@ const nav = [
   { to: "/parent/fees", label: "Fees", icon: Wallet, exact: false },
   { to: "/parent/plans", label: "Plans", icon: CreditCard, exact: false },
   { to: "/parent/school", label: "School", icon: CalendarDays, exact: false },
+  { to: "/parent/timetable", label: "Timetable", icon: CalendarClock, exact: false },
   { to: "/parent/reports", label: "Reports", icon: GraduationCap, exact: false },
   { to: "/parent/settings", label: "Settings", icon: Settings, exact: false },
 ] as const;

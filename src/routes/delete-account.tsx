@@ -47,8 +47,8 @@ function DeleteAccountPage() {
             </h2>
             <p className="mt-3">
               If you cannot sign in, email{" "}
-              <a className="text-brass underline underline-offset-2" href="mailto:avenixlabsadmin@gmail.com?subject=Account%20deletion%20request">
-                avenixlabsadmin@gmail.com
+              <a className="text-brass underline underline-offset-2" href="mailto:founder@schoolpaylite.com.ng?subject=Account%20deletion%20request">
+                founder@schoolpaylite.com.ng
               </a>{" "}
               with the subject &ldquo;Account deletion request&rdquo;. Please include the email address or Student ID
               on the account and the name of your school so we can verify it is you. We will complete the request

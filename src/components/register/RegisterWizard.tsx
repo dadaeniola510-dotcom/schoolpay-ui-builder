@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { LICENCE_PRICE, formatNaira, tierForPupilCount } from "@/lib/pricing";
+import { QuoteCalculator } from "@/components/pricing/QuoteCalculator";
 import { SCHOOL_TYPE_INFO } from "@/lib/default-classes";
 import { extractLogoPalette } from "@/lib/logo-colors";
 import { useAuth } from "@/lib/auth-context";
@@ -525,13 +526,17 @@ export function RegisterWizard() {
             <Field id="schoolEmail" label="School email" value={form.schoolEmail} onChange={set("schoolEmail")} error={errors.schoolEmail} type="email" placeholder="admin@school.edu.ng" />
             <div>
               <Field id="pupilEstimate" label="Estimated number of pupils" value={form.pupilEstimate} onChange={set("pupilEstimate")} error={errors.pupilEstimate} type="number" placeholder="e.g. 320" />
-              {Number(form.pupilEstimate) >= 1 ? (
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  {tier.name} size · one-time licence {formatNaira(LICENCE_PRICE)}, then {formatNaira(tier.managementFee)}
-                  {tier.name === "Large" ? "+" : ""}/year from year 2.
-                </p>
-              ) : null}
             </div>
+            <div className="rounded-xl border border-gold/40 bg-gold/10 p-3.5 text-sm sm:col-span-2" role="note">
+              <strong>Important:</strong> the details you give here are used to work out your school&apos;s price. Please enter your real
+              pupil count. Your price is shown below and is confirmed before you pay anything.
+            </div>
+            {Number(form.pupilEstimate) >= 1 ? (
+              <div className="rounded-2xl border border-border bg-card p-4 sm:col-span-2 sm:p-5">
+                <p className="font-display text-base font-semibold">Your custom price</p>
+                <QuoteCalculator pupils={Number(form.pupilEstimate)} className="mt-1" />
+              </div>
+            ) : null}
             <div className="sm:col-span-2">
               <Field id="existingWebsite" label="Current school website (optional)" value={form.existingWebsite} onChange={set("existingWebsite")} error={errors.existingWebsite} placeholder="https://yourschool.edu.ng" />
               <p className="mt-1.5 text-xs text-muted-foreground">If you have one, we will help move your content over once you are approved.</p>

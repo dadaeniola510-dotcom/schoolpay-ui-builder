@@ -15,6 +15,7 @@ import { requireAuth } from "./auth-guard.server";
 import { createClient } from "@supabase/supabase-js";
 
 import { requireSchoolAdmin } from "./auth-guard.server";
+import { sendPaidSms, smsConfigured } from "./sms.server";
 import { sendWhatsAppMessage } from "./whatsapp.server";
 
 function svcClient() {
@@ -42,7 +43,8 @@ async function getChannels(sb: ReturnType<typeof svcClient>, schoolId: string) {
   // so schools never have to enter SMTP details.
   const platformEmail = !!process.env["RESEND_API_KEY"]?.trim();
   return {
-    sms: (sms.data as any) ?? null,
+    // SMS runs on the platform's Termii account and the school's credits.
+    sms: smsConfigured() ? { connected: true, platform: true } : null,
     email: platformEmail ? { connected: true, platform: true } : ((email.data as any) ?? null),
     whatsapp: (wa.data as any) ?? null,
   };
@@ -82,22 +84,6 @@ async function alreadySentToday(
     .gte("sent_at", today)
     .limit(1);
   return (data?.length ?? 0) > 0;
-}
-
-async function sendSms(cfg: any, phone: string, message: string): Promise<{ ok: boolean; error: string | null }> {
-  if (!cfg?.api_key || !cfg?.base_url) return { ok: false, error: "SMS not configured" };
-  try {
-    const res = await fetch(`${cfg.base_url}/sms/send`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${cfg.api_key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ to: phone, from: cfg.sender_id ?? "SCHLPAY", sms: message }),
-    });
-    const json: any = await res.json().catch(() => ({}));
-    if (!res.ok && !json?.status) return { ok: false, error: json?.message ?? `HTTP ${res.status}` };
-    return { ok: true, error: null };
-  } catch (e: any) {
-    return { ok: false, error: e?.message ?? "Network error" };
-  }
 }
 
 async function sendEmail(cfg: any, to: string, subject: string, body: string, schoolName = "SchoolPay Lite"): Promise<{ ok: boolean; error: string | null }> {
@@ -209,7 +195,7 @@ export const sendFeeRemindersServer = createServerFn({ method: "POST" })
     if (parentIds.length > 0) {
       const { data: parentData } = await sb
         .from("profiles")
-        .select("id,full_name,phone,email")
+        .select("id,full_name,phone,email,sms_consent")
         .in("id", parentIds);
       parents = parentData ?? [];
     }
@@ -243,8 +229,20 @@ export const sendFeeRemindersServer = createServerFn({ method: "POST" })
 
       if (channel === "whatsapp" && parent?.phone) {
         result = await sendWhatsapp(sb, data.schoolId, parent.phone, message);
-      } else if (channel === "sms" && parent?.phone) {
-        result = await sendSms(channels.sms, parent.phone, message);
+      } else if (channel === "sms" && parent?.phone && parent.sms_consent) {
+        const r = await sendPaidSms({
+          schoolId: data.schoolId,
+          to: parent.phone,
+          text: message,
+          category: "fee_reminder",
+          pupilId: pupil.id,
+          sentBy: auth.user.userId,
+        });
+        if (!r.ok && (r.code === "no_credits" || r.code === "cap" || r.code === "suspended")) {
+          await logReminder(sb, data.schoolId, pupil.id, channel, false, r.error);
+          return { ok: false, error: `${r.error} ${sent} reminder${sent === 1 ? "" : "s"} went out before it stopped.` };
+        }
+        result = r.ok ? { ok: true, error: null } : { ok: false, error: r.error };
       } else if (channel === "email" && parent?.email) {
         result = await sendEmail(channels.email, parent.email, `Fee reminder — ${schoolName}`, message, schoolName);
       } else if (channels.email?.platform && parent?.email) {

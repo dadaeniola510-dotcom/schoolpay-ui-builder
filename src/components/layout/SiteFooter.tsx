@@ -1,3 +1,4 @@
+import { BACKUP_EMAIL, SUPPORT_EMAIL } from "@/lib/contact";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 
@@ -88,11 +89,17 @@ export function SiteFooter() {
             <ul className="mt-4 space-y-3 text-sm">
               <li>
                 <a
-                  href="mailto:avenixlabsadmin@gmail.com"
+                  href={`mailto:${SUPPORT_EMAIL}`}
                   className="break-all text-foreground transition-colors hover:text-brass"
                 >
-                  avenixlabsadmin@gmail.com
+                  {SUPPORT_EMAIL}
                 </a>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  No reply? Try{" "}
+                  <a href={`mailto:${BACKUP_EMAIL}`} className="break-all underline underline-offset-2 hover:text-brass">
+                    {BACKUP_EMAIL}
+                  </a>
+                </p>
               </li>
               <li>
                 <a href="tel:+2347061477231" className="numeric text-foreground transition-colors hover:text-brass">

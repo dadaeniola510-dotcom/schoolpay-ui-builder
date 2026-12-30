@@ -6,6 +6,7 @@ import {
   Wallet,
   ScrollText,
   Library,
+  FileQuestion,
   Users,
   Flag,
 } from "lucide-react";
@@ -28,6 +29,7 @@ const nav: NavItem[] = [
   { label: "Flagged Reversals", to: "/admin/reversals", icon: Flag },
   { label: "Audit Log", to: "/admin/audit", icon: ScrollText },
   { label: "Shared Library", to: "/admin/library", icon: Library },
+  { label: "Past Questions", to: "/admin/past-questions", icon: FileQuestion },
   { label: "Manage Staff", to: "/admin/staff", icon: Users, locked: true },
 ];
 

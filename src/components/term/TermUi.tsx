@@ -32,19 +32,24 @@ function useCurrentTerm() {
 }
 
 /** Small pill every role sees: "First Term · 2026/27". */
-export function TermPill({ className }: { className?: string }) {
+export function TermPill({ className, compact }: { className?: string; compact?: boolean }) {
   const { term, loaded } = useCurrentTerm();
   if (!loaded) return null;
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-hairline bg-card px-3 py-1.5 text-xs font-medium shadow-sm",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-card px-3 py-1.5 text-xs font-medium shadow-sm",
+        compact && "px-2.5 py-1 text-[11px]",
         className,
       )}
       title="Current term"
     >
-      <CalendarDays className="size-3.5 text-gold" />
-      {term ? `${term.name} · ${term.session}` : "Term not set"}
+      <CalendarDays className={cn("size-3.5 text-gold", compact && "hidden min-[400px]:block")} />
+      {term
+        ? compact
+          ? `${term.name.replace(/ term$/i, "")} · ${term.session}`
+          : `${term.name} · ${term.session}`
+        : "Term not set"}
     </span>
   );
 }

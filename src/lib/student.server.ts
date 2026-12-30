@@ -283,6 +283,12 @@ export type SignUpParentResult =
 export const signUpParentServer = createServerFn({ method: "POST" })
   .validator((input: SignUpParentInput) => input)
   .handler(async ({ data }): Promise<SignUpParentResult> => {
+    data = { ...data, email: (data.email ?? "").trim().toLowerCase(), name: (data.name ?? "").trim() };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email) || data.email.length > 200)
+      return { ok: false, error: "Enter a valid email address." };
+    if (typeof data.password !== "string" || data.password.length < 8 || data.password.length > 128)
+      return { ok: false, error: "Password must be at least 8 characters." };
+    if (!data.name || data.name.length > 120) return { ok: false, error: "Enter your name." };
     const sb = svcClient();
 
     const { data: userData, error: createError } = await sb.auth.admin.createUser({

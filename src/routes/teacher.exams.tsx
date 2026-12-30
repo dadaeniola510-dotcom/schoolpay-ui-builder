@@ -25,6 +25,7 @@ import {
   addQuestionServer,
   addQuestionsBulkServer,
   deleteQuestionServer,
+  deleteExamServer,
   getExamQuestionsStaffServer,
 } from "@/lib/exam.server";
 import { useSchoolExams, useExamAttempts, type ExamRow, type ExamQuestionWithOptions } from "@/lib/exam-management-data";
@@ -136,8 +137,8 @@ export function ExamManagement() {
         ) : (
           <div className="grid gap-3">
             {filtered.map((exam) => (
-              <div key={exam.id} className="flex items-center justify-between rounded-2xl border border-brass-gold/20 bg-white p-5 shadow-sm">
-                <div className="space-y-1">
+              <div key={exam.id} className="flex flex-col gap-3 rounded-2xl border border-brass-gold/20 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-1">
                   <div className="flex items-center gap-2">
                     <h3 className="font-serif text-lg text-ink-navy">{exam.title}</h3>
                     <span className={cn("rounded-md px-2 py-0.5 text-xs font-medium capitalize", STATUS_COLORS[exam.status] ?? "bg-slate-100")}>
@@ -164,7 +165,7 @@ export function ExamManagement() {
                     )}
                   </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => setSelectedExam(exam)}
                     className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
@@ -246,6 +247,23 @@ export function ExamManagement() {
                       className="rounded-lg bg-amber-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-amber-700"
                     >
                       <Square className="mr-1 inline size-3.5" /> Close Exam
+                    </button>
+                  )}
+                  {exam.status !== "active" && (
+                    <button
+                      onClick={async () => {
+                        const warn = exam.status === "draft" || exam.status === "pending_approval"
+                          ? `Delete "${exam.title}"? This cannot be undone.`
+                          : `Delete "${exam.title}"? Pupils' attempts and scores for this exam will be deleted too. This cannot be undone.`;
+                        if (!confirm(warn)) return;
+                        const res = await deleteExamServer({ data: { examId: exam.id } });
+                        if (res.ok) { toast.success("Exam deleted"); reload(); }
+                        else toast.error(res.error);
+                      }}
+                      aria-label={`Delete ${exam.title}`}
+                      className="rounded-lg border border-red-200 px-3 py-2 text-xs font-medium text-red-600 transition hover:bg-red-50"
+                    >
+                      <Trash2 className="mr-1 inline size-3.5" /> Delete
                     </button>
                   )}
                   {exam.status === "closed" && canPublish && (

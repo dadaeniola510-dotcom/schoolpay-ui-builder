@@ -5,9 +5,9 @@ import { VerifiedBadge } from "@/components/brand/VerifiedBadgeHome";
 
 const NAV_LINKS = [
   { href: "/features", label: "Features" },
-  { href: "#how-it-works", label: "How It Works" },
-  { href: "#pricing", label: "Pricing" },
-  { href: "#faq", label: "FAQ" },
+  { href: "/#how-it-works", label: "How It Works" },
+  { href: "/#pricing", label: "Pricing" },
+  { href: "/#faq", label: "FAQ" },
 ];
 
 export function SiteHeader() {
@@ -54,7 +54,7 @@ export function SiteHeader() {
         {/* Desktop nav */}
         <nav aria-label="Primary" className="hidden items-center gap-7 text-sm text-muted-foreground md:flex">
           {NAV_LINKS.map((link) =>
-            link.href.startsWith("#") ? (
+            link.href.startsWith("/#") ? (
               <a key={link.href} href={link.href} className="transition-colors hover:text-foreground">
                 {link.label}
               </a>
@@ -148,7 +148,7 @@ export function SiteHeader() {
             {/* Nav links */}
             <nav aria-label="Mobile" className="flex flex-1 flex-col gap-1 px-4 py-4">
               {NAV_LINKS.map((link) =>
-                link.href.startsWith("#") ? (
+                link.href.startsWith("/#") ? (
                   <a
                     key={link.href}
                     href={link.href}

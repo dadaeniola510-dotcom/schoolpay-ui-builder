@@ -91,8 +91,8 @@ export function DashboardShell({
         </div>
       ) : null}
 
-      <div className="lg:pl-[264px]">
-        <header className="flex items-center gap-3 border-b border-hairline bg-parchment/90 px-4 py-3 backdrop-blur lg:hidden">
+      <div className="min-w-0 max-w-full overflow-x-clip lg:pl-[264px]">
+        <header className="flex items-center gap-2 border-b border-hairline bg-parchment/90 px-4 py-3 backdrop-blur lg:hidden">
           <button
             onClick={() => setOpen((v) => !v)}
             aria-label="Toggle navigation"
@@ -100,15 +100,15 @@ export function DashboardShell({
           >
             {open ? <X className="size-4" /> : <Menu className="size-4" />}
           </button>
-          <SchoolBrandMark branding={branding} subtitle={roleLabel} />
-          <TermPill className="ml-auto" />
+          <SchoolBrandMark branding={branding} subtitle={roleLabel} className="min-w-0 flex-1" />
+          <TermPill compact className="shrink-0" />
           <NotificationBell />
         </header>
         <div className="fixed right-6 top-4 z-30 hidden items-center gap-2 lg:flex">
           <TermPill />
           <NotificationBell />
         </div>
-        <main className="mx-auto w-full max-w-[1180px] px-4 pb-28 pt-7 sm:px-7 sm:py-9 lg:pb-9">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-[1180px] px-4 pb-28 pt-7 sm:px-7 sm:py-9 lg:pb-9">{children}</main>
       </div>
 
       {/* App-style bottom tab bar on phones */}

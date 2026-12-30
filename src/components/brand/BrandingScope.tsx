@@ -103,7 +103,7 @@ export function SchoolBrandMark({
           {branding.displayName}
         </div>
         {subtitle ? (
-          <div className="text-[11px] uppercase tracking-[0.16em] opacity-65">{subtitle}</div>
+          <div className="truncate text-[11px] uppercase tracking-[0.16em] opacity-65">{subtitle}</div>
         ) : null}
       </div>
     </div>

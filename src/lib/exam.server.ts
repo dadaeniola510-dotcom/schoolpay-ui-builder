@@ -710,6 +710,7 @@ export const publishResultsServer = createServerFn({ method: "POST" })
       event_type: data.publish ? "result_published" : "result_unpublished",
       metadata: { by: user.userId },
     });
+    await sb.from("audit_log").insert({ actor: user.userId, school_id: exam.school_id, action: data.publish ? "results_published" : "results_unpublished", entity: "exam", entity_id: data.examId });
 
     return { ok: true };
   });
@@ -818,6 +819,9 @@ export const setExamStatusServer = createServerFn({ method: "POST" })
       event_type: `status_${data.status}`,
       metadata: { by: user.userId, from: exam.status },
     });
+    if (data.status === "active" || data.status === "closed") {
+      await sb.from("audit_log").insert({ actor: user.userId, school_id: exam.school_id, action: data.status === "active" ? "exam_started" : "exam_closed", entity: "exam", entity_id: exam.id });
+    }
     return { ok: true };
   });
 
@@ -1324,6 +1328,45 @@ export const deleteQuestionServer = createServerFn({ method: "POST" })
     const { error } = await sb.from("exam_questions").delete().eq("id", q.id);
     if (error) return { ok: false, error: "Could not delete the question." };
     await recalcExamTotals(sb, data.examId);
+    return { ok: true };
+  });
+
+// ============================================================================
+// DELETE EXAM
+// ============================================================================
+
+export const deleteExamServer = createServerFn({ method: "POST" })
+  .validator((input: { examId: string }) => input)
+  .handler(async ({ data }): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    const sb = svcClient();
+    const check = await loadManageableExam(sb, auth.user, data.examId);
+    if (!check.ok) return check;
+    const { data: full } = await sb
+      .from("exams")
+      .select("id, title, status, results_published")
+      .eq("id", data.examId)
+      .maybeSingle();
+    if (!full) return { ok: false, error: "Exam not found." };
+    if (full.status === "active") {
+      return { ok: false, error: "This exam is running now. Close it first, then delete it." };
+    }
+    const actor = await examActor(auth.user);
+    if (actor.role === "teacher" && full.results_published) {
+      return { ok: false, error: "Results are published. Ask the principal to delete this exam." };
+    }
+    // Attempts, answers, options and events are removed by ON DELETE CASCADE.
+    const { error } = await sb.from("exams").delete().eq("id", data.examId);
+    if (error) return { ok: false, error: "Could not delete the exam. Please try again." };
+    await sb.from("audit_log").insert({
+      actor: auth.user.userId,
+      school_id: check.exam.school_id,
+      action: "exam_deleted",
+      entity: "exam",
+      entity_id: data.examId,
+      meta: { title: full.title, status: full.status },
+    });
     return { ok: true };
   });
 

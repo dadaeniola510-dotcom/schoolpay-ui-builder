@@ -59,7 +59,7 @@ export function Hero() {
 
           <Reveal delay={320}>
             <p className="mt-5 text-sm text-muted-foreground">
-              No credit card required · 14-day free trial on all paid plans
+              No credit card required · 14-day free trial
             </p>
           </Reveal>
 

@@ -52,8 +52,8 @@ const FAQS = [
     a: "Every school starts with a 14-day free trial. No credit card is required to start. After the trial, the school has a short grace period to buy its licence before access is paused (data is never deleted).",
   },
   {
-    q: "Is SchoolPay Lite a monthly subscription?",
-    a: "No. Every school pays the same one-time licence fee. Hosting, updates and support for the first year are included. From year 2, an annual management fee, based on your school's size, keeps hosting, updates and the AI assistant, SMS and WhatsApp services running. If you choose not to pay it, your school keeps its data and core features.",
+    q: "How much does SchoolPay Lite cost?",
+    a: "Every school is different, so your price is worked out for your school. Register your school, enter your details, including your pupil count, and you get a custom price. It is one licence paid once, not a monthly subscription, and the first year of hosting, updates and support is included. From year 2 a small annual management fee, based on your school's size, keeps everything running. The 14-day free trial costs nothing.",
   },
 ];
 

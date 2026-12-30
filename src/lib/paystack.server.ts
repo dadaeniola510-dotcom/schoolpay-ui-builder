@@ -15,6 +15,7 @@ import { applyBillingPayment, quoteBilling, type BillingKind } from "./licence-b
 import { generatePaystackReference, sanitizePaystackReference } from "./paystack-reference";
 import { evaluateSubscriptionState } from "./subscription-lifecycle.server";
 import { sendWhatsAppMessage } from "./whatsapp.server";
+import { getPricing as getMessagingPricing } from "./messaging.server";
 
 const PAYSTACK_BASE = "https://api.paystack.co";
 
@@ -410,12 +411,55 @@ export async function applyFeePayment(
       .then(() => undefined, () => undefined);
   }
 
+  await notifyReceipt(sb, params, payment.id, newPaidKobo, totalKobo);
+
   return {
     paymentId: payment.id,
     invoice: { id: invoice.id, total_kobo: totalKobo, paid_kobo: newPaidKobo },
     newPaidKobo,
     newStatus,
   };
+}
+
+/** Free in-app receipt notice to the parent, plus a paid SMS when the school turned that on. Never blocks a payment. */
+async function notifyReceipt(
+  sb: ReturnType<typeof svcClient>,
+  params: { schoolId: string; pupilId: string | null; amountKobo: number },
+  paymentId: string,
+  paidKobo: number,
+  totalKobo: number,
+): Promise<void> {
+  try {
+    if (!params.pupilId) return;
+    const { data: pupil } = await sb.from("pupils").select("first_name,last_name,parent_id").eq("id", params.pupilId).maybeSingle();
+    if (!pupil?.parent_id) return;
+    const name = [pupil.first_name, pupil.last_name].filter(Boolean).join(" ");
+    const naira = (k: number) => `₦${Math.round(k / 100).toLocaleString("en-NG")}`;
+    const balance = Math.max(0, totalKobo - paidKobo);
+    const body = balance > 0 ? `${naira(params.amountKobo)} received for ${name}. Balance: ${naira(balance)}.` : `${naira(params.amountKobo)} received for ${name}. Fees fully paid, thank you.`;
+    const { notifyUsers } = await import("./messaging.server");
+    await notifyUsers({
+      schoolId: params.schoolId,
+      userIds: [pupil.parent_id],
+      category: "payment_receipt",
+      title: "Payment received",
+      body,
+      link: "/parent/school",
+      pupilId: params.pupilId,
+      dedupeKey: `receipt:${paymentId}`,
+    });
+    const { maybeSmsParent } = await import("./sms.server");
+    await maybeSmsParent({
+      schoolId: params.schoolId,
+      parentUserId: pupil.parent_id,
+      category: "payment_receipt",
+      text: `Payment received: N${Math.round(params.amountKobo / 100).toLocaleString("en-NG")} for ${name}. ${balance > 0 ? `Balance N${Math.round(balance / 100).toLocaleString("en-NG")}.` : "Fees fully paid."} Thank you.`,
+      pupilId: params.pupilId,
+      onceKey: `receipt:${paymentId}`,
+    });
+  } catch (e) {
+    console.error("[receipt] notify failed", e);
+  }
 }
 
 export type InitFeePaymentInput = {
@@ -436,6 +480,15 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     const secret = process.env["PAYSTACK_SECRET_KEY"];
     if (!secret) return { ok: false, error: "Paystack is not configured." };
 
+    // Only a signed-in parent or student of THIS pupil may start a payment.
+    const caller = await requireAuth();
+    if (!caller.ok) return { ok: false, error: "Please sign in to pay school fees." };
+    const amt = Number(data.amountNaira);
+    if (!Number.isFinite(amt) || amt < 100 || amt > 50_000_000) {
+      return { ok: false, error: "Enter an amount between ₦100 and ₦50,000,000." };
+    }
+    data = { ...data, paidBy: caller.user.userId, email: data.email || caller.user.email };
+
     const sb = svcClient();
 
     // Fee payments are the school's own money, so parents can always pay,
@@ -444,10 +497,13 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     // 1. Look up the pupil to get class_id and admission_no
     const { data: pupil, error: pupilErr } = await sb
       .from("pupils")
-      .select("id, school_id, class_id, admission_no")
+      .select("id, school_id, class_id, admission_no, parent_id, student_user_id")
       .eq("id", data.pupilId)
       .single();
     if (pupilErr || !pupil) return { ok: false, error: "Pupil not found." };
+    if (pupil.parent_id !== caller.user.userId && pupil.student_user_id !== caller.user.userId) {
+      return { ok: false, error: "You can only pay fees for your own child." };
+    }
 
     // SAFETY: verify the pupil actually belongs to the school claimed in the
     // request. This prevents a client from passing School A's pupilId with
@@ -802,6 +858,79 @@ async function confirmAiPremiumPayment(sb: ReturnType<typeof svcClient>, eventDa
   if (error) await sb.from("payments").delete().eq("reference", reference); // let a retry run
 }
 
+/* ------------------------------------------------------------------ */
+/* Message credits (SMS wallet top-up, paid by owner/principal)        */
+/* ------------------------------------------------------------------ */
+
+export const initializeCreditPurchaseServer = createServerFn({ method: "POST" })
+  .validator((input: { credits: number; callbackPath?: string }) => input)
+  .handler(async ({ data }): Promise<InitPaymentResult> => {
+    const secret = process.env["PAYSTACK_SECRET_KEY"];
+    if (!secret) return { ok: false, error: "Paystack is not configured." };
+    const auth = await requireAuth();
+    if (!auth.ok) return { ok: false, error: auth.error };
+    if (!["owner", "principal"].includes(auth.user.role) || !auth.user.schoolId) {
+      return { ok: false, error: "Only the owner or principal can buy message credits." };
+    }
+    const pricing = await getMessagingPricing();
+    const credits = Math.floor(Number(data.credits));
+    if (!Number.isFinite(credits) || credits < pricing.minRechargeCredits) {
+      return { ok: false, error: `The smallest top-up is ${pricing.minRechargeCredits} credits.` };
+    }
+    if (credits > 50000) return { ok: false, error: "That is more than one top-up allows. Choose 50,000 credits or fewer." };
+    const amountKobo = Math.round(credits * pricing.nairaPerCredit * 100);
+    const reference = generatePaystackReference("SPL-CR");
+    const res = await fetch(`${PAYSTACK_BASE}/transaction/initialize`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: auth.user.email,
+        amount: amountKobo,
+        reference,
+        callback_url: paystackCallbackUrl(
+          data.callbackPath === "/dashboard/owner/messages" ? "/dashboard/owner/messages" : "/principal/messages",
+        ),
+        metadata: {
+          payment_type: "sms_credits",
+          school_id: auth.user.schoolId,
+          credits,
+          amount_kobo: amountKobo,
+          custom_fields: [{ display_name: "Payment", variable_name: "payment", value: `${credits} message credits` }],
+        },
+      }),
+    });
+    const json: any = await res.json();
+    if (!json?.status || !json?.data?.authorization_url) {
+      return { ok: false, error: json?.message ?? "Paystack initialization failed." };
+    }
+    return { ok: true, authorizationUrl: json.data.authorization_url, reference };
+  });
+
+/** Idempotent: the wallet ledger's unique key stops a double credit (webhook + callback both run this). */
+async function confirmCreditPurchase(sb: ReturnType<typeof svcClient>, eventData: any): Promise<void> {
+  const meta = eventData.metadata ?? {};
+  const schoolId = meta.school_id;
+  const reference = eventData.reference;
+  if (!schoolId || !reference || eventData.status !== "success") return;
+  const credits = Math.floor(Number(meta.credits));
+  if (!Number.isFinite(credits) || credits <= 0) return;
+  const pricing = await getMessagingPricing();
+  const owedKobo = Math.round(credits * pricing.nairaPerCredit * 100);
+  // Paystack's own record of what was paid must cover the credits claimed.
+  if ((eventData.amount ?? 0) < owedKobo) {
+    console.error("[credits] underpayment", reference, eventData.amount, owedKobo);
+    return;
+  }
+  await sb.rpc("wallet_apply", {
+    p_school: schoolId,
+    p_op: "purchase",
+    p_credits: credits,
+    p_key: `topup:${reference}`,
+    p_ref: reference,
+    p_meta: { amount_kobo: eventData.amount },
+  });
+}
+
 export const verifyFeePayment = createServerFn({ method: "POST" })
   .validator((input: string) => input)
   .handler(async ({ data }): Promise<VerifyResult> => {
@@ -823,6 +952,8 @@ export const verifyFeePayment = createServerFn({ method: "POST" })
       if (paid && meta.payment_type === "fees") {
         const sb = svcClient();
         await confirmFeePayment(sb, result);
+      } else if (paid && meta.payment_type === "sms_credits") {
+        await confirmCreditPurchase(svcClient(), result);
       }
 
       return { ok: true, status: result.status ?? "unknown", reference: data };
@@ -861,6 +992,8 @@ export async function handlePaystackWebhook(req: Request): Promise<Response> {
 
     if (meta.payment_type === "ai_premium") {
       await confirmAiPremiumPayment(svcClient(), eventData);
+    } else if (meta.payment_type === "sms_credits") {
+      await confirmCreditPurchase(svcClient(), eventData);
     } else if (meta.payment_type === "fees") {
       // Fee payment — create payments row, update invoice paid_kobo
       const sb = svcClient();

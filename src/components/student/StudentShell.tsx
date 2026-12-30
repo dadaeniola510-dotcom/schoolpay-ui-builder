@@ -9,7 +9,7 @@ import {
   LayoutDashboard,
   Menu,
   Settings,
-  X,
+  X, CalendarClock,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -30,6 +30,7 @@ const nav: NavEntry[] = [
   { to: "/student", label: "Dashboard", icon: LayoutDashboard },
   { to: "/student/assignments", label: "Assignments", icon: ClipboardList },
   { to: "/student/notes", label: "Notes", icon: BookOpen },
+  { to: "/student/timetable", label: "Timetable", icon: CalendarClock },
   { to: "/student/exams", label: "Exams", icon: ClipboardList },
   { to: "/student/ai-assistant", label: "AI Study Assistant", icon: Bot },
   { to: "/student/past-questions", label: "Past Questions", icon: FileQuestion },

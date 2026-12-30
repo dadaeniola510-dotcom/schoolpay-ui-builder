@@ -164,14 +164,14 @@ function PrivacyPage() {
               <li>
                 <strong>Withdrawal of consent:</strong> withdraw consent for your
                 child&rsquo;s data to be processed for the AI Study Assistant. Tell
-                the school, or email us at avenixlabsadmin@gmail.com, and we will
+                the school, or email us at founder@schoolpaylite.com.ng, and we will
                 switch the AI Study Assistant off for your child.
               </li>
             </ul>
             <p className="mt-4">
               To exercise any of these rights, contact your school administrator
               first. If you need to escalate a concern, contact us directly at
-              avenixlabsadmin@gmail.com.
+              founder@schoolpaylite.com.ng.
             </p>
           </section>
 
@@ -374,11 +374,14 @@ function PrivacyPage() {
               <p className="mt-2 text-sm">
                 Email:{" "}
                 <a
-                  href="mailto:avenixlabsadmin@gmail.com"
+                  href="mailto:founder@schoolpaylite.com.ng"
                   className="text-brass underline underline-offset-2 hover:text-brass/80"
                 >
-                  avenixlabsadmin@gmail.com
+                  founder@schoolpaylite.com.ng
                 </a>
+              </p>
+              <p className="text-sm text-muted-foreground">
+                If that address does not reply, write to avenixlabsadmin@gmail.com.
               </p>
               <p className="text-sm">
                 Phone:{" "}
