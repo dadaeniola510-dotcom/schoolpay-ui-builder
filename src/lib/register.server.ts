@@ -162,6 +162,10 @@ function validate(d: RegisterSchoolInput): string | null {
   const hasMoe = !!d.moeNumber?.trim() && !!d.moeDocBase64;
   if (!hasCac && !hasMoe)
     return "Provide a CAC number with its certificate, or a State Ministry of Education number with its approval document.";
+  if ((d.cacDocBase64?.length ?? 0) > 9_000_000 || (d.moeDocBase64?.length ?? 0) > 9_000_000)
+    return "Each document must be smaller than 6 MB.";
+  if ((d.name?.length ?? 0) > 150 || (d.ownerName?.length ?? 0) > 120 || (d.address?.length ?? 0) > 300)
+    return "One of the fields is too long.";
   if (d.structure !== "single" && d.structure !== "multi") return "Choose single school or multi-campus.";
   if (d.structure === "multi") {
     const names = (d.campusNames ?? []).map((n) => n.trim()).filter(Boolean);
@@ -180,6 +184,12 @@ export const registerSchoolServer = createServerFn({ method: "POST" })
     if (invalid) return { ok: false, error: invalid };
 
     const sb = svcClient();
+    // Flood guard: cap sign-ups platform-wide per hour so bots can't mass-create schools.
+    const { count: recent } = await sb
+      .from("schools")
+      .select("id", { count: "exact", head: true })
+      .gte("created_at", new Date(Date.now() - 3600_000).toISOString());
+    if ((recent ?? 0) >= 40) return { ok: false, error: "We're getting a lot of sign-ups right now. Please try again in a few minutes." };
     const ownerEmail = data.ownerEmail.trim().toLowerCase();
     const tier = tierForPupilCount(Number(data.pupilEstimate)).name;
 
