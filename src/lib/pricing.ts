@@ -180,3 +180,43 @@ export function feeBreakdown(tierName: string): { total: number; lines: FeeLine[
   });
   return { total, lines, aiPremium: AI_PREMIUM_FEE[info.name] ?? 0 };
 }
+
+/* ------------------------------------------------------------------ */
+/* Custom quote: one calculation used everywhere a price is shown      */
+/* ------------------------------------------------------------------ */
+
+export type Quote = {
+  pupils: number;
+  tier: TierInfo;
+  founding: boolean;
+  licence: number;
+  foundingDiscount: number;
+  licenceDue: number;
+  aiPremium: number;
+  yearOneTotal: number;
+  management: { total: number; lines: FeeLine[] };
+  yearTwoTotal: number;
+};
+
+/** The price for a school of `pupils` pupils. Sizes come from the real pupil count. */
+export function buildQuote(input: { pupils: number; premiumAi?: boolean; founding?: boolean }): Quote {
+  const pupils = Math.max(0, Math.floor(input.pupils || 0));
+  const tier = tierForPupilCount(pupils);
+  const founding = input.founding !== false;
+  const licence = LICENCE_PRICE;
+  const licenceDue = founding ? FOUNDING_LICENCE_PRICE : LICENCE_PRICE;
+  const aiPremium = input.premiumAi ? AI_PREMIUM_YEARLY : 0;
+  const fb = feeBreakdown(tier.name);
+  return {
+    pupils,
+    tier,
+    founding,
+    licence,
+    foundingDiscount: licence - licenceDue,
+    licenceDue,
+    aiPremium,
+    yearOneTotal: licenceDue + aiPremium,
+    management: { total: fb.total, lines: fb.lines },
+    yearTwoTotal: fb.total + aiPremium,
+  };
+}
