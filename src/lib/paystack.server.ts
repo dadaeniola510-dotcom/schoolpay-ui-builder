@@ -480,6 +480,15 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     const secret = process.env["PAYSTACK_SECRET_KEY"];
     if (!secret) return { ok: false, error: "Paystack is not configured." };
 
+    // Only a signed-in parent or student of THIS pupil may start a payment.
+    const caller = await requireAuth();
+    if (!caller.ok) return { ok: false, error: "Please sign in to pay school fees." };
+    const amt = Number(data.amountNaira);
+    if (!Number.isFinite(amt) || amt < 100 || amt > 50_000_000) {
+      return { ok: false, error: "Enter an amount between ₦100 and ₦50,000,000." };
+    }
+    data = { ...data, paidBy: caller.user.userId, email: data.email || caller.user.email };
+
     const sb = svcClient();
 
     // Fee payments are the school's own money, so parents can always pay,
@@ -488,10 +497,13 @@ export const initializeFeePayment = createServerFn({ method: "POST" })
     // 1. Look up the pupil to get class_id and admission_no
     const { data: pupil, error: pupilErr } = await sb
       .from("pupils")
-      .select("id, school_id, class_id, admission_no")
+      .select("id, school_id, class_id, admission_no, parent_id, student_user_id")
       .eq("id", data.pupilId)
       .single();
     if (pupilErr || !pupil) return { ok: false, error: "Pupil not found." };
+    if (pupil.parent_id !== caller.user.userId && pupil.student_user_id !== caller.user.userId) {
+      return { ok: false, error: "You can only pay fees for your own child." };
+    }
 
     // SAFETY: verify the pupil actually belongs to the school claimed in the
     // request. This prevents a client from passing School A's pupilId with
