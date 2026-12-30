@@ -97,8 +97,31 @@ export const submitAdmissionApplicationServer = createServerFn({ method: "POST" 
     if (parentEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail))
       return { ok: false, error: "Enter a valid email or leave it blank." };
     if (!classId) return { ok: false, error: "Choose a class to apply for." };
+    if (
+      childFirstName.length > 80 ||
+      parentName.length > 120 ||
+      parentPhone.length > 30 ||
+      parentEmail.length > 200 ||
+      (data.message ?? "").length > 2000 ||
+      (data.childLastName ?? "").length > 80
+    )
+      return { ok: false, error: "One of the fields is too long." };
+    if (data.dateOfBirth && !/^\d{4}-\d{2}-\d{2}$/.test(data.dateOfBirth))
+      return { ok: false, error: "Enter a valid date of birth." };
 
     const sb = svcClient();
+
+    // Spam guard: same phone may not apply more than 5 times an hour,
+    // and one school can't be flooded with more than 100 an hour.
+    const since = new Date(Date.now() - 3600_000).toISOString();
+    const [{ count: byPhone }, { count: bySchool }] = await Promise.all([
+      sb.from("admissions_applications").select("id", { count: "exact", head: true })
+        .eq("school_id", schoolId).eq("parent_phone", parentPhone).gte("created_at", since),
+      sb.from("admissions_applications").select("id", { count: "exact", head: true })
+        .eq("school_id", schoolId).gte("created_at", since),
+    ]);
+    if ((byPhone ?? 0) >= 5 || (bySchool ?? 0) >= 100)
+      return { ok: false, error: "Too many applications right now. Please try again later." };
 
     // Verify the class belongs to this school and capture its name.
     const { data: cls, error: clsErr } = await sb
