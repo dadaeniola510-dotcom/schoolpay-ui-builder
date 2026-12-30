@@ -13,9 +13,9 @@ import {
   createPaperServer,
   deletePaperServer,
   listPapersServer,
-  EXAM_BODIES,
   type PaperRow,
 } from "@/lib/past-papers.server";
+import { EXAM_BODIES } from "@/lib/past-papers-constants";
 
 async function toBase64(f: File) {
   const buf = new Uint8Array(await f.arrayBuffer());

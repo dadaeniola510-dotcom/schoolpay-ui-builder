@@ -20,7 +20,7 @@ const TERMII_BASE = () => (process.env["TERMII_BASE_URL"] ?? "https://v4.api.ter
 
 /** True once the platform owner has put the Termii key in the server environment. */
 export function smsConfigured(): boolean {
-  return !!process.env["TERMII_API_KEY"]?.trim() && !!process.env["TERMII_SENDER_ID"]?.trim();
+  return activeProvider().configured();
 }
 
 export { normalizeNgPhone, smsSegments };
@@ -52,6 +52,28 @@ async function termiiSend(to: string, text: string): Promise<SendOutcome> {
   } catch {
     return { ok: false, error: "Could not reach the SMS provider." };
   }
+}
+
+/**
+ * Provider seam. To move to another Nigerian SMS gateway, add one entry here
+ * (configured() + send()) and set SMS_PROVIDER in the server environment.
+ * Nothing else in the app (wallet, caps, UI) needs to change.
+ */
+type SmsProvider = {
+  configured: () => boolean;
+  send: (to: string, text: string) => Promise<SendOutcome>;
+};
+
+const PROVIDERS: Record<string, SmsProvider> = {
+  termii: {
+    configured: () => !!process.env["TERMII_API_KEY"]?.trim() && !!process.env["TERMII_SENDER_ID"]?.trim(),
+    send: (to, text) => termiiSend(to, text),
+  },
+};
+
+function activeProvider(): SmsProvider {
+  const name = (process.env["SMS_PROVIDER"] ?? "termii").trim().toLowerCase();
+  return PROVIDERS[name] ?? PROVIDERS["termii"]!;
 }
 
 export type PaidSmsResult =
@@ -128,7 +150,7 @@ export async function sendPaidSms(input: {
     return { ok: false, code: "no_credits", error: "Not enough message credits. Top up to send." };
   }
 
-  const sent = await termiiSend(phone, text);
+  const sent = await activeProvider().send(phone, text);
   if (sent.ok) {
     const d: any = (
       await sb.rpc("wallet_apply", {

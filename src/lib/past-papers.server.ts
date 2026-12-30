@@ -28,7 +28,8 @@ export type PaperRow = {
   createdAt: string;
 };
 
-export const EXAM_BODIES = ["WAEC", "NECO", "JAMB", "BECE", "Common Entrance", "Mock", "Other"] as const;
+import { EXAM_BODIES } from "./past-papers-constants";
+export { EXAM_BODIES };
 
 async function actor() {
   const auth = await requireAuth();
