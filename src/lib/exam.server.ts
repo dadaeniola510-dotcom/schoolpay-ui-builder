@@ -127,6 +127,57 @@ async function isSchoolActive(sb: ReturnType<typeof svcClient>, schoolId: string
 // START EXAM
 // ============================================================================
 
+
+// Scores attempts whose time ran out but were never submitted (student closed the tab,
+// lost power or data). Without this they stay "in_progress" and have no result.
+async function finalizeExpiredAttempts(sb: ReturnType<typeof svcClient>, examId: string) {
+  try {
+    const nowIso = new Date().toISOString();
+    const { data: stale } = await sb
+      .from("exam_attempts")
+      .select("id, pupil_id")
+      .eq("exam_id", examId)
+      .eq("status", "in_progress")
+      .lt("expires_at", nowIso);
+    if (!stale?.length) return;
+    const { data: exam } = await sb.from("exams").select("pass_mark, results_published").eq("id", examId).single();
+    if (!exam) return;
+    const { data: questions } = await sb.from("exam_questions").select("id, marks, question_type").eq("exam_id", examId);
+    const qs = questions ?? [];
+    const { data: opts } = await sb.from("exam_options").select("id, question_id, is_correct").in("question_id", qs.map((q) => q.id));
+    const correct = new Set((opts ?? []).filter((o) => o.is_correct).map((o) => `${o.question_id}:${o.id}`));
+    const totalMarks = qs.reduce((n, q) => n + q.marks, 0);
+    for (const a of stale) {
+      const { data: claimed } = await sb
+        .from("exam_attempts")
+        .update({ status: "auto_submitted", submitted_at: nowIso })
+        .eq("id", a.id)
+        .eq("status", "in_progress")
+        .select("id");
+      if (!claimed?.length) continue;
+      const { data: answers } = await sb.from("exam_answers").select("id, question_id, selected_option_id").eq("attempt_id", a.id);
+      let score = 0;
+      for (const ans of answers ?? []) {
+        const q = qs.find((x) => x.id === ans.question_id);
+        const ok = !!q && q.question_type !== "short_answer" && !!ans.selected_option_id && correct.has(`${q.id}:${ans.selected_option_id}`);
+        if (ok) score += q!.marks;
+        await sb.from("exam_answers").update({ is_correct: ok, marks_awarded: ok ? q!.marks : 0 }).eq("id", ans.id);
+      }
+      const percentage = totalMarks > 0 ? Math.round((score / totalMarks) * 10000) / 100 : 0;
+      const passed = percentage >= Number(exam.pass_mark);
+      await sb.from("exam_attempts").update({ score, total_marks: totalMarks, percentage, passed, graded_at: nowIso }).eq("id", a.id);
+      await sb.from("exam_assignments").update({ status: "auto_submitted" }).eq("exam_id", examId).eq("pupil_id", a.pupil_id);
+      await sb.from("exam_results").upsert(
+        { exam_id: examId, attempt_id: a.id, pupil_id: a.pupil_id, score, total_marks: totalMarks, percentage, passed, published: exam.results_published },
+        { onConflict: "attempt_id" },
+      );
+      await sb.from("exam_events").insert({ exam_id: examId, attempt_id: a.id, pupil_id: a.pupil_id, event_type: "exam_auto_submitted" });
+    }
+  } catch {
+    /* best-effort */
+  }
+}
+
 export const startExamServer = createServerFn({ method: "POST" })
   .validator((input: { examId: string }) => input)
   .handler(async ({ data }): Promise<StartExamResult> => {
@@ -690,6 +741,8 @@ export const publishResultsServer = createServerFn({ method: "POST" })
     if (user.role === "principal" && user.campusId && exam.campus_id !== user.campusId) {
       return { ok: false, error: "You can only publish results for exams on your campus." };
     }
+
+    if (data.publish) await finalizeExpiredAttempts(sb, data.examId);
 
     const { error: pubErr } = await sb
       .from("exams")

@@ -114,6 +114,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         ...(skipCanonical ? [] : [{ property: "og:url", content: canonical }]),
         { name: "twitter:card", content: "summary_large_image" },
       ],
+      scripts: [
+        {
+          type: "application/ld+json",
+          children: JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "SoftwareApplication",
+            name: "SchoolPay Lite",
+            applicationCategory: "EducationalApplication",
+            operatingSystem: "Web",
+            url: "https://schoolpaylite.com.ng",
+            description:
+              "School management platform for Nigerian private schools: fees and online payments, attendance, CBT exams, report cards, timetables, homework and parent messaging.",
+            areaServed: "NG",
+            offers: { "@type": "Offer", priceCurrency: "NGN", description: "Custom price based on the number of pupils" },
+          }),
+        },
+      ],
       links: [
         ...(skipCanonical ? [] : [{ rel: "canonical", href: canonical }]),
         { rel: "manifest", href: "/manifest.webmanifest" },
