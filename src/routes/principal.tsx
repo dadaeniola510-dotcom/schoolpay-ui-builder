@@ -22,7 +22,7 @@ import {
   MessageCircle,
   School,
   Sparkles,
-  ArrowLeftRight,
+  ArrowLeftRight, CalendarClock,
 } from "lucide-react";
 
 import { DashboardShell, type NavItem } from "@/components/dashboard/DashboardShell";
@@ -42,6 +42,7 @@ const nav: NavItem[] = [
   { label: "Overview", to: "/principal", icon: LayoutDashboard },
   { label: "Pupils & Payments", to: "/principal/pupils", icon: GraduationCap },
   { label: "Exams", to: "/principal/exams", icon: ClipboardCheck },
+  { label: "Timetable", to: "/principal/timetable", icon: CalendarClock },
   { label: "Teachers", to: "/principal/teachers", icon: Users },
   { label: "Classes", to: "/principal/classes", icon: School },
   { label: "Subjects", to: "/principal/subjects", icon: BookOpen },

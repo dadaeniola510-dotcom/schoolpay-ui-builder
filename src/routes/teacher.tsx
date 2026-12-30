@@ -12,7 +12,7 @@ import {
   Sparkles,
   Trophy,
   Users,
-  X,
+  X, CalendarClock,
 } from "lucide-react";
 
 import { VerifiedBadge } from "@/components/VerifiedBadgeTeacher";
@@ -58,6 +58,7 @@ const nav = [
   { to: "/teacher/scores", label: "Scores & Report Cards", icon: GraduationCap, requiresSubjects: true },
   { to: "/teacher/homework", label: "Homework Assignments", icon: NotebookPen, requiresSubjects: true },
   { to: "/teacher/house-points", label: "House Points", icon: Trophy, house: true },
+  { to: "/teacher/timetable", label: "My Timetable", icon: CalendarClock },
   { to: "/teacher/calendar", label: "School Calendar", icon: CalendarDays },
   { to: "/teacher/exams", label: "Exams", icon: ClipboardCheck },
   { to: "/teacher/notes", label: "Notes", icon: FileText },
